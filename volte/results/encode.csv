@@ -1,0 +1,7 @@
+client,table,service,direction,msg,wire,expected,rc,output,match,source
+qccium8960.dll,WMRil.dll,0x12,reqs,0x2a,10010001,4,0,4,True,925sg
+qccium8974.dll,WMRil.dll,0x12,reqs,0x2a,10010001,4,0,4,True,925sg
+qccium8960.dll,WMRil.dll,0x12,reqs,0x2a,,4,-48,,False,1520gb
+qccium8974.dll,WMRil.dll,0x12,reqs,0x2a,10010001,4,0,4,True,1520gb
+qccium8960.dll,qcImsQMIDaemon8974.dll,0x12,reqs,0x2a,,4,-48,,False,Mi4
+qccium8974.dll,qcImsQMIDaemon8974.dll,0x12,reqs,0x2a,10010001,4,0,4,True,Mi4

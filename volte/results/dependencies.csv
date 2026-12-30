@@ -1,0 +1,29 @@
+consumer,library,symbol,stock_1520_export,s4_name_checked,s4_export
+qcImsDataDaemon8974.dll,qcsium8974.dll,qmi_csi_unregister,True,qcsium8960.dll,library absent
+qcImsDataDaemon8974.dll,qcsium8974.dll,qmi_csi_handle_event,True,qcsium8960.dll,library absent
+qcImsDataDaemon8974.dll,qcsium8974.dll,qmi_csi_send_ind,True,qcsium8960.dll,library absent
+qcImsDataDaemon8974.dll,qcsium8974.dll,qmi_csi_register,True,qcsium8960.dll,library absent
+qcImsDataDaemon8974.dll,qcsium8974.dll,qmi_csi_send_resp,True,qcsium8960.dll,library absent
+qcImsDataDaemon8974.dll,qcdiaglogging8974.dll,qcdiaglogging_init,True,qcdiaglogging8960.dll,library absent
+qcImsDataDaemon8974.dll,qcdiaglogging8974.dll,msg_sprintf,True,qcdiaglogging8960.dll,library absent
+qcImsDataDaemon8974.dll,cmoemutil.dll,DeactivateCellularConnection,True,cmoemutil.dll,True
+qcImsDataDaemon8974.dll,cmoemutil.dll,ActivateCellularConnection,True,cmoemutil.dll,True
+qcImsQMIDaemon8974.dll,qccium8974.dll,qmi_client_get_service_list,True,qccium8960.dll,True
+qcImsQMIDaemon8974.dll,qccium8974.dll,qmi_client_message_decode,True,qccium8960.dll,True
+qcImsQMIDaemon8974.dll,qccium8974.dll,qmi_client_init,True,qccium8960.dll,True
+qcImsQMIDaemon8974.dll,qccium8974.dll,qmi_client_notifier_init,True,qccium8960.dll,True
+qcImsQMIDaemon8974.dll,qccium8974.dll,qmi_client_send_msg_async,True,qccium8960.dll,True
+qcImsQMIDaemon8974.dll,qccium8974.dll,qmi_client_release,True,qccium8960.dll,True
+qcImsQMIDaemon8974.dll,qccium8974.dll,qmi_idl_get_message_c_struct_len,True,qccium8960.dll,True
+qcImsQMIDaemon8974.dll,qcdiaglogging8974.dll,msg_sprintf,True,qcdiaglogging8960.dll,library absent
+qcImsQMIDaemon8974.dll,qcdiaglogging8974.dll,qcdiaglogging_init,True,qcdiaglogging8960.dll,library absent
+qcimsRTPSvc8974.dll,qcsium8974.dll,qmi_csi_register,True,qcsium8960.dll,library absent
+qcimsRTPSvc8974.dll,qcsium8974.dll,qmi_csi_send_resp,True,qcsium8960.dll,library absent
+qcimsRTPSvc8974.dll,qcsium8974.dll,qmi_csi_send_ind,True,qcsium8960.dll,library absent
+qcimsRTPSvc8974.dll,qcsium8974.dll,qmi_csi_handle_event,True,qcsium8960.dll,library absent
+qcimsRTPSvc8974.dll,qcdiaglogging8974.dll,msg_sprintf,True,qcdiaglogging8960.dll,library absent
+qcimsRTPSvc8974.dll,qcdiaglogging8974.dll,qcdiaglogging_deinit,True,qcdiaglogging8960.dll,library absent
+qcimsRTPSvc8974.dll,qcdiaglogging8974.dll,qcdiag_log_alloc_ext,True,qcdiaglogging8960.dll,library absent
+qcimsRTPSvc8974.dll,qcdiaglogging8974.dll,qcdiaglogging_init,True,qcdiaglogging8960.dll,library absent
+qcimsRTPSvc8974.dll,qcdiaglogging8974.dll,qcdiag_log_commit_ext,True,qcdiaglogging8960.dll,library absent
+qcimsRTPSvc8974.dll,qcdiaglogging8974.dll,qcdiag_log_free_ext,True,qcdiaglogging8960.dll,library absent

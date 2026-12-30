@@ -1,0 +1,15 @@
+# Lumia projects
+
+Experiments and development tools for older Nokia Lumia phones.
+
+## [VoLTE on the Lumia 920, 925 and 1020](volte/)
+
+Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE) work on Snapdragon S4 devices? The first tests cover twelve Windows Phone 8.1 firmware images and two Qualcomm client libraries running under ARM emulation.
+
+The S4 client rejects the Mi 4 IMS service definitions with error `-48`. The 1520 client handles both generations of definitions in the tested functions. The next question is which IMS services the RM-892 modem exposes on real hardware.
+
+- [Findings and limitations](volte/analysis.md)
+- [Reproduce the tests](volte/README.md)
+- [Measurement data and firmware references](volte/results/)
+
+This is an offline compatibility study. VoLTE calls on these S4 phones remain unverified. Firmware and extracted binaries stay outside Git.

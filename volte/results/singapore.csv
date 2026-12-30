@@ -1,0 +1,16 @@
+sample,network,name,entry,has_ims_apn,apns
+920sg,525-01,SingTel (Postpaid),nwp_adc_db_4.xml,False,e-ideas
+920sg,525-03,M1 Postpaid,nwp_adc_db_4.xml,False,sunsurf miworld
+920sg,525-05,STARHUB POSTPAID,nwp_adc_db_4.xml,False,shwap shmms
+925sg,525-01,SingTel (Postpaid),nwp_adc_db_4.xml,False,e-ideas
+925sg,525-03,M1 Postpaid,nwp_adc_db_4.xml,False,sunsurf miworld
+925sg,525-05,STARHUB POSTPAID,nwp_adc_db_4.xml,False,shwap shmms
+1020sg,525-01,SingTel (Postpaid),nwp_adc_db_4.xml,False,e-ideas
+1020sg,525-03,M1 Postpaid,nwp_adc_db_4.xml,False,sunsurf miworld
+1020sg,525-05,STARHUB POSTPAID,nwp_adc_db_4.xml,False,shwap shmms
+1520sg,525-01,Singtel (Postpaid),Uicc_Connectivity_Connections_6296.provxml,True,e-ideas ims STM-Ut
+1520sg,525-03,M1 Postpaid,Uicc_Connectivity_Connections_6317.provxml,True,sunsurf ims miworld XCAP
+1520sg,525-05,SH Data Postpaid,Uicc_Connectivity_Connections_6338.provxml,True,shwap ims shmms shxcap
+1520gb,525-01,Singtel (Postpaid),Uicc_Connectivity_Connections_6326.provxml,True,e-ideas ims STM-Ut
+1520gb,525-03,M1 Postpaid,Uicc_Connectivity_Connections_6347.provxml,True,sunsurf ims miworld XCAP
+1520gb,525-05,SH Data Postpaid,Uicc_Connectivity_Connections_6368.provxml,True,shwap ims shmms shxcap

@@ -1,0 +1,57 @@
+{
+  "925sg/qccium8960.dll": {
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        1350844416,
+        37376
+      ]
+    ],
+    "sha256": "7b6fb1f9a0c574b299554f492cc2995239d9af7f57d47875e3f58dc408ab84b9"
+  },
+  "925sg/WMRil.dll": {
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        1609072640,
+        2064288
+      ]
+    ],
+    "sha256": "ba6558c9cdba041964c5b0ea5644d47da88e3145e753d0cb8685b34f8616c0dd"
+  },
+  "1520gb/qccium8974.dll": {
+    "url": "https://api.lumiadb.com/RM-937/RM937_02540.00019.15236.45006_RETAIL_prod_signed_231_02D514_000-GB.ffu",
+    "file": "RM937_02540.00019.15236.45006_RETAIL_prod_signed_231_02D514_000-GB.ffu",
+    "ranges": [
+      [
+        1295155200,
+        38912
+      ]
+    ],
+    "sha256": "dc48494f120d7075bf2aaa3b028254285c433f900da0537ea5ec7193c785d074"
+  },
+  "1520gb/WMRil.dll": {
+    "url": "https://api.lumiadb.com/RM-937/RM937_02540.00019.15236.45006_RETAIL_prod_signed_231_02D514_000-GB.ffu",
+    "file": "RM937_02540.00019.15236.45006_RETAIL_prod_signed_231_02D514_000-GB.ffu",
+    "ranges": [
+      [
+        1588609024,
+        2660768
+      ]
+    ],
+    "sha256": "71dd08446de7cd43b9a1ce072ecb63ea04b8153f910011ef82bc2b4ddd6aef6a"
+  },
+  "Mi4/qcImsQMIDaemon8974.dll": {
+    "url": "https://raw.githubusercontent.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/a6d608d847d96923209e38cdc7dcf0b27458690e/System32/qcImsQMIDaemon8974.dll",
+    "file": "qcImsQMIDaemon8974.dll",
+    "ranges": [
+      [
+        0,
+        121344
+      ]
+    ],
+    "sha256": "fff03610c0bd6c03bce9a455728d35c359dca3594c6e37b2b5b8e9e1f43a8b8b"
+  }
+}
