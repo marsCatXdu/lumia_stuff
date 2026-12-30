@@ -27,6 +27,23 @@ Both comparisons should be silent. The 474 metadata checks compare the returned 
 
 The emulator passes arguments in R0–R3 and on the stack. It maps the service definitions read-only and models the C runtime calls for memory operations and setjmp/longjmp. It does not initialize Windows services or issue driver I/O.
 
+## Reproduce the firmware survey
+
+The survey is independent of the ARM replay. It reads the MainOS partition of the twelve recorded Windows Phone 8.1 images and compares them with three DLLs from the Mi 4 kit. From `volte/`, use the same virtual environment with the native libarchive runtime installed. On Debian or Ubuntu that library is usually provided by `libarchive13` or `libarchive13t64`.
+
+```bash
+python -m pip install -r requirements-survey.txt
+python survey.py work/survey --fetch
+```
+
+The first run downloads about **1.3 GB** of selected FFU ranges and donor files. It stores them in the ignored `work/` directory. Rerun with `python survey.py work/recheck --cached` for an offline comparison. Use a new output directory for each run.
+
+With complete local images, use `python survey.py work/local --source originals` instead. Store the twelve FFUs directly under `originals/` using the filenames from [images.csv](results/images.csv), alongside the three [Mi 4 DLLs](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e/System32).
+
+The catalog columns in `images.csv` identify the input releases. The paths in `sha256.csv` select files and the recorded lengths and hashes verify them. The [FFU reader](ffu.py) follows the disk block map, GPT and NTFS file table, checking accessed blocks against the embedded hash table. It supports the single-store layout and contiguous NTFS file table found in these releases. It does not validate vendor signatures.
+
+The [survey](survey.py) reads the selected radio library from the SYSTEM hive, scans compiled QMI service tables, compares named imports and exports, and resolves the Singapore operator profiles. It checks all five regenerated CSV files byte for byte against the reference results. The downloaded files stay local.
+
 ## Data
 
 | File | Contents |

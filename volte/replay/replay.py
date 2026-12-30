@@ -29,9 +29,8 @@ from unicorn.arm_const import (
 )
 
 
-def scan(f):
+def scan_bytes(b):
     """Locate plausible 32-bit Qualcomm service descriptors in a Windows PE file."""
-    b = f.read_bytes()
     p = pefile.PE(data=b, fast_load=True)
 
     def offset(va):
@@ -300,7 +299,7 @@ def main():
     encode_rows = []
     for name, dll, sid, n in cases:
         p = args.inputs / name / dll
-        (svc,) = [s for s in scan(p) if s["service"] == sid]
+        (svc,) = [s for s in scan_bytes(p.read_bytes()) if s["service"] == sid]
         for client in clients:
             expected_rc = -48 if (client == clients[0] and name != "925sg") else 0
             rows = run(client, p, svc)
