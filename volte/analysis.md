@@ -43,9 +43,11 @@ The Singapore 925 has a 769-byte profile record under `/pdp_profiles/consl_profi
 
 ## Next measurement on a Lumia 925
 
-Start with the RM-892. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
+Start on Windows Phone 8.1 with the [read-only RM-892 probe](probe/). Compare the DMS control with the IMS settings and IMSA results. If all lookups fail, access to the radio transport is still unresolved.
 
-That experiment would decide whether to invest further in a Windows port. IMS registration, carrier acceptance and two-way LTE call audio each require separate on-device verification.
+An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
+
+IMS registration, carrier acceptance and two-way LTE call audio each require separate on-device verification.
 
 ## Factory image record
 

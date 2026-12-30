@@ -1,0 +1,18 @@
+LIBRARY KERNELBASE.dll
+EXPORTS
+CloseHandle
+CreateFileW
+CreateThread
+ExitProcess
+FlushFileBuffers
+GetLastError
+GetModuleFileNameW
+GetProcAddress
+GetSystemDirectoryW
+GetTempPathW
+GetTickCount
+LoadLibraryExW
+OutputDebugStringA
+Sleep
+WaitForSingleObject
+WriteFile

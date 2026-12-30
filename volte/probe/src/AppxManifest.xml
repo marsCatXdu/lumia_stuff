@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/2010/manifest"
+         xmlns:m3="http://schemas.microsoft.com/appx/2014/manifest"
+         xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest">
+  <Identity Name="LumiaStuff.LumiaQmiProbe" Publisher="CN=LumiaStuff" Version="0.1.0.0" ProcessorArchitecture="arm" />
+  <Properties>
+    <DisplayName>Lumia QMI Probe</DisplayName>
+    <PublisherDisplayName>LumiaStuff</PublisherDisplayName>
+    <Logo>Assets\Store.png</Logo>
+  </Properties>
+  <Prerequisites>
+    <OSMinVersion>6.3.1</OSMinVersion>
+    <OSMaxVersionTested>6.3.1</OSMaxVersionTested>
+  </Prerequisites>
+  <Resources><Resource Language="en-US" /></Resources>
+  <Applications>
+    <Application Id="App" Executable="LumiaQmiProbeApp.exe" EntryPoint="LumiaQmiProbe.App">
+      <m3:VisualElements DisplayName="Lumia QMI Probe" Description="Read-only Lumia modem service diagnostics"
+          Square150x150Logo="Assets\Tile.png" Square44x44Logo="Assets\Icon.png"
+          ForegroundText="light" BackgroundColor="#005568">
+        <m3:SplashScreen Image="Assets\Splash.png" />
+        <m3:DefaultTile Square71x71Logo="Assets\Small.png" />
+      </m3:VisualElements>
+    </Application>
+  </Applications>
+  <mp:PhoneIdentity PhoneProductId="2921a3d0-4677-48fa-a742-7964444c83b5" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+</Package>

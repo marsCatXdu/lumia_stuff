@@ -1,0 +1,115 @@
+#include "platform.h"
+
+static Handle file = BAD;
+static Run *run;
+
+static int append(Wide *dst, U32 capacity, const Wide *src) {
+    U32 at = 0;
+    while (at < capacity && dst[at]) ++at;
+    while (at + 1 < capacity && *src) dst[at++] = *src++;
+    if (at >= capacity) return 0;
+    dst[at] = 0;
+    return !*src;
+}
+
+static void write_line(const char *s) {
+    char buf[192];
+    U32 n = 0, wrote = 0;
+    while (*s && n < sizeof(buf)-3) buf[n++] = *s++;
+    buf[n++] = '\r'; buf[n++] = '\n'; buf[n] = 0;
+    OutputDebugStringA(buf);
+    if (file == BAD) return;
+    if (!WriteFile(file, buf, n, &wrote, 0) || wrote != n || !FlushFileBuffers(file)) {
+        run->file_error = GetLastError();
+        CloseHandle(file);
+        file = BAD;
+    }
+}
+
+static void open_log(const Wide *folder) {
+    Wide path[PATH_CAP];
+    path[0] = 0;
+    if (!folder || !*folder || !append(path, PATH_CAP, folder)) return;
+    U32 n = 0;
+    while (path[n]) ++n;
+    if (path[n-1] != '\\' && !append(path, PATH_CAP, L"\\")) return;
+    if (!append(path, PATH_CAP, run->filename)) return;
+    /* CREATE_NEW, share for reading. Never overwrite an existing report. */
+    file = CreateFileW(path, 0x40000000u, 1, 0, 1, 0x80, 0);
+    run->file_error = file == BAD ? GetLastError() : 0;
+}
+
+static int load(Client *client) {
+    Wide path[PATH_CAP];
+    U32 n = GetSystemDirectoryW(path, PATH_CAP);
+    if (!n || n >= PATH_CAP || !append(path, PATH_CAP, L"\\qccium8960.dll")) {
+        run->loader_error = n ? 122 : GetLastError();
+        event(write_line, "system_directory_error", (S32)run->loader_error);
+        return 0;
+    }
+    /* Load only the device's library from the OS system directory. */
+    Handle dll = LoadLibraryExW(path, 0, 0);
+    if (!dll) {
+        run->loader_error = GetLastError();
+        event(write_line, "load_error", (S32)run->loader_error);
+        return 0;
+    }
+    write_line("qccium8960_loaded");
+#define RESOLVE(slot, sym) do { \
+    client->slot = (__typeof__(client->slot))GetProcAddress(dll, #sym); \
+    if (!client->slot) { \
+        run->loader_error = GetLastError(); run->missing_export = 1; \
+        write_line("missing_export=" #sym); return 0; \
+    } \
+} while (0)
+    RESOLVE(list, qmi_client_get_service_list);
+    RESOLVE(open, qmi_client_init);
+    RESOLVE(get, qmi_client_send_raw_msg_sync);
+    RESOLVE(release, qmi_client_release);
+#undef RESOLVE
+    return 1;
+}
+
+U32 run_probe(void *context) {
+    run = (Run *)context;
+    U32 tick = GetTickCount();
+    append(run->filename, 48, L"LumiaQmiProbe-");
+    for (U32 j=0;j<8;j++) run->filename[14+j] = "0123456789abcdef"[(tick>>(28-4*j)) & 15];
+    run->filename[22] = 0;
+    append(run->filename, 48, L".txt");
+    open_log(run->folder);
+    if (file == BAD) {
+        Wide temp[PATH_CAP];
+        U32 n = GetTempPathW(PATH_CAP, temp);
+        if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
+    }
+    write_line("LumiaQmiProbe 0.1 | WP8.1 ARM | GET only | decimal");
+    Client api;
+    if (!load(&api)) run->exit_code = run->missing_export ? 11 : 10;
+    else {
+        probe(&api, write_line, &run->summary);
+        run->exit_code = !run->summary.listed ? 12 :
+            !run->summary.replies ? 13 :
+            !run->summary.successes ? 14 :
+            (run->summary.failures || run->summary.malformed) ? 1 : 0;
+    }
+    if (file == BAD && !run->exit_code) run->exit_code = 15;
+    event(write_line, "exit_code", (S32)run->exit_code);
+    write_line("[end]");
+    if (file != BAD) {
+        run->saved = CloseHandle(file);
+        file = BAD;
+    }
+    return run->exit_code;
+}
+
+#ifndef PHONE_APP
+static Run standalone;
+void start(void) {
+    U32 n = GetModuleFileNameW(0, standalone.folder, PATH_CAP);
+    if (!n || n >= PATH_CAP) n = 0;
+    while (n && standalone.folder[n-1] != '\\') --n;
+    standalone.folder[n] = 0;
+    ExitProcess(run_probe(&standalone));
+}
+#endif

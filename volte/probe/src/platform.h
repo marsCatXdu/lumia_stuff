@@ -1,0 +1,33 @@
+#ifndef PROBE_PLATFORM_H
+#define PROBE_PLATFORM_H
+#include "probe.h"
+typedef void *Handle;
+typedef U16 Wide;
+#define WIN __declspec(dllimport)
+#define BAD ((Handle)(unsigned long)0xffffffffu)
+#define PATH_CAP 512
+WIN U32 GetLastError(void);
+WIN U32 CloseHandle(Handle);
+WIN void ExitProcess(U32);
+WIN void OutputDebugStringA(const char *);
+WIN U32 GetModuleFileNameW(Handle, Wide *, U32);
+WIN U32 GetSystemDirectoryW(Wide *, U32);
+WIN Handle LoadLibraryExW(const Wide *, Handle, U32);
+WIN void *GetProcAddress(Handle, const char *);
+WIN Handle CreateFileW(const Wide *, U32, U32, void *, U32, U32, Handle);
+WIN U32 WriteFile(Handle, const void *, U32, U32 *, void *);
+WIN U32 FlushFileBuffers(Handle);
+WIN U32 GetTickCount(void);
+WIN U32 GetTempPathW(U32, Wide *);
+WIN Handle CreateThread(void *, U32, U32 (*)(void *), void *, U32, U32 *);
+WIN U32 WaitForSingleObject(Handle, U32);
+WIN void Sleep(U32);
+
+typedef struct {
+    Summary summary;
+    U32 loader_error, file_error, missing_export, saved, used_temp, exit_code;
+    Wide folder[PATH_CAP];
+    Wide filename[48];
+} Run;
+U32 run_probe(void *context);
+#endif

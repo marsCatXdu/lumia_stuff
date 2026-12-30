@@ -1,0 +1,213 @@
+/* Windows Phone 8.1 WinRT host. C ABI slots and IIDs are taken from the
+ * RM-892 8.10.12393 Windows.winmd. Only the worker calls QCCI. */
+#include "platform.h"
+typedef struct { U32 a; U16 b,c; Byte d[8]; } Guid;
+typedef struct Obj { void **vt; const Guid *iid; } Obj;
+typedef S32 HR;
+#define FAIL(x) ((x)<0)
+#define CALL(o,i,...) ((HR(*)(Obj *, ...))((o)->vt[i]))((o), ##__VA_ARGS__)
+#define DROP(o) do { if (o) CALL(o,2); } while (0)
+WIN HR RoInitialize(U32);
+WIN void RoUninitialize(void);
+WIN HR RoGetActivationFactory(Handle, const Guid *, Obj **);
+WIN HR WindowsCreateString(const Wide *, U32, Handle *);
+WIN HR WindowsDeleteString(Handle);
+WIN const Wide *WindowsGetStringRawBuffer(Handle, U32 *);
+
+static const Guid source_iid={0xcd770614,0x65c4,0x426c,{0x94,0x94,0x34,0xfc,0x43,0x55,0x48,0x62}};
+static const Guid view_iid={0xfaab5cd0,0x8924,0x45ac,{0xad,0x0f,0xa0,0x8f,0xae,0x5d,0x03,0x24}};
+static const Guid core_iid={0x0aacf7a4,0x5e1d,0x49df,{0x80,0x34,0xfb,0x6a,0x68,0xbc,0x5e,0xd1}};
+static const Guid data_iid={0x5612147b,0xe843,0x45e3,{0x94,0xd8,0x06,0x16,0x9e,0x3c,0x8e,0x17}};
+static const Guid item_iid={0x4207a996,0xca2f,0x42f7,{0xbd,0xe8,0x8b,0x10,0x45,0x7a,0x7f,0x30}};
+static const Guid dialog_iid={0x2d161777,0xa66f,0x4ea5,{0xbb,0x87,0x79,0x3f,0xfa,0x49,0x41,0xf2}};
+static const Guid info_iid={0x36,0,0,{0xc0,0,0,0,0,0,0,0x46}};
+static const Guid unknown_iid={0,0,0,{0xc0,0,0,0,0,0,0,0x46}};
+static const Guid inspect_iid={0xaf86e2e0,0xb12d,0x4c6a,{0x9c,0x5a,0xd7,0xaa,0x65,0x10,0x1e,0x90}};
+static const Guid agile_iid={0x94ea2b94,0xe9cc,0x49e0,{0xc0,0xff,0xee,0x64,0xca,0x8f,0x5b,0x90}};
+
+static Obj *window;
+static Run app;
+static Wide message[640];
+static U32 used;
+
+static HR string(const Wide *s, Handle *out) {
+    U32 n=0;
+    while (s[n]) ++n;
+    return WindowsCreateString(s,n,out);
+}
+
+static HR factory(const Wide *name, const Guid *iid, Obj **object) {
+    Handle type=0;
+    HR rc=string(name,&type);
+    if (!FAIL(rc)) rc=RoGetActivationFactory(type,iid,object);
+    WindowsDeleteString(type);
+    return rc;
+}
+
+static void local_folder(void) {
+    Obj *statics=0,*current=0,*folder=0,*item=0;
+    Handle path=0;
+    if (!FAIL(factory(L"Windows.Storage.ApplicationData",&data_iid,&statics)) &&
+        !FAIL(CALL(statics,6,&current)) && !FAIL(CALL(current,12,&folder)) &&
+        !FAIL(CALL(folder,0,&item_iid,&item)) && !FAIL(CALL(item,12,&path))) {
+        U32 length=0;
+        const Wide *p=WindowsGetStringRawBuffer(path,&length);
+        if (p && length<PATH_CAP) {
+            for (U32 i=0;i<length;++i) app.folder[i]=p[i];
+            app.folder[length]=0;
+        }
+    }
+    WindowsDeleteString(path);
+    DROP(item); DROP(folder); DROP(current); DROP(statics);
+}
+
+static void add(const Wide *s) {
+    while (*s && used<639) message[used++]=*s++;
+    message[used]=0;
+}
+static void number(U32 n) {
+    if (n==UNKNOWN) { add(L"?"); return; }
+    Wide v[2]={0,0};
+    U32 q=(U32)(((unsigned long long)n*0xcccccccdu)>>35);
+    if (q) number(q);
+    v[0]=(Wide)('0'+n-10*q);
+    add(v);
+}
+static void error_code(S32 rc) {
+    if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
+    else number((U32)rc);
+}
+static void outcomes(const Outcome *pair) {
+    for (U32 j=0; j<2; ++j) {
+        if (j) add(L"/");
+        switch (pair[j].state) {
+        case SKIPPED: add(L"-"); break;
+        case TRANSPORT: add(L"T"); error_code(pair[j].code); break;
+        case MALFORMED: add(L"bad"); break;
+        case REJECTED: add(L"Q"); error_code(pair[j].code); break;
+        case ACCEPTED: add(L"OK"); break;
+        }
+    }
+}
+static void format_status(void) {
+    const Summary *s=&app.summary;
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(app.missing_export ? L"Missing QMI function." : L"Cannot load qccium8960.dll.");
+        add(L"\nWindows error "); number(app.loader_error);
+        add(L"\nModem capability is unknown.");
+    } else {
+        add(L"Services "); number(s->listed); add(L"/6   Replies "); number(s->replies);
+        add(L"\nDMS control "); add(s->dms_ok ? L"OK" : L"unconfirmed");
+        add(s->ims_visible ? L"\nIMS GET " : L"\nIMS unseen ");
+        outcomes(s->ims);
+        add(s->imsa_visible ? L"\nIMSA GET " : L"\nIMSA unseen ");
+        outcomes(s->imsa);
+        add(L"\nLookup DMS/IMS/IMSA ");
+        error_code(s->dms_list); add(L"/"); error_code(s->ims_list);
+        add(L"/"); error_code(s->imsa_list);
+        add(L"\nVoLTE flag "); number(s->volte);
+        if (s->reg_status!=UNKNOWN) { add(L"   Reg state "); number(s->reg_status); }
+        else { add(L"   Registered "); number(s->registered); }
+        add(L"\nVoice status "); number(s->voice_status);
+        add(L"   RAT "); number(s->voice_rat);
+        add(L"\nGETs OK "); number(s->successes);
+        add(L"   Errors "); number(s->failures+s->malformed);
+        if (s->first_open_error) { add(L"\nOpen "); error_code(s->first_open_error); }
+        if (s->first_transport_error) { add(L"\nTransport "); error_code(s->first_transport_error); }
+        if (s->first_qmi_error) { add(L"\nQMI "); number(s->first_qmi_error); }
+    }
+    add(L"\nExit "); number(app.exit_code);
+    if (app.saved) {
+        add(app.used_temp? L"   Temp\n" : L"   LocalState\n");
+        add(app.filename);
+    } else { add(L"   No log. File error "); number(app.file_error); }
+}
+
+static HR show(Obj *dispatcher) {
+    Obj *dialogs=0,*dialog=0,*operation=0,*info=0;
+    Handle text=0,title=0;
+    HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
+    if (!FAIL(rc)) rc=string(message,&text);
+    if (!FAIL(rc)) rc=string(L"Lumia QMI Probe",&title);
+    if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
+    if (!FAIL(rc)) rc=CALL(dialog,15,&operation);
+    if (!FAIL(rc)) rc=CALL(operation,0,&info_iid,&info);
+    U32 status=0;
+    while (!FAIL(rc) && status==0) {
+        rc=CALL(dispatcher,7,3); /* ProcessAllIfPresent */
+        if (!FAIL(rc)) rc=CALL(info,7,&status);
+        if (!status) Sleep(33);
+    }
+    DROP(info); DROP(operation); DROP(dialog); DROP(dialogs);
+    WindowsDeleteString(title); WindowsDeleteString(text);
+    return rc;
+}
+
+static int same(const Guid *a,const Guid *b) {
+    const Byte *x=(const Byte *)a,*y=(const Byte *)b;
+    for (U32 i=0;i<sizeof(Guid);++i) if (x[i]!=y[i]) return 0;
+    return 1;
+}
+
+/* The two framework objects are singletons with process lifetime. */
+static HR qi(Obj *o,const Guid *id,Obj **out) {
+    *out=0;
+    if (same(id,o->iid)||same(id,&unknown_iid)||same(id,&inspect_iid)||same(id,&agile_iid)) {
+        *out=o; return 0;
+    }
+    return (HR)0x80004002;
+}
+static U32 retain(Obj *o) { (void)o; return 2; }
+static U32 release(Obj *o) { (void)o; return 1; }
+static HR iids(Obj *o,U32 *n,Guid **p) { (void)o; *n=0; *p=0; return 0; }
+static HR class_name(Obj *o, Handle *h) { (void)o; return string(L"LumiaQmiProbe.App",h); }
+static HR trust(Obj *o, U32 *n) { (void)o; *n=0; return 0; }
+static HR noop(Obj *o, Handle p) { (void)o; (void)p; return 0; }
+static HR set_window(Obj *o, Obj *w) {
+    (void)o; CALL(w,1); DROP(window); window=w; return 0;
+}
+static HR run_view(Obj *o) {
+    (void)o;
+    Obj *dispatcher=0;
+    if (!window) return (HR)0x80004005;
+    HR rc=CALL(window,9,&dispatcher);
+    if (FAIL(rc)) return rc;
+    rc=CALL(window,18); /* Activate the UI before starting a worker. */
+    if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
+    if (!FAIL(rc)) {
+        local_folder();
+        Handle worker=CreateThread(0,0,run_probe,&app,0,0);
+        if (!worker) { add(L"Worker error "); number(GetLastError()); }
+        else {
+            U32 wait;
+            do {
+                wait=WaitForSingleObject(worker,0);
+                if (wait==258) { CALL(dispatcher,7,3); Sleep(33); }
+            } while (wait==258);
+            if (wait==0) format_status(); else add(L"Cannot observe worker.");
+            CloseHandle(worker);
+        }
+        rc=show(dispatcher);
+    }
+    DROP(dispatcher);
+    return rc;
+}
+static HR stop_view(Obj *o) { (void)o; DROP(window); window=0; return 0; }
+static void *view_methods[]={qi,retain,release,iids,class_name,trust,noop,set_window,noop,run_view,stop_view};
+static Obj view={view_methods,&view_iid};
+static HR create_view(Obj *o, Obj **out) { (void)o; *out=&view; return 0; }
+static void *source_methods[]={qi,retain,release,iids,class_name,trust,create_view};
+static Obj source={source_methods,&source_iid};
+
+void start(void) {
+    Obj *core=0;
+    HR rc=RoInitialize(1); /* RO_INIT_MULTITHREADED */
+    if (!FAIL(rc)) {
+        rc=factory(L"Windows.ApplicationModel.Core.CoreApplication",&core_iid,&core);
+        if (!FAIL(rc)) rc=CALL(core,13,&source);
+        DROP(core);
+        RoUninitialize();
+    }
+    if (FAIL(rc)) OutputDebugStringA("LumiaQmiProbe: WinRT activation or UI failed.\r\n");
+    ExitProcess(FAIL(rc)?(U32)rc:app.exit_code);
+}

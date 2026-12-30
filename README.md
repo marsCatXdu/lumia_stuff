@@ -8,9 +8,10 @@ Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M
 
 The S4 client rejects the Mi 4 IMS service definitions with error `-48`. The 1520 client handles both generations of definitions in the tested functions. The next question is which IMS services the RM-892 modem exposes on real hardware.
 
+- [Build and run the WP8.1 Lumia 925 probe](volte/probe/)
 - [Findings and limitations](volte/analysis.md)
 - [Replay the ARM tests](volte/README.md#replay-the-arm-experiment)
 - [Reproduce the firmware survey](volte/README.md#reproduce-the-firmware-survey)
 - [Measurement data and firmware references](volte/results/)
 
-This is an offline compatibility study. VoLTE calls on these S4 phones remain unverified. Firmware and extracted binaries stay outside Git.
+The probe has passed offline ARM tests. Hardware access and VoLTE calls on these S4 phones remain unverified. Firmware and extracted binaries stay outside Git.

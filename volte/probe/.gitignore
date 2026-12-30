@@ -1,0 +1,10 @@
+/build/
+/dist/
+/cache/
+*.obj
+*.lib
+*.appx
+*.pfx
+*.cer
+*.key
+*.txt.log
