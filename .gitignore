@@ -1,0 +1,22 @@
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local firmware, extracts and experiment outputs
+/volte/inputs/
+/volte/originals/
+/volte/reproduced/
+/volte/work/
+/volte/**/*.log
+*.[fF][fF][uU]
+*.[mM][bB][nN]
+*.[nN][vV][iI]
+*.[dD][lL][lL]
+*.[sS][yY][sS]
+*.[cC][aA][bB]
+*.[eE][xX][eE]
+*.img
+*.dmp
