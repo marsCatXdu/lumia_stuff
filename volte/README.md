@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.22](analysis.md#probe-022-on-the-rm-892) found the 925's active IPv4 connection on QMUX 4.19 using profile P1. The other three broadband channels were disconnected. The two active Windows cellular rows formed a direct layer pair.
+[Probe 0.23](analysis.md#probe-023-on-the-rm-892) found the same IMS errors on the active Internet channel and an idle control. The phone reported no IPv4 proxy addresses or proxy names on P1. IMS registration is still unknown.
 
-[Probe 0.23](probe/) compares IMS and messaging status on the connected channel and an idle control. It counts IMS proxy entries on the existing data session. The app makes no connection or profile changes.
+The [next milestone](analysis.md#next-milestone-on-wp81) is an isolated IMS connection with proxy discovery and verified cleanup. The [current probe](probe/) only reads existing state.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

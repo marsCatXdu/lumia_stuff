@@ -2,7 +2,7 @@
 
 **Read-only comparison for WP8.1 Lumia 925 RM-892.** [0.22](../analysis.md#probe-022-on-the-rm-892) found P1 connected on 4.19. This version finds the active channel again, checks for IMS proxy information and compares IMS and messaging status with an idle channel. It cannot enable VoLTE.
 
-The unsigned ARM app has been tested in emulation only. It never starts, stops or binds a session, changes settings, subscribes to events, registers with a network, sends a message or places a call.
+The unsigned ARM app ran on the RM-892. See the [0.23 result](../analysis.md#probe-023-on-the-rm-892) and [next milestone](../analysis.md#next-milestone-on-wp81). It never starts, stops or binds a session, changes settings, subscribes to events, registers with a network, sends a message or places a call.
 
 ## Run once
 

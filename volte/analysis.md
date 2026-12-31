@@ -856,9 +856,32 @@ The early [IMS route comparison](#rm-892-handset-results) used IPC and QMUX 1.16
 
 The [mask](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/flags.WdsRequestedSettings.html) is 0x19C01. It adds 0x400, 0x800 and 0x1000 to 0x18001. The [factory encoder test](probe/tests/test_idl.py) checks the seven request bytes and the response with IPv4, IPv6 and two name entries. A missing list remains unknown. An empty list counts as zero. The code validates lengths and discards the entries without logging, resolving or contacting them.
 
-In the [ARM experiment](probe/tests/test_active.py) the original client runs through QMUX allocation at 0x58B4. At the Windows call at 0x597A the test captures the service and zero-based link. With 4.19 active, service IDs 18, 33 and 5 requested link 3 and then link 0. The version cache, device handles, allocation replies, sends, modem replies and transport close are simulated. The tests cover a case where only A supplies fields and another where A and C return identical errors. No physical 0.23 result is available yet.
+In the [ARM experiment](probe/tests/test_active.py) the original client runs through QMUX allocation at 0x58B4. At the Windows call at 0x597A the test captures the service and zero-based link. With 4.19 active, service IDs 18, 33 and 5 requested link 3 and then link 0. The version cache, device handles, allocation replies, sends, modem replies and transport close are simulated. The tests cover a case where only A supplies fields and another where A and C return identical errors.
 
 **Decision rule.** Usable fields on A alone would justify repeating the comparison across a naturally changed channel assignment. Identical Q3/Q213 from IMS and Q3/Q3 from IMSA on a stable pair would weaken the wrong-channel explanation. In that case, prioritize the host data activation and modem IMS prerequisites over more channel permutations. A proxy count above zero would warrant checking how the existing data path obtained it. A missing or empty list says little about what a dedicated IMS bearer could receive. No result from these requests proves carrier acceptance, a working voice path or a completed LTE call.
+
+### Probe 0.23 on the RM-892
+
+**Close the active-versus-idle experiment.** The phone returned the exact screen in the [baseline case](probe/tests/test_active.py). The test used simulated replies, so this agreement checks the interpretation of the screen. Only the handset observation supplies evidence of actual modem behavior.
+
+| Observation | What it establishes |
+|---|---|
+| WDS 1/1/1/2, active 4.19, control 1.16 | P1 was connected over IPv4 on 4.19. The initial and final samples matched. |
+| I0, PCO0, Proxy 0/?/0 | P1 reported IM CN and P-CSCF via PCO flags clear. Its IPv4 proxy and name lists were empty. The IPv6 list was unavailable. |
+| IMS Q3/Q213 on both | Neither the registration manager test flag nor the VoLTE setting was obtained. |
+| IMSA Q3/Q3 on both, WMS Q52/Q52 | Registration and voice status remain unknown. Neither messaging query supplied a registration field. |
+| End same, Rel OK, Exit 0 | The comparison completed and released its clients. None of these completion indicators reports successful IMS registration. |
+
+Choosing the link carrying Internet traffic did not resolve the errors. No IMS connection or SIP registration was requested. There is no evidence here of a carrier rejection. Leave P1 and the four [temporary profile candidates](#probe-020-on-the-rm-892) unchanged.
+
+### Next milestone on WP8.1
+
+**Can the RM-892 obtain an IMS connection and discover the operator's SIP proxy while ordinary data stays up?** This is the next decision point. Further status-only builds need a new hypothesis. [GSMA IR.92 section 4.4](https://www.gsma.com/newsroom/wp-content/uploads/IR.92-v18.0.pdf#page=49) describes proxy discovery on the IMS connection. A zero count on the ordinary Internet connection cannot settle this question.
+
+1. **Build and test the connection lifecycle offline.** The [925 encoder](probe/tests/test_connection.py) can represent an explicit APN and IP family. That experiment did not establish a way to request proxy discovery or route traffic. Check how the factory connection path supplies the P-CSCF request and how it identifies the new session. Model success, local rejection, network reason codes, timeout, cancellation and losing the client. Verify cleanup of only the session created by this test. A client release alone is insufficient evidence of session teardown. Do not use the driver's fallback path that may rewrite an existing profile.
+2. **Make one controlled connection attempt only after those checks.** First confirm the carrier's IMS requirements and that the same SIM can make a VoLTE call on a supported phone. A live test would be a separate opt-in build. Record whether the request reached the modem, any reported network reject cause, the new session's IP family, proxy counts and route isolation. Confirm the original data path survives and the experimental session is gone. An ambiguous timeout or an unexpected change to P1 stops the test. Do not automatically retry.
+3. **Decide whether to pursue native IMS.** A distinct IMS session with a usable proxy is a connectivity result. Look for a genuine modem registration transition or a traceable SIP registration exchange. If the modem still returns only errors, evaluate a host IMS client against supported SIM authentication and media interfaces before committing to it. If those prerequisites are unavailable, stop the WP8.1 software-only route pending new evidence. No generic APN change fixes the [stock driver's missing switch](#can-the-factory-radio-driver-handle-the-voice-switch).
+4. **Defer dialer work until registration.** After registration and voice service availability, test outgoing and incoming calls with two-way audio over LTE. The [offline dial experiment](#outgoing-voice-from-windows-to-qmi) covers serialization only. Treat Windows dialer integration as a separate task.
 
 ### Independent cross-check
 
