@@ -7,6 +7,7 @@ import unittest
 
 from test_arm import REGS, tlv, word
 from test_callbacks import SHIM, guest
+from test_ril import S4 as CLIENT_925
 from test_ril import S800 as CLIENT_1520
 from test_ril import Radio
 from test_server import S4, S800
@@ -53,7 +54,8 @@ def dm(f, item, write=False, flag=1, response=None):
             assert qlen < 2048
             data = bytes(u.mem_read(d, qlen)) if qlen else b""
             if response is not None:
-                assert not is4 and (b, c, qlen, n) == (8, 0x37, 1, len(response))
+                expected = (8, 0x26, 0, 280) if is4 else (8, 0x37, 1, 36)
+                assert (b, c, qlen, n) == expected and len(response) == n
                 u.mem_write(dst, response)
                 u.reg_write(UC_ARM_REG_R0, 0)
                 u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
@@ -61,13 +63,20 @@ def dm(f, item, write=False, flag=1, response=None):
             result.append(("request", b, c, qlen, n, data))
             u.emu_stop()
             return
-        if off == 0x125E14 and response is not None:
+        if is4 and response is not None and off in (0xEE424, 0xEDA44):
+            # Stock RM-892 result object constructor and buffer allocator.
+            if off == 0xEDA44:
+                assert a == 528
+            u.reg_write(UC_ARM_REG_R0, a if off == 0xEE424 else STOP + 0x5000)
+            u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+            return
+        if off == (0x1CFB0 if is4 else 0x125E14) and response is not None:
             # Capture the typed result just before stock buffer construction.
             assert c == 528
             result.append(bytes(u.mem_read(b, c)))
             u.emu_stop()
             return
-        if off == 0x12C3BC and response is not None:
+        if off == (0xED8FC if is4 else 0x12C3BC) and response is not None:
             assert a == 20
             u.reg_write(UC_ARM_REG_R0, STOP + 0x4000)
             u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
@@ -179,6 +188,21 @@ class RadioCommands(unittest.TestCase):
         for item, msg, n in [(1, 0x25, 64), (4, 0x27, 284), (7, 0x26, 280)]:
             self.assertEqual(dm(S4, item), ("request", 8, msg, 0, n, b""))
         self.assertEqual(dm(S4, 8), ("err", 0x81000005))
+
+    @unittest.skipUnless(CLIENT_925.is_file(), "Prepare RM-892 QCCI")
+    def test_925_test_mode(self):
+        radio = Radio(CLIENT_925)
+        for flag in (0, 1, None):
+            raw = tlv(2, bytes(4))
+            if flag is not None:
+                raw += tlv(0x13, bytes([flag]))
+            decoded = radio.decode(18, 1, 0x26, raw, 280)
+            expected = (
+                ("err", 0x81000001)
+                if flag is None
+                else word(528) + word(1) + word(flag) + bytes(516)
+            )
+            self.assertEqual(dm(S4, 7, response=decoded), expected)
 
     @unittest.skipUnless(CLIENT_1520.is_file(), "Prepare RM-937 QCCI")
     def test_1520_switch(self):

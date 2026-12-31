@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.17](analysis.md#probe-017-on-the-rm-892) temporarily advertised an IMS data service on the Lumia 925. Windows added and removed it cleanly. No request arrived in eight seconds. [Tests of the factory driver](analysis.md#what-the-publication-result-measures) show why local publication cannot establish that the modem received the announcement.
+[Probe 0.18](analysis.md#probe-018-on-the-rm-892) found Q3 on both IMS status reads in all four phases. The phone added and removed both host service names cleanly. No packet arrived. Delivery of the announcements to the modem remains unknown.
 
-[Probe 0.18](probe/) is an optional active test on an idle RM-892. It compares the same two IMS status reads before, during and after advertising data and media services. A request could time out or retry. IMS registration and working VoLTE remain unverified.
+[Probe 0.19](probe/) tests two temporary notification requests from the 1520 radio driver. [ARM tests](analysis.md#what-the-1520-initializers-actually-check) show why a successful initializer can conceal a QMI error. The [factory templates](results/provisioning.csv) do not establish the phone’s active settings.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 
@@ -48,12 +48,22 @@ The catalog columns in `images.csv` identify the input releases. The paths in `s
 
 The [survey](survey.py) reads the selected radio library from the SYSTEM hive, scans compiled QMI service tables, compares named imports and exports, and resolves the Singapore operator profiles. It checks all five regenerated CSV files byte for byte against the reference results. The downloaded files stay local.
 
+### Compare factory provisioning
+
+With the same survey dependencies and range cache, run the following from `volte/`. Add `--fetch` for missing ranges or `--source originals` for local FFUs. The script verifies and summarizes the named NVI files without executing the instructions.
+
+```bash
+python provisioning.py
+diff -u results/provisioning.csv reproduced/provisioning.csv
+```
+
 ## Data
 
 | File | Contents |
 |---|---|
 | [images.csv](results/images.csv) | Twelve factory image URLs, internal versions, driver fingerprints and block counts |
 | [sha256.csv](results/sha256.csv) | Paths, lengths and hashes for 327 selected files |
+| [provisioning.csv](results/provisioning.csv) | Voice preference instructions and write counts in 28 full and update templates |
 | [services.csv](results/services.csv) | Compiled message IDs and raw file offsets. A blank minor version indicates the older layout |
 | [dependencies.csv](results/dependencies.csv) | The kit’s named Qualcomm and CmOemUtil imports and matching exports |
 | [singapore.csv](results/singapore.csv) | Postpaid profiles for Singtel, M1 and StarHub on the three Singapore S4 builds and both 1520 builds |

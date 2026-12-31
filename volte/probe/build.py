@@ -43,7 +43,7 @@ def compile_arm():
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
     # Keep earlier builds as regression targets. Only the current app is packaged.
-    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "Card": 14, "Calls": 15, "Fields": 16, "Watch": 17, "": 18}
+    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "Card": 14, "Calls": 15, "Fields": 16, "Watch": 17, "Compare": 18, "": 19}
     for variant, phone in product(versions, (False, True)):
         version = versions[variant]
         if version >= 17 and not phone:
@@ -54,7 +54,7 @@ def compile_arm():
         if version >= 4:
             flags.append(f"-DSTATUS_PROBE={version}")
         objects = []
-        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio", 15: "radio", 16: "radio", 17: "catalog", 18: "catalog"}.get(version, "probe")]
+        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio", 15: "radio", 16: "radio", 17: "catalog", 18: "catalog", 19: "status_pair"}.get(version, "probe")]
         if version in (10, 11, 12):
             sources.extend(["wds", "profiles" if version == 10 else "roles"])
         if version == 15:
@@ -65,6 +65,8 @@ def compile_arm():
             sources.append("card")
         if version in (17, 18):
             sources.append("watch")
+        if version == 19:
+            sources.append("startup")
         if version == 18:
             sources.append("status_pair")
         if version == 8:

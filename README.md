@@ -6,9 +6,9 @@ Experiments and development tools for older Nokia Lumia phones.
 
 Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE) work on Snapdragon S4 devices? The first tests cover twelve Windows Phone 8.1 firmware images and two Qualcomm client libraries running under ARM emulation.
 
-[Probe 0.17](volte/analysis.md#probe-017-on-the-rm-892) temporarily advertised an IMS data service on the Lumia 925. Windows added and removed it cleanly. No request arrived in eight seconds. [Tests of the factory driver](volte/analysis.md#what-the-publication-result-measures) show why local publication cannot establish that the modem received the announcement.
+[Probe 0.18](volte/analysis.md#probe-018-on-the-rm-892) found Q3 on both IMS status reads in all four phases. The phone added and removed both host service names cleanly. No packet arrived. Delivery of the announcements to the modem remains unknown.
 
-[Probe 0.18](volte/probe/) is an optional active test on an idle RM-892. It compares the same two IMS status reads before, during and after advertising data and media services. A request could time out or retry. IMS registration and working VoLTE remain unverified.
+[Probe 0.19](volte/probe/) tests two temporary notification requests from the 1520 radio driver. [ARM tests](volte/analysis.md#what-the-1520-initializers-actually-check) show why a successful initializer can conceal a QMI error. The [factory templates](volte/results/provisioning.csv) do not establish the phone’s active settings.
 
 - [Build and run the WP8.1 Lumia 925 probe](volte/probe/)
 - [Findings and limitations](volte/analysis.md)

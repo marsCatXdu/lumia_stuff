@@ -14,10 +14,7 @@ enum { WAIT_IDLE=1, WAIT_PACKET, WAIT_LATE };
 U32 watch_dcm(Log log, Watch *out);
 #else
 enum { PRE, DATA_ONLY, BOTH, POST, PHASES };
-typedef struct {
-    Outcome result[2];
-    U32 registered, registration, voice, rat;
-} Snapshot;
+#include "status_pair.h"
 
 typedef struct {
     Watch ports[2]; /* DCM then RTP */
@@ -27,7 +24,6 @@ typedef struct {
 } Comparison;
 
 S32 open_imsa(const Client *api,void **client);
-void status_get(const Client *api,void *client,Snapshot *s,U32 index);
 U32 compare_services(const Client *api,Log log,Comparison *out);
 #endif
 #endif

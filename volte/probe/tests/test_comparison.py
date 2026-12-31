@@ -69,7 +69,7 @@ class Routed(Router):
 
 
 class Comparison(Watch):
-    variant = ""
+    variant = "Compare"
 
     def __init__(self, case="ok", wire=None, router=None, app=True):
         assert app
@@ -249,7 +249,7 @@ class Comparison(Watch):
 
 
 class RealClient(StockPhone, Comparison):
-    variant = ""
+    variant = "Compare"
 
     def transport(self, name, a, b, c, d, p):
         if name == "lookup" and p[0]:
@@ -320,7 +320,7 @@ class ComparisonTests(unittest.TestCase):
             )
         return status
 
-    def test_unchanged(self):
+    def test_rm892_screen(self):
         for mode in ("ok", "async", "two-routes"):
             phone = Comparison(mode)
             self.assertEqual(

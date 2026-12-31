@@ -73,7 +73,7 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18 || STATUS_PROBE == 19
 static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
@@ -117,7 +117,39 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 17 || STATUS_PROBE == 18
+#if STATUS_PROBE == 19
+static void sample(const Startup *s,U32 i) {
+    const Snapshot *p=s->samples+i;
+    add(i ? L"\nPost 26 " : L"\nPre 26 "); outcomes(s->manager+i,1);
+    add(L"  Test "); number(s->mode[i]);
+    add(L"\n20/21 "); outcomes(p->result,2);
+    if (p->result[0].state==ACCEPTED || p->result[1].state==ACCEPTED) {
+        add(L"\nR "); number(p->registered); add(L"/"); number(p->registration);
+        add(L"  V "); number(p->voice); add(L"/"); number(p->rat);
+    }
+}
+static void format_status(void) {
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(L"QCCI load error "); number(app.loader_error); return;
+    }
+    Startup *s=&app.startup;
+    add(L"IPC IMS/A "); error_code(s->connect[0]); add(L"/"); error_code(s->connect[1]);
+    sample(s,0);
+    for (U32 i=0;i<2;++i) {
+        add(i ? L"\nIMSA 22 " : L"\nIMS 2A "); outcomes(s->on+i,1);
+        add(L"  Off "); outcomes(s->off+i,1);
+    }
+    add(L"\nWait "); number(s->waited); add(L"  Events ");
+    for (U32 i=0;i<3;++i) { if (i) add(L"/"); number(s->count[i]); }
+    sample(s,1);
+    add(L"\nRel ");
+    for (U32 i=0;i<2;++i) {
+        if (i) add(L"/");
+        if (s->opened[i]) error_code(s->release[i]); else add(L"-");
+    }
+    add(L"  Exit "); number(app.exit_code);
+}
+#elif STATUS_PROBE == 17 || STATUS_PROBE == 18
 static void step(U32 n) {
     if (n==UNKNOWN) add(L"-");
     else if (!n) add(L"OK");
@@ -755,7 +787,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE == 17 || STATUS_PROBE == 18
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 19
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -764,7 +796,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 18
+#if STATUS_PROBE == 19
+    const Wide *caption=L"IMS notification test 0.19";
+    if (!FAIL(rc)) rc=string(L"Idle test phone only.\n"
+        L"Read IMS status and briefly request notifications for two app clients. "
+        L"No calls, registration attempt or settings changes. Keep open until results.",&text);
+#elif STATUS_PROBE == 18
     const Wide *caption=L"IMS service test 0.18";
     if (!FAIL(rc)) rc=string(L"Idle test phone only.\n"
         L"Check IMS status and briefly advertise data and media services. "
@@ -844,7 +881,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE == 17 || STATUS_PROBE == 18
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 19
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -859,7 +896,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 18
+#if STATUS_PROBE == 19
+        rc=show(dispatcher,L"Lumia QMI Probe 0.19");
+#elif STATUS_PROBE == 18
         rc=show(dispatcher,L"Lumia QMI Probe 0.18");
 #elif STATUS_PROBE == 17
         rc=show(dispatcher,L"Lumia QMI Probe 0.17");

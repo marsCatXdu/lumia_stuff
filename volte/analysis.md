@@ -632,7 +632,7 @@ The tests show that local success cannot distinguish those cases. They do not id
 
 ### Probe 0.18 comparison
 
-[Probe 0.18](probe/) tests whether the registration and service status replies change when the host advertises DCM alone or DCM and RTP together. The two names match the [Mi 4 server registrations](#testing-the-mi-4-service-names). These are name advertisements only. There is no functional host data or media service, and a requester can experience a timeout or retry. The app requires explicit consent.
+[Probe 0.18](https://github.com/marsCatXdu/lumia_stuff/tree/75a5006470e3147c0811f7cd8e3f33567d6c0deb/volte/probe) tests whether the registration and service status replies change when the host advertises DCM alone or DCM and RTP together. The two names match the [Mi 4 server registrations](#testing-the-mi-4-service-names). These are name advertisements only. There is no functional host data or media service, and a requester can experience a timeout or retry. The app requires explicit consent.
 
 [The client](probe/src/status_pair.c) requires the same IMSA v1 instance 0 on IPC node 0 seen in the earlier probes. In an ARM VM the original 925 QCCI code at 0x52D6–0x5316 copies a synthetic directory record into the 20-byte endpoint structure. The app passes the returned endpoint through unchanged. One open client makes up to four pairs of empty-body **IMSA** registration 0x20 and service status 0x21 GETs, each with a one-second timeout. These are unrelated to the identically numbered VOICE and DCM messages. There are no subscriptions, settings writes or QMUX fallback.
 
@@ -645,9 +645,65 @@ The tests show that local success cannot distinguish those cases. They do not id
 
 The [worker](probe/src/watch.c) prepares both data waits before advertising. It checks for incoming traffic between reads. The first signaled port ends the experiment early. At most one packet is read, and only a framed node-zero request can supply a message number. A status read already in progress can delay observation. The code never sends a host response.
 
-The [comparison tests](probe/tests/test_comparison.py) use synthetic status replies, real ARM client code and the original IPC driver with simulated Windows calls. They check the exact message sequence, early stops, other owners, unsuccessful cleanup, malformed frames and late events. The synthetic link and QCCI transport are independent. No physical result for 0.18 is recorded here.
+The [comparison tests](probe/tests/test_comparison.py) use synthetic status replies, real ARM client code and the original IPC driver with simulated Windows calls. They check the exact message sequence, early stops, other owners, unsuccessful cleanup, malformed frames and late events. The synthetic link and QCCI transport are independent.
 
-A reversible change confined to the advertised interval would justify isolating the responding service. A header from node zero would give more direct evidence of demand. The order is fixed and elapsed time differs between phases, so one run cannot establish causation. Unchanged Q3 replies and silence would leave little reason to repeat idle advertisement tests. The next question would be how IMS is initialized at startup.
+### Probe 0.18 on the RM-892
+
+**Both status reads returned Q3 in every phase.** On the WP8.1 RM-892, IMSA was on node 0. DCM and RTP were absent initially. The same open client produced the following results, also reproduced by the [screen regression](probe/tests/test_comparison.py) with simulated responses.
+
+| IMSA request | Pre | DCM | Both | Post |
+|---|---|---|---|---|
+| Registration status 0x20 | Q3 | Q3 | Q3 | Q3 |
+| Service status 0x21 | Q3 | Q3 | Q3 | Q3 |
+
+The app observed no incoming packet. Both adds, removals and closes succeeded, both final counts were zero, and the two error codes, release and exit were zero. This is a completed negative result for **brief local advertisements on an already running phone**. The [router experiment](#what-the-publication-result-measures) leaves delivery to the modem unknown. No functional DCM or RTP service ran. These replies give no registration value or carrier rejection cause. Further idle name advertisements have little diagnostic value.
+
+### What the 1520 initializers actually check
+
+The [initializer tests](probe/tests/test_initialization.py) execute the pinned Singapore 925 and UK 1520 WP8.1 WMRil routines. The 925 routine at RVA 0xA4FF0 returned 1 on a successful client open and 0 on failure. In the tested path it issued no notification requests. The two 1520 initializers install handlers, then call the synchronous send wrapper at 0x1005D8. The VM executes the wrapper, providing a synthetic client, timeout, transport return and decoded response at the QCCI call boundary. The 1520 factory codec encodes the captured requests and decodes the supplied QMI replies.
+
+| Simulated input | Settings 0xD7460 | Application 0xD6300 |
+|---|---:|---:|
+| Failed client open | 0 | 0 |
+| Open succeeded, send returned −3 | 0 | 0 |
+| Send returned 0, decoded QMI failure with error 3 | 1 | 1 |
+| Send returned 0, decoded QMI success | 1 | 1 |
+
+On the normal client path, 0x100838 branches to 0x100914 on transport success. Both initializers can return success with an eight-byte decoded result containing 1 and 3. This experiment controls the return at 0x13729C. It cannot tell us which response a physical 1520 receives. It shows why the initializer's return value alone cannot establish that a modem accepted a subscription.
+
+| Client | Message | Captured request body, hex | Handler IDs, hex |
+|---|---|---|---|
+| IMS settings 0x12 | 0x2A | `13 01 00 01` | 2E |
+| IMS application 0x21 | 0x22 | `11 01 00 01 12 01 00 01` | 24, 25 |
+
+The 925 settings decoder accepted the 1520's 0x2A request with the 925 table. The [0.6 experiment](#probe-06-event-experiment) used 0x10 and 0x11 for IMSA, with no settings subscription. Here we preserve the two 1520 payloads. The 925 modem's support for these fields remains unverified.
+
+For an independent read, the [0x26 registration manager response](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_settings_v01.h#L1395-L1416) includes an optional IMS test-mode byte. With synthetic success and TLV 0x13, the 925 decoder sets the validity and value bytes at offsets 277 and 278. The [stock Windows item 7 GET](probe/tests/test_dm.py) preserved both Boolean values in a 528-byte result. Omitting the field yielded 0x81000001. Missing data must remain unknown. This flag and the newer VoLTE switch on item 25 are different settings.
+
+### Factory defaults across twelve releases
+
+[The NVI survey](provisioning.py) reads the [28 templates](results/provisioning.csv) listed in the firmware inventory, verifies each hash and summarizes the instructions without executing them. Two RM-937 images each include an additional pair with the suffix `_0`. Counts refer to templates, including duplicates between releases.
+
+| Instruction for `/nv/item_files/modem/mmode/voice_domain_pref` | Full | Update |
+|---|---:|---:|
+| Write a single zero byte | 14 | 5 |
+| Path absent | 0 | 9 |
+
+The five updates with an explicit zero are the 925 Taiwan template and four 1520 templates. The Singapore 925 update omits the path. Nothing in this comparison tells us which instructions actually ran on a particular phone or what its current value is. This byte gives no simple explanation for the difference between driver generations.
+
+None of the 1,390 named file writes matched the case-insensitive expression `ims(?!i)|volte|qipcall`. The search excludes IMSI and the 34 deletion records, including deletions with a data field. There are 6,948 numeric writes whose meaning is outside this check. The name search cannot rule out IMS configuration in numeric items, opaque structures, later provisioning or modem defaults. No device NV access was used.
+
+### Probe 0.19 design
+
+[Probe 0.19](probe/) checks whether either exact notification request succeeds on the 925 and whether the three GET results change on those same clients. It runs after boot and does not reproduce startup timing. The order is an experimental choice. It uses two fresh, unambiguous IPC v1 instance 0 clients on node 0, with a one-second timeout per request and no QMUX fallback.
+
+1. Read IMS 0x26, IMSA 0x20 and IMSA 0x21. A transport failure or malformed reply stops the comparison before subscriptions.
+2. Request IMS 0x2A and then IMSA 0x22. A framed QMI rejection of 0x2A still allows the second test. Wait two seconds if at least one request is accepted. Repeat the three reads before cleanup.
+3. Clear the same flags in reverse order for each accepted or uncertain request, including timeouts. Skip confirmed rejections. Release each opened client even if another cleanup step failed. The callback counts the three indicated IDs without inspecting the payloads.
+
+The [ARM app tests](probe/tests/test_startup.py) check the exact frames through the original 925 QCCI client with a simulated transport. Separate mocked cases cover consent, incomplete lookups, ambiguous endpoints, partial acceptance, invalid replies, an inaccessible indication body and cleanup failures. The app contains no host service advertising code. No physical 0.19 result has been recorded.
+
+An accepted request would identify a usable interface. A change in status would justify isolating the two requests in separate runs. A short wait without events is inconclusive if no state changed. If both requests and all six reads return Q3, stop varying notification masks. The next useful evidence would be a working S4 firmware reference or a trace showing when the modem's IMS service first becomes responsive. Neither outcome identifies a safe setting to change or proves LTE voice support.
 
 ### Independent cross-check
 
