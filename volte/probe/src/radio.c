@@ -7,7 +7,11 @@ typedef struct {
     U32 (*init)(U32,Result,Notify,U32 *,U32,void *,Wide *,Handle *);
     U32 (*close)(Handle);
     U32 (*equipment)(Handle,void *);
+#if STATUS_PROBE == 14
+    U32 (*card)(Handle,void *,U32);
+#else
     U32 (*dm)(Handle,void *,U32,U32);
+#endif
     U32 (*status)(Handle,void *,U32);
 } Api;
 
@@ -51,12 +55,17 @@ static void result(Handle h,U32 code,void *context,const Byte *p,U32 n,void *use
                 if (le32(p+4)&4) out->value=le32(p+16);
                 out->state=SUCCESS;
             }
+#if STATUS_PROBE == 14
+        } else if (s->kind==CARD_INFO && windows_card(&out->apps,p,n)) {
+            out->state=SUCCESS;
+#else
         } else if (n==528 && le32(p)==528) {
             if (s->kind!=DM_VOICE) out->state=SUCCESS;
             else if (le32(p+4)==1 && le32(p+8)<=1) {
                 out->value=le32(p+8);
                 out->state=SUCCESS;
             }
+#endif
         }
     }
     __atomic_store_n(&s->phase,DONE,__ATOMIC_RELEASE);
@@ -66,13 +75,21 @@ static void ignore(Handle h,U32 code,const Byte *p,U32 n,void *user) {
 }
 
 static void read_one(const Api *a,Handle h,U32 index,U32 kind,Readback *out,U32 *budget) {
-    static const U32 items[RIL_COUNT]={0,25,1,4,0};
     Slot *s=&slots[index];
     s->kind=kind;
     s->handle=h;
     __atomic_store_n(&s->phase,WAITING,__ATOMIC_RELEASE);
-    U32 rc=kind==EQUIPMENT ? a->equipment(h,s) :
-           kind==IMS_STATUS ? a->status(h,s,0) : a->dm(h,s,0,items[kind]);
+    U32 rc;
+    if (kind==EQUIPMENT) rc=a->equipment(h,s);
+    else if (kind==IMS_STATUS) rc=a->status(h,s,0);
+#if STATUS_PROBE == 14
+    else rc=a->card(h,s,0);
+#else
+    else {
+        static const U32 items[RIL_COUNT]={0,25,1,4,0};
+        rc=a->dm(h,s,0,items[kind]);
+    }
+#endif
     if (rc) {
         claim(s,IDLE);
         out->state=SUBMIT_ERR; out->code=rc;
@@ -86,6 +103,13 @@ static void read_one(const Api *a,Handle h,U32 index,U32 kind,Readback *out,U32 
     if (__atomic_load_n(&s->phase,__ATOMIC_ACQUIRE)==DONE) {
         out->state=s->reply.state; out->code=s->reply.code;
         out->value=s->reply.value; out->bytes=s->reply.bytes;
+#if STATUS_PROBE == 14
+        if (kind==CARD_INFO && out->state==SUCCESS) {
+            out->apps.total=s->reply.apps.total;
+            out->apps.usim=s->reply.apps.usim;
+            out->apps.isim=s->reply.apps.isim;
+        }
+#endif
     } else {
         claim(s,IDLE);
         out->state=NO_REPLY;
@@ -103,7 +127,13 @@ U32 read_radio(Log log,Radio *r) {
     Wide path[PATH_CAP];
     static const Wide name[]=L"\\rilProxy.dll";
     static Wide caller[]=L"LumiaQmiProbe";
+#if STATUS_PROBE == 14
+    unknown_card(&r->reads[CARD_INFO].apps);
+    unknown_card(&r->modem);
+    r->registered=r->reg_state=r->voice=r->rat=UNKNOWN;
+#else
     r->raw_switch=UNKNOWN;
+#endif
     for (U32 k=0;k<RIL_COUNT;++k) r->reads[k].value=UNKNOWN;
     U32 n=GetSystemDirectoryW(path,PATH_CAP);
     if (!n || n>PATH_CAP-sizeof(name)/sizeof(Wide))
@@ -118,7 +148,11 @@ U32 read_radio(Log log,Radio *r) {
     RESOLVE(init,RIL_Initialize);
     RESOLVE(close,RIL_Deinitialize);
     RESOLVE(equipment,RIL_GetEquipmentState);
+#if STATUS_PROBE == 14
+    RESOLVE(card,RIL_GetCardInfo);
+#else
     RESOLVE(dm,RIL_GetDMProfileConfigInfo);
+#endif
     RESOLVE(status,RIL_GetIMSStatus);
 #undef RESOLVE
     U32 rc=a.init(1,result,ignore,0,0,&cookie,caller,&h);
@@ -155,6 +189,7 @@ U32 read_radio(Log log,Radio *r) {
 }
 
 static Byte reply[MAX_REPLY];
+#if STATUS_PROBE == 13
 /* Only the result TLV and an optional 0/1 switch are retained. */
 static void decode(Outcome *o,U32 msg,U32 *voice) {
     U32 status=UNKNOWN,error=0,flag=UNKNOWN,at=0,n=o->bytes;
@@ -182,8 +217,9 @@ static void decode(Outcome *o,U32 msg,U32 *voice) {
     }
 }
 
+#endif
 static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
-                 const Byte *ids,U32 count,U32 *voice) {
+                 const Byte *ids,U32 count,Radio *r) {
     Endpoint ep[MAX_ENDPOINTS];
     U32 n=MAX_ENDPOINTS,found=0;
     event(log,"service",(S32)svc->id);
@@ -205,7 +241,11 @@ static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
             Byte empty=0;
             o->code=api->request(h,ids[j],&empty,0,reply,MAX_REPLY,&o->bytes,TIMEOUT_MS);
             if (o->code) o->state=TRANSPORT;
-            else decode(o,ids[j],voice);
+#if STATUS_PROBE == 14
+            else card_reply(r,o,svc->id,ids[j],reply);
+#else
+            else decode(o,ids[j],&r->raw_switch);
+#endif
             for (U32 k=0;k<MAX_REPLY;++k) ((volatile Byte *)reply)[k]=0;
             event(log,"msg",ids[j]);
             event(log,"state",o->state);
@@ -218,10 +258,36 @@ static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
     }
     return 1;
 }
+#if STATUS_PROBE == 14
+static void log_card(Log log,const Card *s) {
+    event(log,"apps",(S32)s->total);
+    event(log,"usim",(S32)s->usim);
+    event(log,"isim",(S32)s->isim);
+}
+U32 direct_reads(const Client *api,Log log,Radio *r) {
+    static const Service uim={4,1,11,MAX_REPLY,{0}},wms={4,1,5,MAX_REPLY,{0}},
+                         imsa={4,1,33,MAX_REPLY,{0}};
+    static const Byte card[]={0x2f},sms[]={0x48},services[]={0x20,0x21};
+    log("windows");
+    log_card(log,&r->reads[CARD_INFO].apps);
+    U32 bad=batch(api,log,&r->uim,&uim,card,1,r);
+    log_card(log,&r->modem);
+    event(log,"usim_ready",(S32)r->modem.usim_ready);
+    event(log,"isim_ready",(S32)r->modem.isim_ready);
+    bad|=batch(api,log,&r->wms,&wms,sms,1,r);
+    bad|=batch(api,log,&r->imsa,&imsa,services,2,r);
+    event(log,"registered",(S32)r->registered);
+    event(log,"reg_state",(S32)r->reg_state);
+    event(log,"voice",(S32)r->voice);
+    event(log,"rat",(S32)r->rat);
+    return bad;
+}
+#else
 U32 direct_reads(const Client *api,Log log,Radio *r) {
     static const Service ims={4,1,0x12,MAX_REPLY,{0}},wms={4,1,5,MAX_REPLY,{0}};
     static const Byte settings[]={0x25,0x27,0x37},sms[]={0x48};
-    U32 bad=batch(api,log,&r->ims,&ims,settings,3,&r->raw_switch);
+    U32 bad=batch(api,log,&r->ims,&ims,settings,3,r);
     if (r->raw_switch!=UNKNOWN) event(log,"qmi_switch",(S32)r->raw_switch);
-    return batch(api,log,&r->wms,&wms,sms,1,&r->raw_switch) || bad;
+    return batch(api,log,&r->wms,&wms,sms,1,r) || bad;
 }
+#endif

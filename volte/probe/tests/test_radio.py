@@ -32,7 +32,10 @@ def ims(n=24, mask=3, valid=4):
 
 
 class Phone13(Phone):
-    variant = ""
+    gets = GETS
+    raw = RAW
+    settings = DM
+    variant = "Radio"
 
     def __init__(self, case="ok", app=True):
         super().__init__(case, app)
@@ -69,7 +72,13 @@ class Phone13(Phone):
             return 0 if self.case == "blocked" else PROXY
         if name == "GetProcAddress" and a == PROXY:
             fn = self.string(b, False)
-            assert fn in {EQUIPMENT, DM, STATUS, "RIL_Initialize", "RIL_Deinitialize"}
+            assert fn in {
+                EQUIPMENT,
+                self.settings,
+                STATUS,
+                "RIL_Initialize",
+                "RIL_Deinitialize",
+            }
             self.resolved.append(fn)
             return 0 if self.case == "missing" and fn == STATUS else self.trap(fn)
         if name == "RIL_Initialize":
@@ -85,7 +94,7 @@ class Phone13(Phone):
             assert a == RADIO
             self.closed += 1
             return 0x80004005 if self.case == "close" else 0
-        if name in (EQUIPMENT, DM, STATUS):
+        if name in (EQUIPMENT, self.settings, STATUS):
             assert a == RADIO and b and not self.closed
             if name != EQUIPMENT:
                 assert c == 0
@@ -96,7 +105,10 @@ class Phone13(Phone):
                 assert name == EQUIPMENT
                 return 0x81000050
             i = len(self.calls)
-            assert b not in self.calls and GETS[i] == (name, d if name == DM else 0)
+            assert b not in self.calls and self.gets[i] == (
+                name,
+                d if name == DM else 0,
+            )
             self.calls.append(b)
             if self.case == "submit" and i == 1:
                 return 0x80070005
@@ -130,7 +142,7 @@ class Phone13(Phone):
         if name == "qmi_client_send_raw_msg_sync":
             i = len(self.requests)
             assert (
-                (a - 1000, b) == RAW[i]
+                (a - 1000, b) == self.raw[i]
                 and c
                 and d == 0
                 and p[1] == 16384
@@ -143,11 +155,18 @@ class Phone13(Phone):
             self.u.mem_write(p[0], blob)
             self.put(p[2], len(blob) if self.case != "oversize" else 16385)
             return 0
-        return super().dispatch(name, a, b, c, d, p)
+        rc = super().dispatch(name, a, b, c, d, p)
+        if (
+            name == "qmi_client_get_service_list"
+            and self.case == "rm892"
+            and self.get(a + 8) == 5
+        ):
+            self.put(b, 0x100101)
+        return rc
 
 
 class Stock13(StockPhone, Phone13):
-    variant = ""
+    variant = "Radio"
 
     def dispatch(self, name, a, b, c, d, p):
         if name == "GetProcAddress" and a == PROXY:
@@ -155,7 +174,7 @@ class Stock13(StockPhone, Phone13):
         return super().dispatch(name, a, b, c, d, p)
 
     def expected(self, sid, msg):
-        assert (sid, msg) == RAW[len(self.frames)]
+        assert (sid, msg) == self.raw[len(self.frames)]
         return b""
 
     def respond(self, sid, msg, request):
@@ -231,6 +250,32 @@ class RadioTests(unittest.TestCase):
             "48 Q52",
         ):
             self.assertIn(part, msg)
+
+    def test_rm892_screen(self):
+        t = Phone13("rm892")
+        t.replies[1:] = [
+            error(0x81000005),
+            error(0x81000001),
+            error(0x81000001),
+            error(0x80004005),
+        ]
+        t.direct = [tlv(2, struct.pack("<HH", 1, code)) for code in (3, 3, 213, 52)]
+        self.assertEqual(
+            self.check(t, 1).splitlines(),
+            [
+                "RIL open OK   Exit 1",
+                "Radio OK",
+                "Voice 25 E81000005",
+                "SIP 1 E81000001",
+                "SMS 4 E81000001",
+                "IMS status E80004005",
+                "Switch ?   Mask ?",
+                "QMI IMS 0.0  Flag ?",
+                "25/27/37 Q3/Q3/Q213",
+                "WMS 1.16  48 Q52",
+                "Close OK   Rel 0/0",
+            ],
+        )
 
     def test_callbacks(self):
         for case in ("retry", "inline", "stray", "multiple"):

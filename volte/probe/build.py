@@ -27,16 +27,18 @@ def compile_arm():
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
     # Keep earlier builds as regression targets. Only the current app is packaged.
-    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "": 13}
+    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "": 14}
     for variant, phone in product(versions, (False, True)):
         version = versions[variant]
         flags = ["-DPHONE_APP"] if phone else []
         if version >= 4:
             flags.append(f"-DSTATUS_PROBE={version}")
         objects = []
-        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio"}.get(version, "probe")]
+        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio"}.get(version, "probe")]
         if version in (10, 11, 12):
             sources.extend(["wds", "profiles" if version == 10 else "roles"])
+        if version == 14:
+            sources.append("card")
         if version == 8:
             sources.append("host")
         if version == 6:

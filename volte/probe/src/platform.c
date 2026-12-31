@@ -55,7 +55,7 @@ static void open_log(const Wide *folder) {
     run->file_error = file == BAD ? GetLastError() : 0;
 }
 
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 13)
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 14)
 static int load(Client *client) {
     Wide path[PATH_CAP];
     U32 n = GetSystemDirectoryW(path, PATH_CAP);
@@ -105,8 +105,12 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 13
+#if STATUS_PROBE == 13 || STATUS_PROBE == 14
+#if STATUS_PROBE == 14
+    write_line("LumiaQmiProbe 0.14 | WP8.1 ARM | application types and IMS | decimal");
+#else
     write_line("LumiaQmiProbe 0.13 | WP8.1 ARM | RIL and QMI reads | decimal");
+#endif
     Client api;
     run->exit_code=read_radio(write_line,&run->radio);
     if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;

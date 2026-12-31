@@ -446,14 +446,52 @@ The 925 branches at 0x1C7D6 and 0x51396 bound the selector to 1 through 7. Posit
 
 The [later SDK declarations](https://github.com/tpn/winsdk-10/blob/9b69fd26ac0c7d0b83d378dba01080e93349c2ed/Include/10.0.16299.0/um/rilapitypes.h) and [getter signature](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/rilapi/nf-rilapi-ril_getdmprofileconfiginfo) help interpret the fields. The execution results above come from WP8.1 binaries. Reaching a submission helper says nothing about modem acceptance. The Windows control path and the modem's support for IMS voice remain separate questions. An APN edit alone cannot extend this driver's command range.
 
-### Probe 0.13 and the next decision
+### Checking the installed radio driver
 
-[Probe 0.13](probe/) compares Windows readback with four direct, empty-body QMI requests in one run. The app has no RIL setter. It asks for equipment state, voice item 25, SIP item 1, SMS item 4 and IMS status. Then it uses the first usable endpoint for each service to read IMS 0x25, 0x27 and 0x37 and WMS 0x48. Those calls are independent snapshots. Neither route proves that the other uses the same endpoint.
+[Probe 0.13](https://github.com/marsCatXdu/lumia_stuff/tree/51105dc12bb00f577d988f5c7c88d55ef2b365da/volte/probe) compares Windows readback with four direct, empty-body QMI requests in one run. The app has no RIL setter. It asks for equipment state, voice item 25, SIP item 1, SMS item 4 and IMS status. Then it uses the first usable endpoint for each service to read IMS 0x25, 0x27 and 0x37 and WMS 0x48. Those calls are independent snapshots. Neither route proves that the other uses the same endpoint.
 
-* If equipment responds and voice returns E81000005 while the legacy settings behave differently, the installed stack is consistent with the local restriction. Repeating the provisioning operation would not fix it.
-* If voice returns a valid Boolean, compare it with the raw QIPCALL flag. A disagreement requires checking the installed driver revision and routing. A setting alone cannot demonstrate registration.
-* A blocked loader, failed submission or timeout leaves driver handling unresolved. The direct reads still run. Q213 alone has no established meaning here.
-* If voice remains locally unsupported and the direct path has no usable voice response, prioritize establishing a working modem interface before developing an adapter. The [earlier status tests](probe/tests/test_ril.py) also found an SMS-only reporting path on this 925 image. A replacement would need independent evidence of voice service, call control and media support.
+### Probe 0.13 on the RM-892
+
+The Windows radio proxy opened, equipment state succeeded, the proxy closed and both QMI clients released cleanly. The [regression test](probe/tests/test_radio.py) recreates the eleven displayed lines from synthetic replies. Exit 1 means partial results. Windows errors below came through the callback after submission.
+
+| Windows read | Result | Independent direct read |
+|---|---|---|
+| IMS voice, item 25 | 0x81000005, operation unsupported | IMS 0x37 returned Q213 |
+| SIP T1, item 1 | 0x81000001, phone failure | IMS 0x25 returned Q3 |
+| SMS format, item 4 | 0x81000001, phone failure | IMS 0x27 returned Q3 |
+| IMS status | 0x80004005, unspecified failure | WMS 0x48 returned Q52 |
+
+The first three direct results used endpoint 0.0 and WMS used 1.16. Neither switch value nor the service mask was available. The phone confirms a working radio API and a specific rejection for item 25, consistent with the [factory driver](#can-the-factory-radio-driver-handle-the-voice-switch). Only the offline run observes the internal branch. We cannot identify the exact installed DLL, infer a modem write or conclude that Windows forwarded any particular request from this screenshot.
+
+### Why did Windows return 0x80004005 for IMS status?
+
+The [earlier experiment](probe/tests/test_ril.py) supplied a valid ISIM application handle to isolate the WMS response. For Q52 it predicted 0x81000047. The [new experiment](probe/tests/test_isim.py) executes the 925's actual lookup before supplying any messaging reply. It uses a synthetic UIM service with one card and configurable applications.
+
+The RM-892 GetIMSStatus command at RVA 0x225BC calls 0x227F4 before the WMS helper at 0x22928. With the UIM service available, the first helper enters 0xDEEA4. The driver iterates the card and application vectors. At 0xDF0D4 it checks the application's type against 7 (ISIM). On a match it copies the handle at +0x0C. Exhausting the list reaches 0xDF17C and returns 0x80004005 before WMS is queried.
+
+| Emulated case | First modem read from the status handler | Result |
+|---|---|---|
+| 925, USIM alone or other applications without ISIM | None | 0x80004005 |
+| 925, USIM and ISIM in either order | WMS 0x48, Q52 | 0x81000047 |
+| 925, ISIM and registered messaging reply | WMS 0x48 | Mask 1, SMS only |
+| 1520, inject 0x80004005 at lookup helper 0xD7CA0 | IMSA 0x21, Q3 | 0x81000001 |
+| 1520, same lookup failure with synthetic full cellular voice | IMSA 0x21, then IMS settings 0x28 | Mask 2, no valid application handle |
+
+The 1520 takes the failure branch at 0x2AEAC and still queries IMSA. It uses simulated settings replies. Neither experiment authenticates to a network. **A missing ISIM is one reproducible explanation of the Windows error.** The error is generic, and the phone has yet to report its application types. The earlier Q3 and Q213 replies are independent problems. [GSMA IR.92](https://www.gsma.com/newsroom/wp-content/uploads/IR.92-v9.0-1.pdf#page=12) specifies a USIM path when no ISIM is present. This does not establish that this firmware implements it or that a particular carrier will accept the phone.
+
+### Probe 0.14 and the next decision
+
+[Probe 0.14](probe/) compares the application types exposed by Windows and the modem for slot zero. It also reads Windows IMS status and the two candidate service paths. All requests use existing read interfaces. No card file is opened and no authentication, call or registration is requested.
+
+| Source | Validation |
+|---|---|
+| Windows | The 925 proxy export at 0x4CA8 builds command 0x0D. GetCardInfo at 0x18C48 builds a 28-byte header and up to nine 324-byte records via 0xBF624. The type field at +12 is read only when valid. USIM is 5, ISIM is 7. The tests pass the emulated driver's records through the compiled app. |
+| Modem | UIM service 0x0B GET 0x2F takes an empty body. The 925's IDL describes a 1,308-byte decoded reply. The app checks the [legacy card status](https://chromium.googlesource.com/chromiumos/third_party/libqmi/+/refs/tags/1.34.0/data/qmi-service-uim.json) at 0x10 and checks slot validity at 0x12 when present. Type [2 is USIM and 5 is ISIM](https://distributions.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.UimCardApplicationType.html). State 7 indicates readiness. |
+| Status | WMS 0x48 gives the messaging control. IMSA 0x20 and 0x21 query registration and service status directly, independent of the Windows ISIM check. A failed or missing field is unknown. |
+
+Use USIM presence as a control. If both interfaces clearly report USIM and no ISIM, that supports the 925 lookup explanation. If only the modem sees ISIM, investigate how Windows builds its UIM application list. If both see ISIM and 0x80004005 persists, trace other failure paths in the installed driver. These are separate snapshots, so availability can change between requests.
+
+The engineering priority is a usable source of IMS voice and registration status. A 1520-style reporting adapter could avoid the local ISIM prerequisite, but it would still depend on working modem responses. A successful status read would leave bearer setup, registration, call control and media unverified. Preserve P1 and P2.
 
 Evidence of a modem-originated DCM or RTP request is still needed for the host-service hypothesis. No network action or provisioning change follows from these diagnostics.
 

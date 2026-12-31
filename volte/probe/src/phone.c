@@ -73,7 +73,7 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 13)
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 14)
 static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
@@ -117,7 +117,7 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 13
+#if STATUS_PROBE == 13 || STATUS_PROBE == 14
 static void hex_code(U32 n) {
     Wide v[9];
     for (U32 i=0;i<8;++i) v[i]=L"0123456789ABCDEF"[(n>>(28-4*i))&15];
@@ -142,6 +142,31 @@ static void link(const Direct *d) {
     if (!d->opened) { add(L"-"); return; }
     number(d->transport); add(L"."); number(d->instance);
 }
+#if STATUS_PROBE == 14
+static void app_types(const Wide *label,const Card *card) {
+    add(label); add(L" USIM "); number(card->usim); add(L"   ISIM "); number(card->isim);
+}
+static void format_status(void) {
+    const Radio *r=&app.radio;
+    const Readback *w=&r->reads[CARD_INFO];
+    readback(L"RIL ",&r->start);
+    readback(L"  Radio ",&r->reads[EQUIPMENT]);
+    readback(L"\nCard ",w); add(L"   Apps "); number(w->apps.total);
+    app_types(L"\nWin",&w->apps);
+    readback(L"\nIMS ",&r->reads[IMS_STATUS]);
+    add(L"  Mask "); number(r->reads[IMS_STATUS].value);
+    add(L"\nUIM "); link(&r->uim); add(L"  "); outcomes(r->uim.replies,1);
+    add(L"  Apps "); number(r->modem.total);
+    app_types(L"\nQMI",&r->modem);
+    add(L"\nReady U/I "); number(r->modem.usim_ready); add(L"/"); number(r->modem.isim_ready);
+    add(L"\nWMS "); link(&r->wms); add(L"  48 "); outcomes(r->wms.replies,1);
+    add(L"\nIMSA "); link(&r->imsa); add(L"  "); outcomes(r->imsa.replies,2);
+    add(L"\nReg "); number(r->registered); add(L"/"); number(r->reg_state);
+    add(L"   Voice "); number(r->voice); add(L"/"); number(r->rat);
+    readback(L"\nClose ",&r->close);
+    add(L"   Exit "); number(app.exit_code);
+}
+#else
 static void released(const Direct *d) {
     if (d->opened) error_code(d->release); else add(L"-");
 }
@@ -162,6 +187,7 @@ static void format_status(void) {
     readback(L"\nClose ",&r->close);
     add(L"   Rel "); released(&r->ims); add(L"/"); released(&r->wms);
 }
+#endif
 #elif STATUS_PROBE == 12
 static void tally(U32 value,int known) {
     if (known) number(value);
@@ -651,7 +677,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 13
+#if STATUS_PROBE == 14
+        rc=show(dispatcher,L"Lumia QMI Probe 0.14");
+#elif STATUS_PROBE == 13
         rc=show(dispatcher,L"Lumia QMI Probe 0.13");
 #elif STATUS_PROBE == 12
         rc=show(dispatcher,L"Lumia QMI Probe 0.12");
