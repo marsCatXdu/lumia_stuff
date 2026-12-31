@@ -1,0 +1,227 @@
+/* Compare fixed WP radio getters with independent empty-body QMI reads. */
+#include "platform.h"
+
+typedef void (*Result)(Handle,U32,void *,const Byte *,U32,void *);
+typedef void (*Notify)(Handle,U32,const Byte *,U32,void *);
+typedef struct {
+    U32 (*init)(U32,Result,Notify,U32 *,U32,void *,Wide *,Handle *);
+    U32 (*close)(Handle);
+    U32 (*equipment)(Handle,void *);
+    U32 (*dm)(Handle,void *,U32,U32);
+    U32 (*status)(Handle,void *,U32);
+} Api;
+
+/* One shot per process. Distinct lifetime-stable contexts, including the
+ * one optional startup retry. A callback cannot overwrite a published result
+ * or touch the worker stack, UI, log or a subsequent request. */
+typedef struct {
+    U32 phase, kind;
+    Handle handle;
+    Readback reply;
+} Slot;
+static Slot slots[RIL_COUNT+1];
+static U32 cookie;
+enum { IDLE, WAITING, COPYING, DONE };
+static int claim(Slot *s,U32 next) {
+    U32 old=WAITING;
+    return __atomic_compare_exchange_n(&s->phase,&old,next,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+}
+static U32 le16(const Byte *b) { return b[0] | ((U32)b[1]<<8); }
+static U32 le32(const Byte *b) { return le16(b) | (le16(b+2)<<16); }
+
+static void result(Handle h,U32 code,void *context,const Byte *p,U32 n,void *user) {
+    if (user!=&cookie || !h) return;
+    Slot *s=0;
+    for (U32 i=0;i<=RIL_COUNT;++i) if (context==&slots[i]) s=&slots[i];
+    if (!s || __atomic_load_n(&s->phase,__ATOMIC_ACQUIRE)!=WAITING ||
+        s->handle!=h || !claim(s,COPYING)) return;
+    Readback *out=&s->reply;
+    out->value=UNKNOWN;
+    out->state=BAD_REPLY;
+    out->code=code;
+    out->bytes=n;
+    if (code==2 && p && n==16 && le32(p)==16) {
+        out->state=RESULT_ERR;
+        out->code=le32(p+8); /* HRESULT only. Ignore any network cause. */
+    } else if (code==1 && p && n>=4) {
+        if (s->kind==EQUIPMENT) {
+            out->state=SUCCESS; /* Liveness only. Discard the entire payload. */
+        } else if (s->kind==IMS_STATUS) {
+            if ((n==24 || n==536 || n==540) && le32(p)==n) {
+                if (le32(p+4)&4) out->value=le32(p+16);
+                out->state=SUCCESS;
+            }
+        } else if (n==528 && le32(p)==528) {
+            if (s->kind!=DM_VOICE) out->state=SUCCESS;
+            else if (le32(p+4)==1 && le32(p+8)<=1) {
+                out->value=le32(p+8);
+                out->state=SUCCESS;
+            }
+        }
+    }
+    __atomic_store_n(&s->phase,DONE,__ATOMIC_RELEASE);
+}
+static void ignore(Handle h,U32 code,const Byte *p,U32 n,void *user) {
+    (void)h; (void)code; (void)p; (void)n; (void)user;
+}
+
+static void read_one(const Api *a,Handle h,U32 index,U32 kind,Readback *out,U32 *budget) {
+    static const U32 items[RIL_COUNT]={0,25,1,4,0};
+    Slot *s=&slots[index];
+    s->kind=kind;
+    s->handle=h;
+    __atomic_store_n(&s->phase,WAITING,__ATOMIC_RELEASE);
+    U32 rc=kind==EQUIPMENT ? a->equipment(h,s) :
+           kind==IMS_STATUS ? a->status(h,s,0) : a->dm(h,s,0,items[kind]);
+    if (rc) {
+        claim(s,IDLE);
+        out->state=SUBMIT_ERR; out->code=rc;
+        return;
+    }
+    for (U32 i=0;i<100 && *budget;++i) {
+        if (__atomic_load_n(&s->phase,__ATOMIC_ACQUIRE)==DONE) break;
+        Sleep(25);
+        --*budget;
+    }
+    if (__atomic_load_n(&s->phase,__ATOMIC_ACQUIRE)==DONE) {
+        out->state=s->reply.state; out->code=s->reply.code;
+        out->value=s->reply.value; out->bytes=s->reply.bytes;
+    } else {
+        claim(s,IDLE);
+        out->state=NO_REPLY;
+    }
+}
+
+static U32 load_error(Log log,Radio *r,U32 code) {
+    r->start.state=LOAD_ERR; r->start.code=code;
+    event(log,"proxy_error",(S32)code);
+    return 1;
+}
+U32 read_radio(Log log,Radio *r) {
+    Api a;
+    Handle h=0;
+    Wide path[PATH_CAP];
+    static const Wide name[]=L"\\rilProxy.dll";
+    static Wide caller[]=L"LumiaQmiProbe";
+    r->raw_switch=UNKNOWN;
+    for (U32 k=0;k<RIL_COUNT;++k) r->reads[k].value=UNKNOWN;
+    U32 n=GetSystemDirectoryW(path,PATH_CAP);
+    if (!n || n>PATH_CAP-sizeof(name)/sizeof(Wide))
+        return load_error(log,r,n ? 122 : GetLastError());
+    for (U32 i=0;i<sizeof(name)/sizeof(Wide);++i) path[n+i]=name[i];
+    Handle dll=LoadLibraryExW(path,0,0);
+    if (!dll) return load_error(log,r,GetLastError());
+#define RESOLVE(slot,sym) do { \
+    a.slot=(__typeof__(a.slot))GetProcAddress(dll,#sym); \
+    if (!a.slot) { U32 err=GetLastError(); log("missing=" #sym); return load_error(log,r,err); } \
+} while (0)
+    RESOLVE(init,RIL_Initialize);
+    RESOLVE(close,RIL_Deinitialize);
+    RESOLVE(equipment,RIL_GetEquipmentState);
+    RESOLVE(dm,RIL_GetDMProfileConfigInfo);
+    RESOLVE(status,RIL_GetIMSStatus);
+#undef RESOLVE
+    U32 rc=a.init(1,result,ignore,0,0,&cookie,caller,&h);
+    r->start.code=rc;
+    event(log,"radio_init",(S32)rc);
+    if (rc || !h || h==BAD) {
+        r->start.state=rc ? INIT_ERR : BAD_REPLY;
+        return 1;
+    }
+    r->start.state=SUCCESS;
+    Sleep(400); /* Proxy initialization starts a separate listener. */
+    U32 failed=0,budget=240;
+    for (U32 k=0;k<RIL_COUNT && budget;++k) {
+        Readback *o=&r->reads[k];
+        read_one(&a,h,k,k,o,&budget);
+        if (k==EQUIPMENT && o->state==SUBMIT_ERR && o->code==0x81000050u) {
+            log("radio_startup_retry");
+            Sleep(750);
+            read_one(&a,h,RIL_COUNT,k,o,&budget);
+        }
+        event(log,"read_index",(S32)k);
+        event(log,"state",(S32)o->state);
+        event(log,"code",(S32)o->code);
+        event(log,"bytes",(S32)o->bytes);
+        if (o->value!=UNKNOWN) event(log,"value",(S32)o->value);
+        if (o->state!=SUCCESS) failed=1;
+        if (o->state==NO_REPLY || (o->state==SUBMIT_ERR &&
+            (k==EQUIPMENT || o->code==0x80070005u))) break;
+    }
+    r->close.code=a.close(h);
+    r->close.state=r->close.code ? INIT_ERR : SUCCESS;
+    event(log,"radio_close",(S32)r->close.code);
+    return failed || r->close.code || r->reads[IMS_STATUS].state!=SUCCESS;
+}
+
+static Byte reply[MAX_REPLY];
+/* Only the result TLV and an optional 0/1 switch are retained. */
+static void decode(Outcome *o,U32 msg,U32 *voice) {
+    U32 status=UNKNOWN,error=0,flag=UNKNOWN,at=0,n=o->bytes;
+    o->state=MALFORMED;
+    if (n>MAX_REPLY) return;
+    while (at<n) {
+        if (n-at<3) return;
+        U32 tag=reply[at],len=le16(reply+at+1);
+        at+=3;
+        if (n-at<len) return;
+        if (tag==2) {
+            if (len!=4 || status!=UNKNOWN) return;
+            status=le16(reply+at);
+            error=le16(reply+at+2);
+        } else if (msg==0x37 && tag==0x13) {
+            if (len!=1 || flag!=UNKNOWN || reply[at]>1) return;
+            flag=reply[at];
+        }
+        at+=len;
+    }
+    if (status==1 && error) { o->state=REJECTED; o->code=(S32)error; }
+    if (!status && !error) {
+        o->state=ACCEPTED;
+        if (msg==0x37) *voice=flag;
+    }
+}
+
+static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
+                 const Byte *ids,U32 count,U32 *voice) {
+    Endpoint ep[MAX_ENDPOINTS];
+    U32 n=MAX_ENDPOINTS,found=0;
+    event(log,"service",(S32)svc->id);
+    S32 rc=api->list(svc,ep,&n,&found);
+    event(log,"lookup",rc);
+    if (rc || !n || n>MAX_ENDPOINTS || n>found) return 1;
+    for (U32 i=0;i<n;++i) {
+        void *h=0;
+        rc=api->open(ep+i,svc,0,0,0,&h);
+        event(log,"open",rc);
+        if (rc || !h) continue;
+        d->opened=1;
+        d->transport=ep[i].transport; d->instance=ep[i].instance;
+        event(log,"transport",(S32)d->transport);
+        event(log,"instance",(S32)d->instance);
+        U32 failed=0;
+        for (U32 j=0;j<count;++j) {
+            Outcome *o=&d->replies[j];
+            Byte empty=0;
+            o->code=api->request(h,ids[j],&empty,0,reply,MAX_REPLY,&o->bytes,TIMEOUT_MS);
+            if (o->code) o->state=TRANSPORT;
+            else decode(o,ids[j],voice);
+            for (U32 k=0;k<MAX_REPLY;++k) ((volatile Byte *)reply)[k]=0;
+            event(log,"msg",ids[j]);
+            event(log,"state",o->state);
+            event(log,"code",o->code);
+            if (o->state!=ACCEPTED) failed=1;
+        }
+        d->release=api->release(h);
+        event(log,"release",d->release);
+        return failed || d->release;
+    }
+    return 1;
+}
+U32 direct_reads(const Client *api,Log log,Radio *r) {
+    static const Service ims={4,1,0x12,MAX_REPLY,{0}},wms={4,1,5,MAX_REPLY,{0}};
+    static const Byte settings[]={0x25,0x27,0x37},sms[]={0x48};
+    U32 bad=batch(api,log,&r->ims,&ims,settings,3,&r->raw_switch);
+    if (r->raw_switch!=UNKNOWN) event(log,"qmi_switch",(S32)r->raw_switch);
+    return batch(api,log,&r->wms,&wms,sms,1,&r->raw_switch) || bad;
+}

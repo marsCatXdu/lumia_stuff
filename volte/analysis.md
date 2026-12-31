@@ -405,7 +405,7 @@ The test covers 1,244 numbered UICC connection documents with a `CM_CellularEntr
 
 ### Checking the Windows cellular inventory
 
-[Probe 0.12](probe/) sends just two WDS Get Profile Settings requests, for P1 and P2. It compares their full APNs with the entries returned by Windows for four specific cellular provider types. The 0.11 candidate read saw one entry only. The [new implementation](probe/src/inventory.c) checks each configuration's provider type, layout and size, then counts APN matches and OEM IDs separately. A match on the same record is stronger evidence than two unrelated positive counts.
+[Probe 0.12](https://github.com/marsCatXdu/lumia_stuff/tree/17ffd5e50be3f4a422bc5eac6e636d5a87ae6947/volte/probe) sends just two WDS Get Profile Settings requests, for P1 and P2. It compares their full APNs with the entries returned by Windows for four specific cellular provider types. The 0.11 candidate read saw one entry only. The [new implementation](probe/src/inventory.c) checks each configuration's provider type, layout and size, then counts APN matches and OEM IDs separately. A match on the same record is stronger evidence than two unrelated positive counts.
 
 The following [offline checks](probe/tests/test_cellular.py) use original RM-892 Thumb code with synthetic lists. The process state, RPC, memory allocation and synchronization are modeled. The provider filter belongs to the configuration record. The cellular GUID used in 0.9–0.11 came from the separate connection details record.
 
@@ -418,11 +418,42 @@ The following [offline checks](probe/tests/test_cellular.py) use original RM-892
 
 The Windows list and WDS reads are separate snapshots. The probe checks for the P1 data control, discards malformed results and reports partial access. It never requests an unfiltered directory, opens a user data session or alters a configuration.
 
-### Next decision
+### Probe 0.12 on the RM-892
 
-* If an IMS ID and P2 APN match on one Windows entry, the next question is whether the IMS service can use that configuration. Another APN rewrite would not explain the earlier IMSA Q3 responses.
-* If the IMS ID is present but its APN differs, investigate how Windows selects and synchronizes that entry with the miniport. If another ID or an MMS tag matches P2, preserve the existing profile and investigate that service.
-* If all four type queries succeed and the P1 control passes, zero IMS IDs would support a missing Windows entry in the visible configuration. A modem-only, stale or otherwise hidden profile remains possible. **A zero match count never establishes that P2 is free to overwrite.**
+All four typed cellular lists succeeded and both listed records were readable. Neither Windows APN was missing or unusable. The [screen regression](probe/tests/test_inventory.py) recreates the counts using synthetic records.
+
+| Observation | Inference |
+|---|---|
+| P1 and P2 both OK, Diff 1. P2 APN and name both classified as other | The modem has two different APNs. The hint list cannot identify P2. |
+| APN P1/P2 1/0, data ID P1/all 1/1 | The known data entry matched P1 again. Neither Windows APN matched P2. |
+| IMS ID, alternative IDs and voice tag all 0/0 | No visible record had the reference IMS ID, either other P2 ID or the tested voice suffix. |
+| MMS tag P2/all 0/1 | One name had the MMS suffix. Its APN differed from P2. |
+
+The counts can overlap. They cannot identify a second record by elimination. This supports a missing IMS entry **within the four Windows lists**. A hidden configuration, a different naming convention or a modem-only profile could still exist. Preserve both slots. No measurement establishes that P2 is safe to repurpose.
+
+### Can the factory radio driver handle the voice switch?
+
+The [0.9 experiment](#what-the-volte-settings-mean) stopped at the cellular interface. The [new tests](probe/tests/test_dm.py) follow the same item through the stock cellular queue, proxy and command handlers in separate ARM VMs. They use executor 0, synthetic objects, an idle queue, simulated memory and OS calls, and no live radio. Addresses below are RVAs for the [pinned images](replay/inputs.json). The installed handset's firmware revision remains unknown.
+
+| Stage | Result |
+|---|---|
+| RM-892 CellularAPI.dll | The interface at 0x1820 selects GET at +0x48 and SET at +0x4C. The handlers at 0x679FC and 0x6795C reach the proxy imports with item 25. Both Boolean values survive the write path in the VM. |
+| RM-892 rilProxy.dll | GET 0x39A4 and SET 0x39C8 build commands 0x5C and 0x5D. After the 12-byte header, GET carries two words, executor and item. SET appends the 528-byte value. A separate test checks callback arguments with a simulated error. |
+| RM-892 WMRil.dll | Parameter handlers 0x1D56C and 0x51D90 accept those 8- and 536-byte bodies. Execution at 0x1C768 and 0x51310 rejects item 25 before the QMI helper at 0x7178. The driver's own lookup at 0xE8C60 names error 0x81000005 as RIL_E_OPNOTSUPPORTED. |
+| RM-937 WMRil.dll | The lookup at 0x1307F4 names item 25 as RILDMCONFIG_IMS_VOICE_ENABLED. GET 0x22BBC reaches the QMI helper at 0x9A7C with IMS message 0x37. SET 0x64730 reaches it with 0x36. The simulated off and on requests differ in the value byte. |
+
+The 925 branches at 0x1C7D6 and 0x51396 bound the selector to 1 through 7. Positive controls matter here. On GET, items 1 (SIP T1), 4 (SMS format) and 7 (IMS test status) reached slot 8 with IMS messages 0x25, 0x27 and 0x26 respectively. Item 8 failed locally too. For the 1520, a separate test decodes two synthetic successful 0x37 replies with the stock Qualcomm decoder and supplies the decoded bodies to the GET handler. Windows returns a 528-byte Boolean value matching TLV 0x13 even when adjacent TLV 0x12 has the opposite value.
+
+The [later SDK declarations](https://github.com/tpn/winsdk-10/blob/9b69fd26ac0c7d0b83d378dba01080e93349c2ed/Include/10.0.16299.0/um/rilapitypes.h) and [getter signature](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/rilapi/nf-rilapi-ril_getdmprofileconfiginfo) help interpret the fields. The execution results above come from WP8.1 binaries. Reaching a submission helper says nothing about modem acceptance. The Windows control path and the modem's support for IMS voice remain separate questions. An APN edit alone cannot extend this driver's command range.
+
+### Probe 0.13 and the next decision
+
+[Probe 0.13](probe/) compares Windows readback with four direct, empty-body QMI requests in one run. The app has no RIL setter. It asks for equipment state, voice item 25, SIP item 1, SMS item 4 and IMS status. Then it uses the first usable endpoint for each service to read IMS 0x25, 0x27 and 0x37 and WMS 0x48. Those calls are independent snapshots. Neither route proves that the other uses the same endpoint.
+
+* If equipment responds and voice returns E81000005 while the legacy settings behave differently, the installed stack is consistent with the local restriction. Repeating the provisioning operation would not fix it.
+* If voice returns a valid Boolean, compare it with the raw QIPCALL flag. A disagreement requires checking the installed driver revision and routing. A setting alone cannot demonstrate registration.
+* A blocked loader, failed submission or timeout leaves driver handling unresolved. The direct reads still run. Q213 alone has no established meaning here.
+* If voice remains locally unsupported and the direct path has no usable voice response, prioritize establishing a working modem interface before developing an adapter. The [earlier status tests](probe/tests/test_ril.py) also found an SMS-only reporting path on this 925 image. A replacement would need independent evidence of voice service, call control and media support.
 
 Evidence of a modem-originated DCM or RTP request is still needed for the host-service hypothesis. No network action or provisioning change follows from these diagnostics.
 

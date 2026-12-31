@@ -35,7 +35,7 @@ def directory(names):
 
 
 class Phone12(RolePhone):
-    variant = ""
+    variant = "Inventory"
 
     def __init__(self, case="ok", app=True):
         super().__init__(case, app)
@@ -120,7 +120,7 @@ class Phone12(RolePhone):
 
 
 class Stock12(StockPhone, Phone12):
-    variant = ""
+    variant = "Inventory"
 
     def dispatch(self, name, a, b, c, d, p):
         if name == "GetProcAddress" and a == 73:
@@ -162,6 +162,26 @@ class InventoryTests(unittest.TestCase):
         ):
             self.assertNotIn(marker, (log + t.msg + "".join(t.debug)).lower())
         return t.msg
+
+    def test_rm892_screen(self):
+        t = Phone12("multiple")
+        t.rows[1][M_NAME] = entry(TYPES[1], "PRIVATE-different", NONE)
+        self.assertEqual(
+            self.check(t).splitlines(),
+            [
+                "WDS 1.16   Exit 0",
+                "P1 OK  P2 OK  Diff 1",
+                "P2 APN other  Name other",
+                "CM 4/4  Read 2/2",
+                "APN P1/P2 1/0  ? 0",
+                "Data ID P1/all  1/1",
+                "IMS ID P2/all  0/0",
+                "Alt ID P2/all  0/0",
+                "Tag v P2/all  0/0",
+                "Tag m P2/all  0/1",
+                "CM err 0  Release 0",
+            ],
+        )
 
     def test_screen(self):
         t = Phone12("multiple")

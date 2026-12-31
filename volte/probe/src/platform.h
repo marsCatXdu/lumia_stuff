@@ -35,6 +35,8 @@ typedef struct {
 #endif
 #if STATUS_PROBE == 8
 #include "host.h"
+#elif STATUS_PROBE == 13
+#include "radio.h"
 #elif STATUS_PROBE == 12
 #include "wds.h"
 #include "roles.h"
@@ -52,7 +54,9 @@ typedef struct {
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 12
+#if STATUS_PROBE == 13
+    Radio radio;
+#elif STATUS_PROBE == 12
     Roles roles;
     Inventory inventory;
 #elif STATUS_PROBE == 11
