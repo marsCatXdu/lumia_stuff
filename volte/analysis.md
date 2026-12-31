@@ -357,7 +357,7 @@ This rules out the simple explanation that the mapped slot is missing. The two n
 
 ### Comparing stored settings, LTE attach and Windows
 
-[Probe 0.11](probe/) checks how much the two profiles overlap with the phone's data configuration. The [WDS batch](probe/src/roles.c) uses a single client and sends these five independent requests in order. The app never uses a returned index to fetch another profile.
+[Probe 0.11](https://github.com/marsCatXdu/lumia_stuff/tree/836ce1818dbb48f32acc967c23b43b822616299d/volte/probe) checks how much the two profiles overlap with the phone's data configuration. The [WDS batch](probe/src/roles.c) uses a single client and sends these five independent requests in order. The app never uses a returned index to fetch another profile.
 
 | Read | Message | Request body in hex | Interpretation |
 |---|---|---|---|
@@ -378,11 +378,51 @@ On Windows the probe repeats the positive control. It requests a configuration o
 
 Object lookup, dispatch and RPC are modeled. The VM cannot establish device permissions or the installed provider version. The [phone reader](probe/src/routes.c) accepts only the tested size and versions, rejects potentially shortened names for comparison and classifies the OEM ID against the three public template IDs. It discards the full record after the check. A failed getter leaves the WDS results intact.
 
+### Probe 0.11 on the RM-892
+
+**P1 is the embedded default. P2 has a different APN.** On this handset the P1 APN matches all three data comparisons. The first Windows Internet candidate also carries the expected OEM data ID. The [screen regression](probe/tests/test_roles.py) uses invented names with the same equality pattern.
+
+| Evidence | Observed |
+|---|---|
+| WDS | 1.16, default slot P1, release 0, exit 0 |
+| Saved P1 and P2 | P1 A1 IPv4, P2 A2 IPv4v6. Both hints were `other`. |
+| Default settings and LTE attach | Both A1 IPv4, OTA 1 |
+| Windows Internet candidate | C1, A1, ID data |
+
+This is evidence against P2 being the embedded default or sharing the observed attach APN. The result does not exclude another service using P2. No active bearer mapping, SIP registration or IMS voice service was measured. The `other` category means the short hint list did not recognize the string. It does not identify the operator.
+
+### Is P2 exclusive to IMS?
+
+No. The [expanded test](probe/tests/test_mapping.py) reads all 28 distinct OEM IDs from the pinned RM-892 driver's initialized table at RVA 0x44BE8. It runs each ID through the same 3GPP read path with the same synthetic adapter state. Three IDs produce WDS Get Profile Settings for type 0, index 2.
+
+| OEM ID | RM-937 Singapore image carrier database |
+|---|---|
+| `6F614DA0-BEAF-493B-BFBF-445C782AAEA0` | 55 entries with the voice template suffix `_v$(__MVID)@WAP` |
+| `EB1826E8-5D5A-4BE5-BE34-943EC6679DEE` | No matching OEM ID found in the tested templates |
+| `BD382A7A-8777-47C5-969C-39023DB382E8` | No matching OEM ID found in the tested templates |
+
+The test covers 1,244 numbered UICC connection documents with a `CM_CellularEntries` section in that cabinet, across operators. Of the 55 entries, 44 use `ims`, six use `mcnims`, two use `ntnvolte-srn`, one uses `ims-olp` and two contain the literal `none`. The latter may be placeholders. These are historical provisioning examples. The counts give no estimate of present-day service support. A negative exact APN comparison cannot rule out a voice template. The alternative IDs' functions remain unknown.
+
+### Checking the Windows cellular inventory
+
+[Probe 0.12](probe/) sends just two WDS Get Profile Settings requests, for P1 and P2. It compares their full APNs with the entries returned by Windows for four specific cellular provider types. The 0.11 candidate read saw one entry only. The [new implementation](probe/src/inventory.c) checks each configuration's provider type, layout and size, then counts APN matches and OEM IDs separately. A match on the same record is stronger evidence than two unrelated positive counts.
+
+The following [offline checks](probe/tests/test_cellular.py) use original RM-892 Thumb code with synthetic lists. The process state, RPC, memory allocation and synchronization are modeled. The provider filter belongs to the configuration record. The cellular GUID used in 0.9–0.11 came from the separate connection details record.
+
+| Module and RVA | Evidence |
+|---|---|
+| CfgSPCellular.dll 0x60A0, 0x264C | Four type IDs and a caller that passes the type by value. It initializes a version 4, 140-byte list and retries on 13010. With two matches the required size was 270 bytes. |
+| CmNet.dll 0x5FB8 | The exported typed enumeration passes 16 bytes of type data and a caller-owned buffer with a size pointer. The test intercepts the RPC and supplies the response from the emulated service. |
+| CmService.dll 0x14C10, 0xE730 | Checks the row flag at +0x224 and compares the type at +0x1CC. Returns version and count followed by names at +8 with 130-byte stride. On success the supplied size can remain unchanged. |
+| CmService.dll 0xCC00 | The common record begins at object offset +0xC8. This places the provider type at +0x104 in the configuration returned to the app. The [combined test](probe/tests/test_inventory.py) feeds the serialized records to the ARM app with a simulated transport and the stock QCCI client. |
+
+The Windows list and WDS reads are separate snapshots. The probe checks for the P1 data control, discards malformed results and reports partial access. It never requests an unfiltered directory, opens a user data session or alters a configuration.
+
 ### Next decision
 
-* If `Default slot` reports P2, treat it as the configured embedded default. If P2 shares an APN group with Attach, Default or Net, investigate data use before considering any provisioning change. Multiple slots can share an APN.
-* If P2 differs from all three, use the APN hint to guide inspection of the carrier templates. A different APN could still be used for MMS, Ut or another service. Even an exact IMS match would require a separate registration test.
-* If the Windows ID and APN point in different directions, check the installed configuration and profile mapping. The OEM ID belongs to a Windows candidate, and an APN match is only string equality. Neither identifies an active bearer.
+* If an IMS ID and P2 APN match on one Windows entry, the next question is whether the IMS service can use that configuration. Another APN rewrite would not explain the earlier IMSA Q3 responses.
+* If the IMS ID is present but its APN differs, investigate how Windows selects and synchronizes that entry with the miniport. If another ID or an MMS tag matches P2, preserve the existing profile and investigate that service.
+* If all four type queries succeed and the P1 control passes, zero IMS IDs would support a missing Windows entry in the visible configuration. A modem-only, stale or otherwise hidden profile remains possible. **A zero match count never establishes that P2 is free to overwrite.**
 
 Evidence of a modem-originated DCM or RTP request is still needed for the host-service hypothesis. No network action or provisioning change follows from these diagnostics.
 

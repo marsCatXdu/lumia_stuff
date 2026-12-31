@@ -23,13 +23,7 @@ static const Byte wifi[16]={
     0x01,0xb4,0x68,0x85,0x8e,0x85,0x7b,0x4b,0xb3,0xdf,0x0f,0xd4,0x92,0x7f,0x13,0x1b
 };
 
-static void clear(void *p, U32 n) {
-    for (U32 i=0;i<n;++i) ((volatile Byte *)p)[i]=0;
-}
-static int same_type(const Byte *a, const Byte *b) {
-    for (U32 i=0;i<16;++i) if (a[i]!=b[i]) return 0;
-    return 1;
-}
+#include "compare.h"
 static int same_key(const Key *key, const Details *d) {
     if (!same_type(key->type,d->type)) return 0;
     for (U32 i=0;i<64;++i) {
@@ -154,32 +148,7 @@ U32 compare_routes(Log log, Routes *out) {
 
 #elif STATUS_PROBE == 10 || STATUS_PROBE == 11
 #if STATUS_PROBE == 11
-/* The version-4 CM record wraps a version-2 cellular block. Read only its
- * APN and OEM connection ID. Unrecognized layouts must fail closed. */
-typedef struct {
-    U32 version;
-    Byte common[0x150];
-    U32 length, cellular_version;
-    Byte reserved[8];
-    Wide apn[64];
-    Byte unused[0x3fc-0x1e4], oem[16], tail[12];
-} Config;
-_Static_assert(sizeof(Config)==0x418,"RM-892 configuration size");
-_Static_assert(__builtin_offsetof(Config,apn)==0x164,"APN field");
-_Static_assert(__builtin_offsetof(Config,oem)==0x3fc,"OEM ID field");
-
-static U32 oem_class(const Byte *p) {
-    static const Byte ids[3][16]={
-        {0x1d,0xc9,0x76,0x94,0x8f,0x60,0xb6,0x47,0x85,0x6a,0x1d,0x90,0xc1,0xbe,0xd3,0x33},
-        {0xa0,0x4d,0x61,0x6f,0xaf,0xbe,0x3b,0x49,0xbf,0xbf,0x44,0x5c,0x78,0x2a,0xae,0xa0},
-        {0x5c,0x3d,0xd8,0xa4,0x90,0x00,0x85,0x4e,0x99,0x99,0x4e,0xc0,0xbf,0xf2,0x31,0x17}
-    };
-    static const Byte zero[16]={0};
-    if (same_type(p,zero)) return NO_OEM;
-    for (U32 i=0;i<3;++i) if (same_type(p,ids[i])) return i+1;
-    return OEM_OTHER;
-}
-
+#include "config.h"
 static void read_config(Manager *api,const Wide *name,Log log,NameCheck *c) {
     Config record;
     clear(&record,sizeof(record));
@@ -189,20 +158,11 @@ static void read_config(Manager *api,const Wide *name,Log log,NameCheck *c) {
     event(log,"cm_config_rc",(S32)rc);
     Selection *r=&c->config;
     if (rc) { r->tag=L"D"; r->error=rc; }
-    else if (size!=sizeof(record) || record.version!=4 ||
-             record.length!=0x2c0 || record.cellular_version!=2) {
+    else if (!valid_layout(&record,size)) {
         r->tag=L"V"; r->error=13;
     } else {
         c->oem=oem_class(record.oem);
-        Byte ascii[64];
-        U32 n=0;
-        while (n<64 && record.apn[n] && record.apn[n]<=127) {
-            ascii[n]=(Byte)record.apn[n];
-            ++n;
-        }
-        /* At 63 characters a longer APN may already be truncated. */
-        c->apn=(n>=63 || record.apn[n]) ? UNUSABLE_APN : match_apn(ascii,n,0);
-        clear(ascii,sizeof(ascii));
+        c->apn=config_group(&record);
         r->group=1;
     }
     clear(&record,sizeof(record));

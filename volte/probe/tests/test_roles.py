@@ -33,7 +33,7 @@ def attach(apn, ip=0):
 
 
 class RolePhone(Comparison):
-    variant = ""
+    variant = "Roles"
 
     def __init__(self, case="ok", app=True):
         super().__init__(case, app)
@@ -90,7 +90,7 @@ class RolePhone(Comparison):
 
 
 class StockRoles(StockPhone, RolePhone):
-    variant = ""
+    variant = "Roles"
 
     def dispatch(self, name, a, b, c, d, p):
         if name == "GetProcAddress" and a == 73:
@@ -172,6 +172,34 @@ class RoleTests(unittest.TestCase):
         self.assertIn("P2 hint  ims", t.msg)
         self.assertIn("Net C1  A2  ID IMS", t.msg)
         self.assertNotIn("PRIVATE", log + t.msg)
+
+    def test_rm892_screen(self):
+        # Only the equivalence classes are known. These strings are invented.
+        t = RolePhone("multiple")
+        t.data = [
+            profile(b"PRIVATE-ONE", 0),
+            profile(b"PRIVATE-TWO", 3),
+            profile(b"private-one", 0),
+            attach(b"private-one"),
+            tlv(1, b"\1") + OK,
+        ]
+        t.blob = config("private-one")
+        self.assertEqual(
+            self.check(t).splitlines(),
+            [
+                "WDS 1.16   Exit 0",
+                "Default slot  P1",
+                "P1  OK  A1  v4",
+                "P2  OK  A2  v4v6",
+                "Default  OK  A1  v4",
+                "Attach  OK  A1  v4",
+                "P1 hint  other",
+                "P2 hint  other",
+                "Net C1  A1  ID data",
+                "OTA 1   Release 0",
+                "Same A = same APN",
+            ],
+        )
 
     def test_distinct(self):
         t = RolePhone()

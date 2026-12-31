@@ -63,13 +63,14 @@ def provider(guid, apn):
     return result
 
 
-def server(blob):
+def server(blob, kind=bytes(16)):
     u, base, traps = guest(SERVICE)
     obj, dst, length, row, table = [STOP + 0x1000 * i for i in range(1, 6)]
     u.mem_write(obj + 0x224, b"\1")
     u.mem_write(obj + 0x21C, word(len(blob)))
     u.mem_write(obj + 0x228, word(row))
     u.mem_write(obj + 0xC8, word(4) + wide(NORMAL))
+    u.mem_write(obj + 0x1CC, kind)
     u.mem_write(row + 0x1B4, word(table))
     addr = STOP + 0xF000
     u.mem_write(addr, b"\x70\x47")

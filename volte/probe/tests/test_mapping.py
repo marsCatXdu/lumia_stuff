@@ -3,9 +3,11 @@
 import csv
 import hashlib
 import json
+import re
 import unittest
 import uuid
 import xml.etree.ElementTree as ET
+from collections import Counter
 
 from test_arm import REGS, word
 from test_callbacks import NET, guest
@@ -73,7 +75,36 @@ def lookup(guid):
     return events
 
 
+ALT_IDS = {
+    uuid.UUID(g)
+    for g in (
+        "eb1826e8-5d5a-4be5-be34-943ec6679dee",
+        "bd382a7a-8777-47c5-969c-39023db382e8",
+    )
+}
+
+
 class MappingTests(unittest.TestCase):
+    @unittest.skipUnless(MBB.is_file(), "Prepare RM-892 broadband driver")
+    def test_all_p2_ids(self):
+        # The 3GPP read path may be many-to-one. Exercise each of the
+        # 28 rows rather than assigning ownership from one example GUID.
+        vm, base, _ = guest(MBB)
+        call(vm, base + 0x31098, [0] * 4)
+        ids = {
+            uuid.UUID(bytes_le=bytes(vm.mem_read(base + 0x44BE8 + i * 40, 16)))
+            for i in range(28)
+        }
+        self.assertEqual(len(ids), 28)
+        p2 = set()
+        for guid in ids:
+            events = lookup(guid)
+            self.assertEqual(events[0], ("lookup", 0))
+            self.assertEqual(events[1][:3], ("request", 0x2B, 0))
+            if events[1][3] == 2:
+                p2.add(guid)
+        self.assertEqual(p2, ALT_IDS | {IMS})
+
     @unittest.skipUnless(MBB.is_file(), "Prepare RM-892 broadband driver")
     def test_profile_indices(self):
         for id_, index in [(INTERNET, 1), (IMS, 2), (UT, 3)]:
@@ -119,14 +150,43 @@ class MappingTests(unittest.TestCase):
             }
         self.assertEqual(sorted(entries.values()), ["525-01", "525-03", "525-05"])
         hints = {"data": set(), "mms": set(), "ut": set()}
+        all_voice = Counter()
+        templates = 0
+        alt_count = 0
         with libarchive.memory_reader(raw) as archive:
             for item in archive:
+                if not re.fullmatch(
+                    r"Uicc_Connectivity_Connections_[0-9]+\.provxml", item.pathname
+                ):
+                    continue
+                doc = ET.fromstring(b"".join(item.get_blocks()))
+                cells = doc.find("./characteristic[@type='CM_CellularEntries']")
+                if cells is None:
+                    continue
+                templates += 1
+                for cell in cells.findall("./characteristic"):
+                    values = {
+                        p.get("name"): p.get("value")
+                        for p in cell.iter("parm")
+                        if p.get("name")
+                        in ("OemConnectionId", "GPRSInfoAccessPointName")
+                    }
+                    guid = values.get("OemConnectionId")
+                    if not guid:
+                        continue
+                    if uuid.UUID(guid) in ALT_IDS:
+                        alt_count += 1
+                    if uuid.UUID(guid) == IMS:
+                        self.assertTrue(
+                            cell.get("type", "").endswith("_v$(__MVID)@WAP")
+                        )
+                        all_voice[
+                            values.get("GPRSInfoAccessPointName", "").lower()
+                        ] += 1
                 if item.pathname not in entries:
                     continue
                 network = entries.pop(item.pathname)
                 with self.subTest(network=network):
-                    doc = ET.fromstring(b"".join(item.get_blocks()))
-                    cells = doc.find("./characteristic[@type='CM_CellularEntries']")
                     ids = {}
                     for conn in cells.findall("./characteristic"):
                         name = conn.get("type", "")
@@ -164,6 +224,12 @@ class MappingTests(unittest.TestCase):
                             self.assertEqual(fields["IPType"], "IPv4v6")
                             self.assertNotIn(name, ("IMS-ims-v4", "IMS-ims-v6"))
                     self.assertEqual(ids, {"data": INTERNET, "ims": IMS, "ut": UT})
+        self.assertEqual(templates, 1244)
+        self.assertEqual(alt_count, 0)
+        self.assertEqual(
+            all_voice,
+            {"ims": 44, "none": 2, "mcnims": 6, "ims-olp": 1, "ntnvolte-srn": 2},
+        )
         self.assertFalse(entries)
         self.assertEqual(hints["data"], {"e-ideas", "shwap", "sunsurf"})
         self.assertEqual(hints["mms"], {"e-ideas", "miworld", "shmms"})

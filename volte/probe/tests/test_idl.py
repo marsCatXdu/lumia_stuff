@@ -208,6 +208,10 @@ class StockLayouts(unittest.TestCase):
         settings[680:684] = b"\1\0\1\1"
         settings[984:986] = b"\1\0"
         cases.append((1, 1, 0x2B, bytes(settings), P2))
+        # The optional profile label and the APN have distinct tags.
+        label = bytearray(1984)
+        label[8:12] = b"\1ims"
+        cases.append((1, 1, 0x2B, bytes(label), OK + tlv(0x10, b"ims")))
         failure = bytearray(1984)
         failure[:8] = struct.pack("<II", 1, 81)
         failure[1974:1980] = struct.pack("<HI", 1, 5)

@@ -209,5 +209,17 @@
       ]
     ],
     "sha256": "dfb37990583981cc8d0c0b0de882e506bbb8664e484eff6eb67d366c69caf963"
+  },
+  "925sg/CfgSPCellular.dll": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        816660480,
+        40960
+      ]
+    ],
+    "sha256": "ad01df3c6bbfecb9173b7c5fdac31ee04b4a99efa9b5e30e44e30ca9b2390fad"
   }
 }

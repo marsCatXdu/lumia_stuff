@@ -2,15 +2,18 @@
 #define LUMIA_ROLES_H
 
 /* APN codes 1..5 identify equal strings in this run only. */
-enum { NO_APN=0, EMPTY_APN=6, UNUSABLE_APN=7 };
+enum { NO_APN=0, EMPTY_APN=6, UNUSABLE_APN=7, DIFFERENT_APN=8 };
 enum { NO_HINT, OTHER_HINT, IMS_EXACT, IMS_LABEL, MMS_LABEL,
-       SG_DATA, SG_MMS, SG_SHARED, SG_UT };
+       SG_DATA, SG_MMS, SG_SHARED, SG_UT, SOS_HINT, VOICE_HINT, DATA_HINT };
 enum { NO_OEM, OEM_DATA, OEM_IMS, OEM_UT, OEM_OTHER };
 enum { SLOT1, SLOT2, DEFAULTS, ATTACH, DEFAULT_ID, READ_COUNT };
 
 typedef struct {
     Outcome result;
     U32 group, ip, hint;
+#if STATUS_PROBE == 12
+    U32 label;
+#endif
 } ApnRead;
 typedef struct {
     Wds channel;

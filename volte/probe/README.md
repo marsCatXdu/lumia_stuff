@@ -1,42 +1,43 @@
-# Lumia QMI Probe 0.11
+# Lumia QMI Probe 0.12
 
-For the Lumia 925 RM-892 on Windows Phone 8.1. [Probe 0.10](../analysis.md#probe-010-on-the-rm-892) found two populated profiles. Neither APN matched the exact string `ims`. This build compares them with the modem defaults, LTE attach and the first Windows Internet candidate.
+On the Lumia 925 RM-892, [0.11](../analysis.md#probe-011-on-the-rm-892) identified P1 as the default and found a different APN in P2. [Three OEM IDs](../analysis.md#is-p2-exclusive-to-ims) select P2 in the factory driver's 3GPP read path. This build checks whether any visible Windows cellular entry pairs a matching ID with the P2 APN.
 
-**This unsigned development build does not enable VoLTE.** It reads settings and writes a local diagnostic report. It never modifies a profile, activates a bearer, places a call or changes Windows settings. Version 0.11 has been tested only in ARM emulation.
+**Unsigned development build for WP8.1 ARM.** Tested in emulation only. It reads settings and saves a local diagnostic report. It never edits profiles, requests a data session, places a call or enables VoLTE.
 
 ## Run
 
-1. Close 0.10 and keep it installed. Extract the ZIP on the PC. Leave the APPX intact and connect the unlocked phone over USB.
-2. Choose **Update** in the deployment tool that installed 0.10 and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.10 installed and record the error.
-3. Turn Wi-Fi off. Confirm a fresh page loads on LTE with mobile data on. Launch **Lumia QMI Probe** once. Capture the one result dialog, including partial results. No log export or APN edit is needed.
+1. Close 0.11 and leave it installed. Extract the ZIP on the PC. Leave the APPX intact and connect the unlocked phone over USB.
+2. Choose **Update** in the same deployment tool and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.11 installed and record the error.
+3. Turn Wi-Fi off. Confirm a fresh page loads on LTE with mobile data on. Launch the app once and capture the one result dialog. Partial results are useful. No log export or APN edit is needed.
 
 ## Read the screen
 
-**Compare the A labels within one screenshot.** If P2 and Attach both say A2, their complete APN strings match ignoring ASCII case. The label has no meaning across runs. P1/P2 are modem slots and C1 identifies a Windows name and connection type. A1, P1 and C1 are independent numbers.
+Start with `CM 4/4`, the read count and `Data ID P1/all`. Under the same conditions as 0.11, expect at least one match for the data ID and P1. A missing control or partial read makes a negative result inconclusive.
 
 | Row | Meaning |
 |---|---|
-| WDS | Transport and instance of the opened Wireless Data Service endpoint. |
-| Default slot | Modem's configured default 3GPP profile number for embedded data. This is the only direct slot selection result. |
-| P1, P2 | Saved settings for the two fixed slots, with APN group and PDP type. |
-| Default | APN group and PDP type from the separate 3GPP default settings read. |
-| Attach, OTA | LTE attach APN group, IP type and whether an over-the-air attach was reported. A positive attach flag does not establish IMS registration. |
-| P1 hint, P2 hint | `ims` is an exact match. `ims.*` means an initial `ims.` with a suffix. `mms` recognizes the same two forms for MMS. Other hints compare complete strings with [historical Singapore examples](../results/singapore.csv). `SG data`, `SG MMS`, `SG Ut` and `shared` describe example uses. Shared means data and MMS overlap. These clues cannot identify the subscriber's carrier or prove the slot's function. |
-| Net | Windows first Internet candidate. C means cellular, W Wi-Fi, O other. An asterisk indicates the basic details level. Only a cellular entry confirmed by direct lookup is eligible for a configuration read. `Own` shows an incomplete or mismatched control. |
-| ID | The selected entry's OEM ID matches a [data, IMS or Ut example](../analysis.md#which-modem-profile-corresponds-to-the-ims-id), is all zeros (`none`) or has another value. This describes the candidate, independent of current use. |
-| Release, Exit | Client release status and overall result. Zero means success for that operation. |
+| WDS, Exit | Transport and instance, then overall result. |
+| P1, P2, Diff | Status of each modem settings read. Diff 1 means their APNs differ, 0 means equal, ? means unknown. |
+| P2 APN, Name | Separate hints for the P2 APN and profile label. `ims` is exact, `ims.*` recognizes an initial label, `voice` recognizes VoLTE or three alternate template strings. Data, MMS, Ut, shared and SOS are also lexical hints only. An unrecognized value is labeled `other`. |
+| CM, Read | Successful cellular provider lists out of four. Read counts valid configurations out of the entries listed in validated lists. |
+| APN P1/P2, ? | Separate counts of Windows APNs matching P1 and P2. The last number counts empty or unusable Windows APNs. |
+| Data ID P1/all | Windows entries with the known data ID and P1 APN, divided by the number with that ID. This is the positive control. |
+| IMS ID P2/all | Entries with both the template IMS ID and P2 APN, then all entries with that ID. For example, 1/1 means the only such entry matches. 0/1 means the entry exists but its APN did not match or was unavailable. 0/0 means no such ID was seen. |
+| Alt ID P2/all | Same comparison for the two other IDs that can select P2. |
+| Tag v and Tag m | Same comparison for name suffixes used by some voice and MMS templates. These checks allow an optional decimal variant before `@WAP`. Naming practices can vary. |
+| CM err, Release | First Windows error and WDS client release status. Zero means success. |
 
-`?` means unknown or absent. `empty` means a present, empty APN. `invalid` means the string cannot be compared reliably, including a possibly truncated Windows field. None of these count as matches. A dash means skipped.
+Counts overlap. One entry can carry the IMS ID and the v tag. A question mark in a count means there was no usable comparison. Missing or empty strings never count as matches. APN equality is case-insensitive over the entire printable ASCII string.
 
-For QMI, `OK` is a successful command, `Q` is a service error, `X` an extended profile error, `T` a transport error and `bad` an unusable response. For Windows, `D` is a details or configuration result, `E` a Windows error, `R` the requirements result, `F` a candidate error and `Close X` a close error. `H13` and `V13` flag invalid handles or records. Values are decimal.
+`Q` is a modem service error, `X` an extended profile error, `T` a transport error and `bad` an unusable response. For Windows, W and I indicate load or initialization errors, E an enumeration error and C a configuration read error. L13 and V13 flag invalid lists or records, A13 an unreliable APN, and B234 the total read limit. Values are decimal.
 
-Exit 0 requires five completed reads, a successful release and a valid Windows control and configuration read. Optional fields can still be missing. Exit 1 means partial results. Codes 10–13 indicate QCCI load, export, discovery and client-open failures respectively. Exit 15 indicates a report error after otherwise successful checks.
+Exit 0 requires the P1 data control, usable P1 and P2 reads, successful WDS release and no recorded Windows errors. Exit 1 means partial results. Codes 10–13 indicate QCCI load, export, discovery and client-open failures respectively. Exit 15 indicates a local report error after otherwise successful checks. A successful probe cannot establish IMS registration or confirm a working call.
 
 ## Implementation and privacy
 
-The [five WDS reads](../analysis.md#comparing-stored-settings-lte-attach-and-windows) use one client with a two-second timeout per read. The [Windows reader](src/routes.c) requests only the confirmed candidate's configuration. Both APIs can return records containing private fields. The app ignores unrelated fields, clears its reply and configuration buffers and erases the temporary comparison strings. It does not log raw responses, APN strings, names, GUIDs, account fields, subscriber identifiers or stable hashes.
+The [WDS code](src/roles.c) reads only slots 1 and 2, with a two-second QCCI timeout per request. The [inventory](src/inventory.c) requests the four provider types used by the stock cellular configuration component. It reads at most 32 configurations in total. Windows may limit what the app can see.
 
-The numeric results and category codes go to the debugger and a new `LumiaQmiProbe-xxxxxxxx.txt` in LocalState with a temporary-folder fallback. Nothing is uploaded. The hints can reveal similarities with public operator templates. Share only the diagnostic dialog if comfortable.
+Records can contain private fields. The app ignores unrelated fields, clears the records and name lists and erases the temporary APN comparison strings. It writes status codes, categories and counts to the debugger and a new `LumiaQmiProbe-xxxxxxxx.txt` in LocalState with a temporary-folder fallback. Raw responses, names, APN strings, GUIDs, account fields and subscriber identifiers are never logged. Nothing is uploaded.
 
 ## Build and test
 
@@ -53,6 +54,6 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. Both programs and the APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.11 is packaged. The separate standalone executable runs on ARM. Legacy, Status, Controls, Events, Catalog, Host, Routes and Profiles are regression targets for 0.3 through 0.10.
+Only 0.12 is packaged. The separate standalone executable runs on ARM. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles and Roles are regression targets for 0.3 through 0.11.
 
-For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [The app tests](tests/test_roles.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
+For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [The app tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.

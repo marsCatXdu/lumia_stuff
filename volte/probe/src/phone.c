@@ -73,7 +73,7 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE < 7 || STATUS_PROBE == 10 || STATUS_PROBE == 11
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 12)
 static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
@@ -92,7 +92,7 @@ static void outcomes(const Outcome *pair, U32 count) {
 }
 
 #endif
-#if STATUS_PROBE == 8 || STATUS_PROBE == 9 || STATUS_PROBE == 10 || STATUS_PROBE == 11
+#if STATUS_PROBE >= 8 && STATUS_PROBE <= 12
 static void status_code(const Wide *kind, U32 code) {
     if (!code) add(L"OK");
     else {
@@ -111,13 +111,54 @@ static void show_record(const Selection *r) {
     if (r->basic) add(L"*");
 }
 #endif
-#if STATUS_PROBE == 10 || STATUS_PROBE == 11
+#if STATUS_PROBE >= 10 && STATUS_PROBE <= 12
 static void show_result(const Outcome *o) {
     outcomes(o,1);
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 11
+#if STATUS_PROBE == 12
+static void tally(U32 value,int known) {
+    if (known) number(value);
+    else add(L"?");
+}
+
+static void format_status(void) {
+    static const Wide *const hints[]={L"?",L"other",L"ims",L"ims.*",L"mms",L"data",L"mms",L"shared",L"Ut",L"SOS",L"voice",L"data"};
+    static const Wide *const labels[]={L"Data ID P1/all",L"IMS ID P2/all",L"Alt ID P2/all",L"Tag v P2/all",L"Tag m P2/all"};
+    const Inventory *v=&app.inventory;
+    const Roles *r=&app.roles;
+    const Wds *w=&r->channel;
+    const ApnRead *p=&r->reads[SLOT1], *q=&r->reads[SLOT2];
+    int p1=has_key(p->group),p2=has_key(q->group);
+    add(L"WDS ");
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(app.missing_export ? L"export " : L"load "); number(app.loader_error);
+    } else if (w->opened) {
+        number(w->transport); add(L"."); number(w->instance);
+    } else if (w->open_error) { add(L"open "); error_code(w->open_error); }
+    else if (w->lookup) { add(L"lookup "); error_code(w->lookup); }
+    else add(L"no endpoint");
+    add(L"   Exit "); number(app.exit_code);
+    add(L"\nP1 "); show_result(&p->result);
+    add(L"  P2 "); show_result(&q->result);
+    add(L"  Diff "); tally(p->group!=q->group,p1 && p2);
+    add(L"\nP2 APN "); add(hints[q->hint]); add(L"  Name "); add(hints[q->label]);
+    add(L"\nCM "); number(v->types); add(L"/4  Read ");
+    number(v->read); add(L"/"); number(v->listed);
+    add(L"\nAPN P1/P2 "); tally(v->p1,v->read && p1); add(L"/");
+    tally(v->p2,v->read && p2); add(L"  ? "); tally(v->unknown,v->read);
+    for (U32 i=0;i<COUNT_KINDS;++i) {
+        add(L"\n"); add(labels[i]); add(L"  ");
+        tally(v->counts[i].matched,v->read && (i==DATA_ID ? p1 : p2));
+        add(L"/"); tally(v->counts[i].total,v->read);
+    }
+    add(L"\nCM err ");
+    if (v->error) status_code(v->error_kind,v->error); else number(0);
+    add(L"  Release ");
+    if (w->opened) error_code(w->release_error); else add(L"-");
+}
+#elif STATUS_PROBE == 11
 static void apn_group(U32 id) {
     if (id==EMPTY_APN) add(L"empty");
     else if (id==UNUSABLE_APN) add(L"invalid");
@@ -565,7 +606,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 11
+#if STATUS_PROBE == 12
+        rc=show(dispatcher,L"Lumia QMI Probe 0.12");
+#elif STATUS_PROBE == 11
         rc=show(dispatcher,L"Lumia QMI Probe 0.11");
 #elif STATUS_PROBE == 10
         rc=show(dispatcher,L"Lumia QMI Probe 0.10");
