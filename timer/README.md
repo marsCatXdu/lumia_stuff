@@ -14,7 +14,9 @@ Run the following from `timer/` with Python 3.9 or later, replacing the example 
 py -3 measure.py --log inputs/background.log --start 2026-01-01T10:00:00Z --end 2026-01-01T11:00:00Z
 ```
 
-Check the longest silence including both boundaries. A high average rate can hide long gaps or duplicate starts. The 45, 75 and 90 second thresholds are diagnostics for a one-minute target. The log cannot establish phone power state or distinguish a missing task from a failed log write. For network tests, separately record unique request IDs and successful server receipts.
+The default target is 60 seconds. For a two-minute control run, append `--target-seconds 120`. This changes the reporting thresholds only. The checker counts gaps below 75%, above 125% and above 150% of the target. The last count is a subset of the preceding one. These thresholds help flag unusual intervals and do not define a pass criterion.
+
+Check the longest silence including both boundaries. A high average rate can hide long gaps or duplicate starts. The log cannot establish phone power state or distinguish a missing task from a failed log write. For network tests, separately record unique request IDs and successful server receipts.
 
 ## Build the foreground reader
 

@@ -1,4 +1,4 @@
-"""Check one-minute background task entry cadence over a supplied test window."""
+"""Check background task entry cadence over a supplied test window."""
 
 import argparse
 import math
@@ -27,8 +27,12 @@ def timestamp(text):
     return dt
 
 
-def measure(path, start, end):
+def measure(path, start, end, target_seconds=60):
     ensure(end > start, "End time must follow start time")
+    ensure(
+        math.isfinite(target_seconds) and target_seconds > 0, "Target must be positive and finite"
+    )
+    short, long, severe = (target_seconds * k for k in (0.75, 1.25, 1.5))
     raw = path.read_bytes()
     text = raw.decode("utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig")
     entries = []
@@ -48,6 +52,9 @@ def measure(path, start, end):
     silences = [(b - a).total_seconds() for a, b in zip(edges, edges[1:])]
     duration = (end - start).total_seconds()
     print(
+        f"Target {target_seconds:g} s. Nominal periods in window {duration / target_seconds:.2f}."
+    )
+    print(
         f"Interval {duration / 60:.1f} min, {len(entries)} recorded entries ({len(entries) * 3600 / duration:.2f} per hour)"
     )
     if gaps:
@@ -55,8 +62,12 @@ def measure(path, start, end):
             f"Entry gaps in seconds: min {min(gaps):.3f}, median {statistics.median(gaps):.3f}, p95 {sorted(gaps)[math.ceil(0.95 * len(gaps)) - 1]:.3f}, max {max(gaps):.3f}"
         )
         print(
-            f"Gaps below 45 s: {sum(g < 45 for g in gaps)}. Above 75 s: {sum(g > 75 for g in gaps)}. Above 90 s: {sum(g > 90 for g in gaps)}."
+            f"Gaps below {short:g} s: {sum(g < short for g in gaps)}. "
+            f"Above {long:g} s: {sum(g > long for g in gaps)}. "
+            f"Above {severe:g} s: {sum(g > severe for g in gaps)}."
         )
+    else:
+        print("Fewer than two entries. No interval estimate.")
     idx = silences.index(max(silences))
     print(
         f"Longest silence including boundaries: {silences[idx]:.3f} s, {edges[idx].isoformat()} to {edges[idx + 1].isoformat()}"
@@ -72,9 +83,12 @@ def main():
     parser.add_argument("--log", required=True, type=Path, help="UTF-8 or UTF-16 with BOM")
     parser.add_argument("--start", required=True, help="Start of test with UTC offset")
     parser.add_argument("--end", required=True, help="End of test with UTC offset")
+    parser.add_argument(
+        "--target-seconds", type=float, default=60, help="Nominal test interval, default 60"
+    )
     args = parser.parse_args()
     try:
-        measure(args.log, timestamp(args.start), timestamp(args.end))
+        measure(args.log, timestamp(args.start), timestamp(args.end), args.target_seconds)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
 
