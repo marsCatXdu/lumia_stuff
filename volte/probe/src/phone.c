@@ -117,7 +117,32 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE >= 13 && STATUS_PROBE <= 16
+#if STATUS_PROBE == 17
+static void step(U32 n) {
+    if (n==UNKNOWN) add(L"-");
+    else if (!n) add(L"OK");
+    else { add(L"E"); number(n); }
+}
+static void format_status(void) {
+    Watch *w=&app.watch;
+    add(L"IMSA "); number(w->imsa); add(L"   Node "); number(w->node);
+    add(L"\nDCM before "); number(w->before);
+    add(L"\nPublish "); step(w->publish);
+    add(L"\nDuring "); number(w->during); add(L"   Node "); number(w->local);
+    add(L"\nWait "); add(w->wait==WAIT_IDLE ? L"idle" :
+                      w->wait==WAIT_PACKET ? L"data" : w->wait==WAIT_LATE ? L"late" : L"-");
+    add(L"   Read "); step(w->read);
+    add(L"\nPeer0 "); number(w->peer0); add(L"   Req "); number(w->request);
+    add(L"\nMsg dec "); number(w->message); add(L"   PDP "); number(w->activate);
+    add(L"\nWithdraw "); step(w->withdraw);
+    add(L"   Close "); step(w->close);
+    add(L"\nDCM after "); number(w->after);
+    add(L"\nError "); number(w->error); add(L"   Exit "); number(app.exit_code);
+    if (w->publish!=UNKNOWN && (w->withdraw || w->close || w->after!=0))
+        add(L"\nStop. Restart phone.");
+    else if (w->publish==UNKNOWN) add(L"\nSkipped publication.");
+}
+#elif STATUS_PROBE >= 13 && STATUS_PROBE <= 16
 static void hex_code(U32 n) {
     Wide v[9];
     for (U32 i=0;i<8;++i) v[i]=L"0123456789ABCDEF"[(n>>(28-4*i))&15];
@@ -683,6 +708,54 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
+#if STATUS_PROBE == 17
+/* Cancel is both the default and the Back action. Only the exact Start
+ * command returned by a completed dialog may launch the worker. */
+static int offer(Obj *dispatcher) {
+    static const Guid factory_iid={0xa21a8189,0x26b0,0x4676,{0xae,0x94,0x54,0x04,0x1b,0xc1,0x25,0xe8}};
+    Obj *dialogs=0,*dialog=0,*commands=0,*make=0,*cancel=0,*start=0;
+    Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
+    Handle text=0,title=0,no=0,yes=0;
+    HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
+    if (!FAIL(rc)) rc=string(L"Use only on an idle test phone.\n"
+        L"Advertise an IMS data service for an 8 second test. A modem request "
+        L"may time out or retry. No reply or call will be sent. Keep the app open.",&text);
+    if (!FAIL(rc)) rc=string(L"IMS data test 0.17",&title);
+    if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
+    if (!FAIL(rc)) rc=factory(L"Windows.UI.Popups.UICommand",&factory_iid,&make);
+    if (!FAIL(rc)) rc=string(L"Cancel",&no);
+    if (!FAIL(rc)) rc=string(L"Start",&yes);
+    if (!FAIL(rc)) rc=CALL(make,6,no,&cancel);
+    if (!FAIL(rc)) rc=CALL(make,6,yes,&start);
+    if (!FAIL(rc)) rc=CALL(dialog,8,&commands);
+    if (!FAIL(rc)) rc=CALL(commands,13,cancel);
+    if (!FAIL(rc)) rc=CALL(commands,13,start);
+    if (!FAIL(rc)) rc=CALL(dialog,10,0);
+    if (!FAIL(rc)) rc=CALL(dialog,12,0);
+    if (!FAIL(rc)) rc=CALL(dialog,15,&operation);
+    if (!FAIL(rc)) rc=CALL(operation,0,&info_iid,&info);
+    U32 status=0;
+    while (!FAIL(rc) && status==0) {
+        rc=CALL(dispatcher,7,3);
+        if (!FAIL(rc)) rc=CALL(info,7,&status);
+        if (!status) Sleep(33);
+    }
+    if (!FAIL(rc) && status==1) rc=CALL(operation,8,&choice);
+    if (!FAIL(rc) && choice) rc=CALL(choice,0,&unknown_iid,&picked);
+    if (!FAIL(rc) && picked) rc=CALL(start,0,&unknown_iid,&expected);
+    int approved=!FAIL(rc) && picked && picked==expected;
+    DROP(picked); DROP(expected); DROP(choice); DROP(info); DROP(operation);
+    DROP(commands); DROP(cancel); DROP(start); DROP(make); DROP(dialog); DROP(dialogs);
+    WindowsDeleteString(yes); WindowsDeleteString(no);
+    WindowsDeleteString(title); WindowsDeleteString(text);
+    if (FAIL(rc)) {
+        add(L"Dialog failed. No test run.");
+        show(dispatcher,L"IMS data test 0.17");
+    }
+    return approved;
+}
+#endif
+
 static int same(const Guid *a,const Guid *b) {
     const Byte *x=(const Byte *)a,*y=(const Byte *)b;
     for (U32 i=0;i<sizeof(Guid);++i) if (x[i]!=y[i]) return 0;
@@ -715,6 +788,9 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
+#if STATUS_PROBE == 17
+        if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
+#endif
         local_folder();
         Handle worker=CreateThread(0,0,run_probe,&app,0,0);
         if (!worker) { add(L"Worker error "); number(GetLastError()); }
@@ -727,7 +803,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 16
+#if STATUS_PROBE == 17
+        rc=show(dispatcher,L"Lumia QMI Probe 0.17");
+#elif STATUS_PROBE == 16
         rc=show(dispatcher,L"Lumia QMI Probe 0.16");
 #elif STATUS_PROBE == 15
         rc=show(dispatcher,L"Lumia QMI Probe 0.15");

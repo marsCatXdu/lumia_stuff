@@ -496,12 +496,13 @@ class Phone:
                 and method(8, 0) == 0
             )
             method(9)
-            ui = self.u.context_save()
-            self.invoke(*self.worker, stack=STACK - 0x8000)
-            self.u.context_restore(ui)
-            self.u.reg_write(UC_ARM_REG_R0, 43)
-            self.u.emu_start(self.u.reg_read(UC_ARM_REG_LR), STOP, count=1500000)
-            assert self.u.reg_read(UC_ARM_REG_PC) == STOP
+            if hasattr(self, "worker"):
+                ui = self.u.context_save()
+                self.invoke(*self.worker, stack=STACK - 0x8000)
+                self.u.context_restore(ui)
+                self.u.reg_write(UC_ARM_REG_R0, 43)
+                self.u.emu_start(self.u.reg_read(UC_ARM_REG_LR), STOP, count=1500000)
+                assert self.u.reg_read(UC_ARM_REG_PC) == STOP
             method(10)
             self.u.context_restore(save)
             self.u.reg_write(UC_ARM_REG_R0, 0)
@@ -695,7 +696,7 @@ class Tests(unittest.TestCase):
                     ],
                 )
             manifest = ET.fromstring(z.read("AppxManifest.xml"))
-            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.16.0.0")
+            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.17.0.0")
             self.assertEqual(
                 z.read("LumiaQmiProbeApp.exe"),
                 (BUILD / "LumiaQmiProbeApp.exe").read_bytes(),

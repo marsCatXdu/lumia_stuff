@@ -23,7 +23,7 @@ def flags(tag, *data):
 
 
 class Phone16(Phone15):
-    variant = ""
+    variant = "Fields"
     names = (MODEM,)
 
     def __init__(self, case="ok", app=True):
@@ -55,7 +55,7 @@ class Phone16(Phone15):
 
 
 class Stock16(Stock13, Phone16):
-    variant = ""
+    variant = "Fields"
 
     def dispatch(self, name, a, b, c, d, p):
         if name == "GetProcAddress" and a == CNG:
@@ -112,6 +112,38 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(t.files, [MODEM])
         self.check(Phone16(app=False))
         self.check(Phone16("multiple"))
+
+    def test_rm892_result(self):
+        class Match(Phone16):
+            def dispatch(self, name, a, b, c, d, p):
+                rc = super().dispatch(name, a, b, c, d, p)
+                if name == "BCryptFinishHash":
+                    self.u.mem_write(
+                        b,
+                        bytes.fromhex(
+                            "81ba696b2ce4393bbab36d3f55e4eb29e81d6500c32310ad2afd1660cf7670d0"
+                        ),
+                    )
+                return rc
+
+        t = Match("rm892")
+        t.direct[0] = OK + tlv(1, b"PRIVATE")
+        t.direct[2:] = [error(71)] * 3
+        self.assertEqual(
+            self.check(t, 1).splitlines(),
+            [
+                "925 SG modem same",
+                "DMS 1.16  23 OK",
+                "Rev 14.15.000 0",
+                "VOICE 1.16  TTY OK  1",
+                "Fields 41 Q71  T/D ?/?",
+                "Fields 2F Q71  Info ?",
+                "Fields 20 Q71",
+                "Type ?   Service ?",
+                "Audio ?   Video ?",
+                "Rel 0/0  Exit 1",
+            ],
+        )
 
     def test_unsupported(self):
         t = Phone16()

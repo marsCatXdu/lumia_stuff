@@ -2,7 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.15](analysis.md#probe-015-on-the-rm-892) matched the Lumia 925's installed radio driver, QMI client and Windows radio proxy to the SG factory files. In [ARM emulation](analysis.md#outgoing-voice-from-windows-to-qmi), the 925 driver rejected the extended Windows dial format, but its QMI client reproduced a synthetic 1520 LTE voice request byte for byte. [Probe 0.16](probe/) checks the modem image and asks about supported fields without dialing. IMS registration and live VoLTE remain unverified.
+[Probe 0.16](analysis.md#probe-016-on-the-rm-892) matched the Lumia 925's modem file to the Singapore factory image. The modem rejected the field queries even for known working features. LTE voice support remains unresolved.
+
+[Probe 0.17](probe/) is an **optional active test** for an idle RM-892. It temporarily advertises an IMS data service and checks whether the modem sends a request. An unanswered request may time out or retry. The [driver tests](analysis.md#does-the-modem-ask-windows-for-an-ims-connection) use synthetic traffic. IMS registration and working VoLTE remain unverified.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

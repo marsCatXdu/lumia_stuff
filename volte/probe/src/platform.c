@@ -105,7 +105,10 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE >= 13 && STATUS_PROBE <= 16
+#if STATUS_PROBE == 17
+    write_line("LumiaQmiProbe 0.17 | WP8.1 ARM | DCM advertisement | decimal");
+    run->exit_code=watch_dcm(write_line,&run->watch);
+#elif STATUS_PROBE >= 13 && STATUS_PROBE <= 16
 #if STATUS_PROBE == 16
     write_line("LumiaQmiProbe 0.16 | WP8.1 ARM | modem file and field masks | decimal");
 #elif STATUS_PROBE == 15

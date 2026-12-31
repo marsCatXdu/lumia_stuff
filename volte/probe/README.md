@@ -1,38 +1,35 @@
-# Lumia QMI Probe 0.16
+# Lumia QMI Probe 0.17
 
-[0.15](../analysis.md#probe-015-on-the-rm-892) confirmed that the RM-892's Windows radio driver, QMI client and radio proxy match the 925 SG reference. In an [offline test](../analysis.md#outgoing-voice-from-windows-to-qmi) the old QMI client encoded a synthetic 1520 LTE voice request. Does the modem advertise the service-selection and audio fields that the 1520 uses?
+Does the Lumia 925 modem ask Windows for an IMS data connection when an IMS data connection manager (DCM) appears? [0.16](../analysis.md#probe-016-on-the-rm-892) confirmed the modem file and left support for the outgoing voice fields unresolved.
 
-**Unsigned WP8.1 ARM development build.** This read-only diagnostic also compares the modem image and checks a public revision marker. It cannot place a call, enable VoLTE or determine IMS registration. Tested in ARM emulation.
+**Optional active test for an idle RM-892 on WP8.1.** Starting the test temporarily advertises a local service. A modem request can time out or retry because the probe never sends a QMI reply. Skip the test if you need the phone for calls or uninterrupted service. The unsigned ARM app has been tested in emulation. It cannot enable VoLTE.
 
-## Run
+## Run once
 
-1. Close 0.15 and leave it installed. Extract the ZIP on the PC. Keep the APPX intact. Connect the unlocked phone by USB.
-2. Choose **Update** in the tool that installed 0.15 and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.15 installed and record the error.
-3. With the same SIM and normal LTE service, run once while idle. Leave the APNs and network settings alone. Allow time for the file check and capture the whole dialog. No call or log export is needed.
+1. Close 0.16 and leave it installed. Extract the ZIP on the PC, keep the APPX intact and connect the unlocked phone by USB. Choose **Update** with the same deployment tool and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.16 installed and record the error.
+2. Use the same SIM with working LTE data and Wi-Fi off. Leave APNs and radio settings unchanged. **Cancel** or Back exits without opening IPC. Choose **Start** only if you accept the risk of a brief interruption. Keep the phone awake and the app in front. The screen may be blank during the eight-second wait. Do not place a call.
+3. Capture the whole result dialog. For an attempted publication, check **Withdraw OK**, **Close OK** and **DCM after 0**. If cleanup fails, the app is interrupted after Start or the final state is unknown, stop and restart the phone normally before further use. Do not repeat the test. If the app reports **Skipped publication**, it never tried to add the service.
 
-## Read the screen
+## Read the result
 
-| Row | Interpretation |
+| Screen | Meaning |
 |---|---|
-| 925 SG modem | `same` or `diff` for the SHA-256 of the modem file on disk. An error leaves the comparison unknown. |
-| DMS, Rev 14.15.000 | Revision GET and whether the response includes the exact decimal marker seen in the 925 SG image. The displayed version is the search term. A zero only means the marker was absent. |
-| VOICE, TTY | Configuration GET. 1 means the modem included the TTY field and 0 means it omitted it. The actual TTY value is discarded. |
-| Fields 41, T/D | Whether the request mask for configuration declares TTY and domain selection. The 925 previously answered TTY and rejected the domain selector. |
-| Fields 2F, Info | Whether the response mask declares the list field the phone returned in 0.15. |
-| Fields 20 | Result of the **metadata query** about outgoing voice. |
-| Type, Service | Advertised call-type and service-selection fields. The 1520 used service value 6 for LTE in the simulated IMS case. |
-| Audio, Video | Advertised media attributes. The 1520 example needed audio only. |
-| Rel, Exit | Release results for DMS and VOICE, then overall exit code. |
+| IMSA 1, Node 0 | One v1 IMS status provider is expected at the node seen in 0.8. This is a directory check. Registration status remains unknown. |
+| DCM before 0 | No existing DCM provider appeared at any version. The app checks twice before advertising. |
+| Publish OK, During 1, Node 1 | Windows listed a single local v1 provider. Remote visibility is unconfirmed. |
+| Wait idle | No packet observed during this window. The modem might look only at startup or require other conditions. |
+| Wait data, Read OK | The first packet had consistent IPC and QMI lengths. A late completion or failed read is inconclusive. |
+| Peer0 1, Req 1, Msg dec 32, PDP 1 | The header matches a node-zero DCM activation request. It says nothing about the APN, whether the request succeeded, IMS registration or calls. |
+| PDP 0 or ? | Zero means another node-zero request was first. A question mark means no qualifying header was observed. |
+| Withdraw, Close, DCM after | Results of removal on the same port, port close and a fresh lookup. A dash means skipped, and a question mark means unknown. |
 
-For each mask, 1 means set and 0 means explicitly clear. A missing or short mask leaves uncovered bits at `?`. The query cannot establish which values the modem accepts. Check the TTY and list controls before interpreting a negative result. If all three metadata queries fail, a supported-field inventory is unavailable.
+Error shows the first recorded Windows or validation error in decimal. Exit 0 means the observation finished with successful cleanup. Exit 1 means a skipped or incomplete experiment. Exit 15 means a local log file could not be opened after otherwise successful checks. No log export is needed.
 
-`W` marks decimal system errors and `H` hexadecimal hash-provider errors. QMI codes use `Q` for modem errors and `T` for transport errors in decimal. A dash means no result and `bad` marks an unusable reply. Exit 0 means completed checks. Exit 1 indicates partial results, which are still useful. Codes 10 and 11 mean QCCI load and export failures. Exit 15 means a local file error after otherwise successful checks.
+## Scope and privacy
 
-## Implementation and privacy
+[watch.c](src/watch.c) issues IPC directory and notification operations, then reads at most one packet addressed to its own port. It checks framing and header fields only. It sends no application messages. It makes no requests for data activation, calls, SIM access, profile changes, provisioning or IMS registration. The app omits the radio DLLs, QMI client and connection manager. It keeps the packet in memory only and clears the completed read buffer. The local report excludes raw packets, subscriber information, addresses, ports and transaction numbers. Nothing is uploaded.
 
-[compare_driver.c](src/compare_driver.c) reads only the system file `qcdsp28960.mbn` for the comparison, using a 40 MiB limit and Windows SHA-256. The expected digest comes from the [survey](../results/sha256.csv). The reference file is 32,980,044 bytes. [fields.c](src/fields.c) compares the marker locally. The written report contains status codes, comparison flags and supported-field bits. It excludes revision strings, file contents, hashes and identifiers. No data is uploaded.
-
-The QMI client makes up to five requests. Their command IDs in order are DMS 0x23, VOICE 0x41, then VOICE 0x1F three times. The latter carry subjects 0x41, 0x2F and 0x20. **The app never sends the VOICE 0x20 command.** The Windows RIL and the simulated outgoing call adapter are absent from this build. No SIM access, bearer activation, profile changes or network registration are requested.
+See the [evidence and limits](../analysis.md#does-the-modem-ask-windows-for-an-ims-connection). The eight seconds bound the intended observation window. Windows scheduling, suspension or a stalled driver can delay withdrawal.
 
 ## Build and test
 
@@ -47,9 +44,9 @@ python build.py
 python -m unittest discover -s tests -v
 ```
 
-The build uses Zig's Clang and LLD for Thumb-2. Both programs and the APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
+The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.16 is packaged. The separate standalone executable runs on ARM. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card and Calls are regression targets for 0.3 through 0.15.
+Only 0.17 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls and Fields are regression targets for 0.3 through 0.16.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -60,3 +57,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [Application list tests](tests/test_app_list.py) execute the 925 factory card construction paths. [Call type tests](tests/test_call_type.py) compare the decoded QMI fields with each Windows call object. [Version tests](tests/test_interface.py) exercise the two driver selectors in private VMs. [0.15 tests](tests/test_calls.py) cover the ARM builds, file comparisons with a modeled Windows hash API backed by Python hashlib, malformed frames, multiple simultaneous calls, and the stock 925 QCCI transport with simulated replies.
 
 [Outgoing call tests](tests/test_outgoing.py) run the proxy and both radio drivers in isolated VMs. They compare the old and new request bodies, exercise a fixed offline translation and validate the 0x1F query format. [0.16 tests](tests/test_fields.py) check the compiled app and standalone utility against malformed replies, omitted fields, explicit zeros and a simulated QMI transport using the real 925 client. No modem image is needed to build or run the tests.
+
+[0.17 tests](tests/test_watch.py) check the consent dialog, directory guards, publication, cleanup, timeouts and header handling. The optional driver test exercises the stock RM-892 local name table, control records, data notification and packet read in a separate ARM VM.

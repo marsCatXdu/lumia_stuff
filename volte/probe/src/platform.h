@@ -30,10 +30,12 @@ typedef struct {
     Wide id[9];
 } Previous;
 
-#if STATUS_PROBE == 7 || STATUS_PROBE == 8
+#if STATUS_PROBE == 7 || STATUS_PROBE == 8 || STATUS_PROBE == 17
 #include "catalog.h"
 #endif
-#if STATUS_PROBE == 8
+#if STATUS_PROBE == 17
+#include "watch.h"
+#elif STATUS_PROBE == 8
 #include "host.h"
 #elif STATUS_PROBE >= 13 && STATUS_PROBE <= 16
 #include "radio.h"
@@ -54,7 +56,9 @@ typedef struct {
 #endif
 
 typedef struct {
-#if STATUS_PROBE >= 13 && STATUS_PROBE <= 16
+#if STATUS_PROBE == 17
+    Watch watch;
+#elif STATUS_PROBE >= 13 && STATUS_PROBE <= 16
     Radio radio;
 #elif STATUS_PROBE == 12
     Roles roles;

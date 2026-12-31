@@ -566,9 +566,9 @@ The second stage validates the accepted body and executes the 925's request buil
 
 The 925 and 1520 typed structures occupy 376 and 2,136 bytes respectively. The 925 decoder and encoder preserved all three synthetic 1520 wire requests byte for byte. A second check adapts the one fixed legacy fixture by supplying just LTE service and the two audio directions. The matched 925 encoder then reproduces the 1520 IMS bytes exactly. This proves host serialization for this case. It does not show that the 925 modem implements those values, that a bearer exists or that the network accepts a call. The adapter stays in the offline tests.
 
-### Probe 0.16 and the next decision
+### Probe 0.16 on the RM-892
 
-[Probe 0.16](probe/) asks about optional fields using VOICE **0x1F**. The only other requests are DMS 0x23 for the revision and VOICE 0x41 for the existing TTY control. The compiled app has no RIL or dial interface. [Transport tests](probe/tests/test_fields.py) check every outgoing message and body with both a mock and the 925 QCCI client. The 1520 VOICE table supplies an independent encoding check for 0x1F, which is absent from the 925 VOICE table. The probe uses the raw read interface. The [common metadata definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.h) and [layout](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.c) describe the bit order and length.
+[Probe 0.16](https://github.com/marsCatXdu/lumia_stuff/tree/9391d850e66ea1738f6bb814a716bd201ab5e60b/volte/probe) asks about optional fields using VOICE **0x1F**. The only other requests are DMS 0x23 for the revision and VOICE 0x41 for the existing TTY control. The compiled app has no RIL or dial interface. [Transport tests](probe/tests/test_fields.py) check every outgoing message and body with both a mock and the 925 QCCI client. The 1520 VOICE table supplies an independent encoding check for 0x1F, which is absent from the 925 VOICE table. The probe uses the raw read interface. The [common metadata definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.h) and [layout](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.c) describe the bit order and length.
 
 | Subject of 0x1F | Mask | Comparison |
 |---|---|---|
@@ -576,11 +576,38 @@ The 925 and 1520 typed structures occupy 376 and 2,136 bytes respectively. The 9
 | 0x2F call list | Response | Probe 0.15's idle read returned list field 0x10. |
 | 0x20 outgoing voice | Request | Type 0x10, service 0x16, audio 0x18 and video 0x19. The app never submits 0x20. |
 
-Trust a negative declaration only cautiously, especially if the two known fields are missing. A failure such as Q71 makes the declarations unavailable. A positive service bit cannot establish acceptance of the specific value 6. The independent image comparison checks the 32,980,044-byte SG modem file in [the survey](results/sha256.csv) and looks for the public revision marker from file offset 0xFF0 in the DMS response. Only the comparison results leave the parsers. A file match alone cannot establish what the modem booted.
+**The RM-892 matched the SG modem image on disk. All three field queries returned Q71.** The [screen regression](probe/tests/test_fields.py) uses a modeled matching checksum, a synthetic revision string and the observed modem results. Both QMI releases succeeded. Exit 1 records incomplete answers.
 
-A supported field path would justify further investigation of registration and bearer prerequisites. If the modem cannot report fields, stop using capability queries to infer support. The driver experiments already establish the host's ability to represent this narrow request. A trustworthy source of modem registration state is still needed before any live dialing experiment.
+| Observation on WP8.1 8.10.12393.890 | Inference |
+|---|---|
+| `925 SG modem same` | The SHA-256 of the installed `qcdsp28960.mbn` matched the 32,980,044-byte [survey file](results/sha256.csv). The 0.15 Windows driver comparisons and this disk comparison make the SG image a useful reference. |
+| `DMS 1.16 23 OK` and `Rev 14.15.000 0` | The nonempty DMS revision lacked a standalone match for the reference text at file offset 0xFF0. The comparison requires boundaries outside digits and periods. Neither the full string nor the executing image was captured. |
+| `TTY OK 1` and `Fields 41 Q71` | A working field and a failed metadata query coexist in the same run. |
+| `Fields 2F Q71` and `Fields 20 Q71` | 0.15 already returned a valid idle list. Q71 means [invalid QMI command](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/error.ProtocolError.html) for 0x1F. Support for the dial fields remains unknown. |
 
-Evidence of a modem-originated DCM or RTP request is still needed for the host-service hypothesis. No network action or provisioning change follows from these diagnostics.
+Retire the capability queries on this build. The offline serializer can represent the 1520 LTE selector. We still lack a working source of IMS registration state or evidence of a request for IMS connectivity.
+
+### Does the modem ask Windows for an IMS connection?
+
+The [0.8 directory result](#probe-08-on-the-rm-892) showed IMSA v1 on node 0 and no visible DCM or RTP provider. The [Mi 4 data daemon](#testing-the-mi-4-service-names) registers DCM as a Windows service. A similar division of work appears in [Open IMS Daemon](https://www.openimsd.de/pages/architecture.html). The 925 may have a different architecture. The narrow question is whether a new DCM advertisement alone elicits a request during an idle LTE session.
+
+**[Probe 0.17](probe/) is an opt-in active experiment.** It changes the IPC directory temporarily. A peer that selects this service gets no QMI reply and could time out or retry. It cannot establish a data bearer. The UI defaults to Cancel. Only Start launches the worker. There is no standalone 0.17 entry point.
+
+The [worker](probe/src/watch.c) requires one IMSA v1 endpoint on node 0. It checks for DCM at any version before opening its own port and again after arming the data wait. With both checks clear, it advertises service 770, version 1, on that port. A separate lookup must find one v1 endpoint on node 1, the SG factory host ID. The app gives the first packet an eight-second window from the start of publication. It requests withdrawal even if the add reported an error, closes the port and checks the directory again. Directory checks and publication are separate calls. Concurrent registration, driver stalls or app suspension can affect timing and cleanup.
+
+The [ARM test](probe/tests/test_watch.py) runs the app with modeled Windows calls and the original RM-892 IPC handlers in a separate VM. The table uses RVAs in the pinned `qcipcrouter8960.sys`.
+
+| Step | Code exercised | Result with synthetic inputs |
+|---|---|---|
+| Publish | 0x9EDC → 0x24AC → 0x4010 | Name (770, 1) inserted on node 1. Local event 1 and router control 4 reached their delivery hooks. |
+| Receive | 0x1118 through 0x11EC, then 0x99D4 through 0x9ABE | A queued 17-byte frame completed the wait with 25 bytes. The read returned two source words followed by the frame. |
+| Withdraw | 0x9EDC → 0x253C → 0x4140 | A different port could not remove the entry. On the owning port the entry disappeared, with local event 2 and router control 5. |
+
+The VM stops at both notification boundaries and simulates kernel queues, handle access, completions and time. It cannot establish delivery to the modem. The UI and packet tests also cover an existing service, failed publication, cancellation, a packet arriving too late, malformed lengths and incomplete cleanup.
+
+A node-zero request with decimal message **32** would match the [DCM PDP activation header](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_dcm_v01.h). This is a different service from VOICE. The probe does not interpret the payload, so it cannot identify the requested APN or show successful activation. Such a header would justify testing a host DCM implementation offline against synthetic requests. An idle window leaves startup-only discovery, missing modem prerequisites and other architectures open. Neither result warrants a live dial attempt.
+
+### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
 
