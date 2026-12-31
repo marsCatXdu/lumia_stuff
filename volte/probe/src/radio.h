@@ -27,7 +27,9 @@ typedef struct {
     Outcome replies[4];
 } Direct;
 typedef struct {
-#if STATUS_PROBE == 16
+#if STATUS_PROBE == 20
+    U32 files[1], file_errors[1];
+#elif STATUS_PROBE == 16
     Direct dms, voice;
     U32 files[1],file_errors[1];
     U32 revision,tty;
@@ -57,7 +59,7 @@ int windows_card(Card *s,const Byte *p,U32 n);
 void init_fields(Radio *r);
 void field_read(const Client *api,void *h,Radio *r,Outcome *o,U32 sid,U32 step,Byte *reply);
 #endif
-#if STATUS_PROBE == 15 || STATUS_PROBE == 16
+#if STATUS_PROBE == 15 || STATUS_PROBE == 16 || STATUS_PROBE == 20
 U32 compare_driver(Log log,Radio *r);
 #endif
 #if STATUS_PROBE == 15

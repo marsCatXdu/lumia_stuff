@@ -12,7 +12,13 @@ typedef struct {
     U32 (*destroy)(Handle);
     U32 (*close)(Handle,U32);
 } HashApi;
-#if STATUS_PROBE == 16
+#if STATUS_PROBE == 20
+enum { COUNT=1, LIMIT=4*1024*1024 };
+static const Wide names[COUNT][24]={L"\\DRIVERS\\qcmbb8960.sys"};
+static const Byte expected[COUNT][32]={
+#include "../build/mbb_hash.inc"
+};
+#elif STATUS_PROBE == 16
 enum { COUNT=1, LIMIT=40*1024*1024 };
 static const Wide names[COUNT][24]={L"\\qcdsp28960.mbn"};
 static const Byte expected[COUNT][32]={

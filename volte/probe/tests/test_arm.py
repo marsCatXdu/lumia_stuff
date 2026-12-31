@@ -696,7 +696,7 @@ class Tests(unittest.TestCase):
                     ],
                 )
             manifest = ET.fromstring(z.read("AppxManifest.xml"))
-            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.19.0.0")
+            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.20.0.0")
             self.assertEqual(
                 z.read("LumiaQmiProbeApp.exe"),
                 (BUILD / "LumiaQmiProbeApp.exe").read_bytes(),

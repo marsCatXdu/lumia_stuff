@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.18](analysis.md#probe-018-on-the-rm-892) found Q3 on both IMS status reads in all four phases. The phone added and removed both host service names cleanly. No packet arrived. Delivery of the announcements to the modem remains unknown.
+[Probe 0.19](analysis.md#probe-019-on-the-rm-892) received eight QMI internal errors. Both notification requests failed, so the app skipped its wait and released both clients.
 
-[Probe 0.19](probe/) tests two temporary notification requests from the 1520 radio driver. [ARM tests](analysis.md#what-the-1520-initializers-actually-check) show why a successful initializer can conceal a QMI error. The [factory templates](results/provisioning.csv) do not establish the phone’s active settings.
+The [Singapore 925 driver](analysis.md#how-the-rm-892-chooses-a-data-profile) requests a nonpersistent IPv4v6 profile with the placeholder APN value `APN`. [Probe 0.20](probe/) checks the installed driver and up to eight listed profiles without changing them. In the [T-Mobile 925 SIP test](analysis.md#what-the-t-mobile-925-sip-client-does), current access remained Wi-Fi when the previous network was LTE.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 
@@ -23,9 +23,9 @@ diff -u results/lengths.csv reproduced/lengths.csv
 diff -u results/encode.csv reproduced/encode.csv
 ```
 
-The preparation step retrieves about 8.4 MiB over HTTPS. It reads eighteen ranges from three public factory FFUs and three Mi 4 DLLs from a pinned GitHub commit. Each of the twenty-one input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
+The preparation step retrieves about 12.4 MiB over HTTPS. It reads twenty-one ranges from four public factory FFUs and three Mi 4 DLLs from a pinned GitHub commit. Each of the twenty-four input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
 
-For a completely local run after installing dependencies, put the three factory FFUs and the three Mi 4 DLLs under `originals/` with the filenames in the manifest. Replace the preparation command with `python replay/prepare.py inputs --source originals`. Use a new input directory when preparing files and a new output directory for each replay. The original five files still suffice for the replay. For complete [probe tests](probe/#build-and-test), prepare a fresh directory with the additional Windows drivers and libraries, Singapore carrier cabinet and Mi 4 data and RTP components. Entries flagged `probe_only` are optional for the replay. Run Python with assertions enabled.
+For a completely local run after installing dependencies, put the four factory FFUs and the three Mi 4 DLLs under `originals/` with the filenames in the manifest. Replace the preparation command with `python replay/prepare.py inputs --source originals`. Use a new input directory when preparing files and a new output directory for each replay. The original five files still suffice for the replay. For complete [probe tests](probe/#build-and-test), prepare a fresh directory with the additional Windows drivers and libraries, Singapore carrier cabinet, T-Mobile 925 radio and Wi-Fi Calling components and Mi 4 data and RTP components. Entries flagged `probe_only` are optional for the replay. Run Python with assertions enabled.
 
 Both comparisons should be silent. The 474 metadata checks compare the returned C structure size against the compiled service descriptor. The six encoding checks use the common SIP flag of request `0x002A` with the 14-byte or 32-byte structure specified by each table. A recorded `match=False` with return code `-48` is the expected rejection of a newer definition by the older library.
 

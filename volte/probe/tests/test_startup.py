@@ -20,7 +20,7 @@ ALL = [MODE, Q3, Q3, OK, OK, OK + tlv(19, b"\0"), REG, VOICE, OK, OK]
 
 
 class Startup(Watch):
-    variant = ""
+    variant = "Startup"
 
     def __init__(self, case="normal", app=True):
         assert app
@@ -101,7 +101,7 @@ class Startup(Watch):
 
 
 class StockStartup(StockPhone, Startup):
-    variant = ""
+    variant = "Startup"
 
     def transport(self, name, a, b, c, d, p):
         if name == "lookup" and p[0]:
@@ -146,7 +146,7 @@ class StartupTests(unittest.TestCase):
             self.assertEqual(bytes(t.u.mem_read(t.raw, 16384)), bytes(16384))
         return status
 
-    def test_all_rejected(self):
+    def test_rm892_instant_result(self):
         t = Startup()
         self.assertEqual(
             self.run_app(t).splitlines(),

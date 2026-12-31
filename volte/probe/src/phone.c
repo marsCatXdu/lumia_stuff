@@ -73,7 +73,7 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18 || STATUS_PROBE == 19
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18 || STATUS_PROBE == 19 || STATUS_PROBE == 20
 static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
@@ -117,7 +117,45 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 19
+#if STATUS_PROBE == 20
+static void format_status(void) {
+    const Profiles *s=&app.profiles;
+    const Wds *w=&s->channel;
+    add(L"925 SG MBB ");
+    if (app.radio.file_errors[0]) {
+        add(L"E"); number(app.radio.file_errors[0]);
+    } else add(app.radio.files[0] ? L"same" : L"diff");
+    if (!w->opened) {
+        if (app.loader_error || app.missing_export) {
+            add(L"\nLoader "); number(app.loader_error);
+        } else {
+            add(L"\nLookup "); error_code(w->lookup);
+            add(L"  Open "); error_code(w->open_error);
+        }
+    } else {
+        add(L"\nWDS "); number(w->transport); add(L"."); number(w->instance);
+        add(L"  List "); outcomes(&s->list,1);
+        if (s->list.state==ACCEPTED) {
+            add(L" "); number(s->total);
+            for (U32 i=0;i<s->selected;++i) {
+                const Profile *p=&s->slot[i];
+                add(L"\nP"); number(s->index[i]); add(L" ");
+                outcomes(&p->result,1);
+                if (p->result.state!=ACCEPTED) continue;
+                add(p->pdp==3 ? L" v4v6 " : p->pdp==2 ? L" v6 " :
+                    p->pdp==1 ? L" PPP " : !p->pdp ? L" v4 " : L" ? ");
+                add(p->apn==APN_LITERAL ? L"APN" : p->apn==APN_CASE ? L"apn~" :
+                    p->apn==APN_IMS ? L"ims" : p->apn==APN_OTHER ? L"other" :
+                    p->apn==APN_EMPTY ? L"empty" : L"?");
+                if (p->disabled==1) add(L" off");
+            }
+        }
+    }
+    add(L"\nRel ");
+    if (w->opened) error_code(w->release_error); else add(L"-");
+    add(L"  Exit "); number(app.exit_code);
+}
+#elif STATUS_PROBE == 19
 static void sample(const Startup *s,U32 i) {
     const Snapshot *p=s->samples+i;
     add(i ? L"\nPost 26 " : L"\nPre 26 "); outcomes(s->manager+i,1);
@@ -787,7 +825,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 19
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 20
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -796,7 +834,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 19
+#if STATUS_PROBE == 20
+    const Wide *caption=L"Profile check 0.20";
+    if (!FAIL(rc)) rc=string(L"Compare the broadband driver and read up to eight listed 3GPP profiles. "
+        L"Only categories and numeric results are saved locally. "
+        L"No changes or data connections. Keep open until results.",&text);
+#elif STATUS_PROBE == 19
     const Wide *caption=L"IMS notification test 0.19";
     if (!FAIL(rc)) rc=string(L"Idle test phone only.\n"
         L"Read IMS status and briefly request notifications for two app clients. "
@@ -881,7 +924,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 19
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 20
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -896,7 +939,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 19
+#if STATUS_PROBE == 20
+        rc=show(dispatcher,L"Lumia QMI Probe 0.20");
+#elif STATUS_PROBE == 19
         rc=show(dispatcher,L"Lumia QMI Probe 0.19");
 #elif STATUS_PROBE == 18
         rc=show(dispatcher,L"Lumia QMI Probe 0.18");

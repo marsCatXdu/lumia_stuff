@@ -1,32 +1,33 @@
-# Lumia QMI Probe 0.19
+# Lumia QMI Probe 0.20
 
-[Probe 0.18](../analysis.md#probe-018-on-the-rm-892) saw the same two errors in all four phases. The [factory 1520 radio driver](../analysis.md#what-the-1520-initializers-actually-check) requests a different combination of notifications from the one tested in 0.6. This build measures the individual replies and checks for a change in IMS status.
+**Read-only WP8.1 ARM diagnostic for the Lumia 925 RM-892.** The [factory driver](../analysis.md#how-the-rm-892-chooses-a-data-profile) requests an IPv4v6 profile with the literal APN value `APN` and the persistence flag cleared. This build checks if that pattern is visible and whether the phone has the same broadband driver on disk. The [instant return from 0.19](../analysis.md#probe-019-on-the-rm-892) requires no repeat.
 
-**Optional test for an idle WP8.1 Lumia 925 RM-892.** This unsigned ARM app temporarily requests notifications on two of its own clients. It does not enable VoLTE, initiate IMS registration, place a call, request a bearer, publish services or change any APN or radio setting. Use a test device where an interruption is acceptable. Tested in ARM emulation only.
+The unsigned app has been tested in ARM emulation only. It never requests a connection, creates or changes a profile, subscribes to events, attempts IMS registration, places a call or changes radio settings. It cannot enable VoLTE.
 
 ## Run once
 
-1. Close 0.18 and leave it installed. Extract the ZIP on the PC and keep the APPX intact. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.18 installed and record the error.
-2. Use the same SIM with working LTE data, Wi-Fi off and no active call. Keep the settings unchanged. Choose **Start** once. Cancel and Back leave the radio interfaces unopened. Keep the screen awake and the app in the foreground until the result.
-3. Capture the full result dialog. A screenshot is sufficient. If either **Off** command fails, release fails or the test is interrupted, stop there and report what happened. Restore normal service with a regular restart if needed.
+1. Close 0.19 and leave it installed. Extract the ZIP on the PC and keep the APPX intact. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep the old app installed and note the error.
+2. Use the same SIM with working LTE data, Wi-Fi off and no active call. Keep the APN settings unchanged. Choose **Start** once and keep the app open until the result. Cancel or Back leaves the driver file and radio interfaces unopened.
+3. Capture the full result dialog. A screenshot is sufficient. No phone identifiers, SIM details, APN settings pages or local logs are needed.
 
 ## Read the result
 
 | Row | Meaning |
 |---|---|
-| IPC IMS/A | Client setup codes in IMS settings and IMS application order. Both must be zero for the main test. |
-| Pre 26, Post 26 | Registration manager GET before the requests and again before cleanup. Test is the optional IMS test-mode flag. It says nothing by itself about current registration. |
-| 20/21 | IMSA registration and service status GETs for that sample. A successful reply can still lack individual fields. |
-| R, V | Shown when at least one IMSA GET succeeds. R gives the legacy registration flag and state. V gives voice service status and radio technology. |
-| IMS 2A, IMSA 22 | Notification requests on the two clients. Off shows the matching cleanup request. After a definite rejection, Off is skipped. |
-| Wait, Events | Requested wait in seconds and counts of IMS 2E, IMSA 24 and IMSA 25 indications over the client lifetime. No extra wait if both requests were rejected. |
-| Rel, Exit | Release codes in IMS/A order. A complete comparison with clean releases shows Rel 0/0 and Exit 0 even if the modem rejected every request. |
+| 925 SG MBB | `same` or `diff` compares the installed broadband driver file with the Singapore factory file. E followed by a number reports a comparison error. Profile reads are independent. |
+| WDS, List | Transport and instance followed by the result and total number of listed 3GPP profiles. |
+| P followed by a number | Actual slot index, read result, PDP type and APN category. An explicit disabled flag adds `off`. |
+| APN, apn~ | Exact uppercase placeholder value or a case variant. An IPv4v6 match is a clue. It cannot identify who owns the profile or whether it persists. |
+| ims, other, empty | Exact `ims` ignoring case, another nonempty value or a zero-length value. A qualified name like `ims.example` is `other`. |
+| Rel, Exit | WDS client release and overall completion. Zero for both means all listed slots were read, the comparison ran and the client was released. A different digest is still a completed comparison. |
 
-Message numbers are hexadecimal. Results are decimal. `OK` means that operation succeeded. `Q3` is a QMI internal error. `T` indicates a transport error, `bad` an invalid reply, `?` an unknown field and `-` a skipped step. Exit 1 means the comparison or cleanup was incomplete. Exit 10 or 11 means the client library or an export was unavailable. Exit 15 means the app could not open the local log after an otherwise complete run.
+A question mark means an absent field. A dash indicates a skipped operation. `Q` reports a QMI error, `T` a transport problem and `bad` a malformed reply. Exit 1 indicates partial coverage, a failed read, comparison error or release failure. Exit 10 or 11 indicates a client library problem, 12 or 13 a WDS lookup or open failure, and 15 an unavailable local log after otherwise successful checks.
 
 ## Scope and privacy
 
-[The worker](src/startup.c) runs only after explicit consent. It counts notification IDs without reading their payloads. [The client](src/status_pair.c) uses two fresh IPC connections to node 0 and clears the reply buffer after each request. It reads only the status fields listed above, skips the user settings GET and never reads SIM records. It logs numeric results locally. It uploads nothing.
+[The file check](src/compare_driver.c) reads `System32\\DRIVERS\\qcmbb8960.sys` and compares its SHA-256 locally. The [profile code](src/profiles.c) uses only WDS Get Profile List and Get Profile Settings. It skips labels and unrelated fields, classifies APNs in memory and clears the app reply buffer after each request. Numeric results and categories go to a local log. Nothing is uploaded. No raw profile strings, credentials or subscriber identifiers are displayed or saved by the app.
+
+Only the first eight distinct listed indices from 1 through 254 in ascending order are eligible. The list must be complete and contain only unique 3GPP entries. An invalid list stops the test. A malformed settings reply or transport error stops further reads. A QMI rejection allows the next listed slot to be checked. Leave the profiles unchanged regardless of the result.
 
 ## Build and test
 
@@ -43,7 +44,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.19 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch and Compare are regression targets for 0.3 through 0.18.
+Only 0.20 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare and Startup are regression targets for 0.3 through 0.19.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -60,3 +61,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.18 tests](tests/test_comparison.py) run synthetic link failures through the original driver, verify the IPC endpoint mapping and compare the four phases using the original QCCI client with simulated requests to the host. They also exercise consent, conflicts, status changes, cancellation and removal failures.
 
 [0.19 tests](tests/test_startup.py) exercise both clients with the original 925 QCCI library and simulated modem replies. [Initializer tests](tests/test_initialization.py) compare the two radio drivers when client open, transport and decoded QMI outcomes differ. [Factory template tests](tests/test_provisioning.py) check coverage and distinguish omitted settings, explicit zeros and file deletions.
+
+[0.20 tests](tests/test_fallback.py) check the ARM dialog, consent, driver comparison, bounded slot selection, malformed lists, errors, cleanup and wire requests through the original client. The [connection tests](tests/test_connection.py) exercise the Singapore driver with simulated adapter state and no modem. [Wi-Fi Calling tests](tests/test_movial.py) check the T-Mobile 925 media prerequisites, SIP headers and radio commands offline. Neither driver experiment ships in the app.

@@ -695,15 +695,61 @@ None of the 1,390 named file writes matched the case-insensitive expression `ims
 
 ### Probe 0.19 design
 
-[Probe 0.19](probe/) checks whether either exact notification request succeeds on the 925 and whether the three GET results change on those same clients. It runs after boot and does not reproduce startup timing. The order is an experimental choice. It uses two fresh, unambiguous IPC v1 instance 0 clients on node 0, with a one-second timeout per request and no QMUX fallback.
+[Probe 0.19](https://github.com/marsCatXdu/lumia_stuff/tree/f20809211f03d4d3b107267dbabd768166263b31/volte/probe/) checks whether either exact notification request succeeds on the 925 and whether the three GET results change on those same clients. It runs after boot and does not reproduce startup timing. The order is an experimental choice. It uses two fresh, unambiguous IPC v1 instance 0 clients on node 0, with a one-second timeout per request and no QMUX fallback.
 
 1. Read IMS 0x26, IMSA 0x20 and IMSA 0x21. A transport failure or malformed reply stops the comparison before subscriptions.
 2. Request IMS 0x2A and then IMSA 0x22. A framed QMI rejection of 0x2A still allows the second test. Wait two seconds if at least one request is accepted. Repeat the three reads before cleanup.
 3. Clear the same flags in reverse order for each accepted or uncertain request, including timeouts. Skip confirmed rejections. Release each opened client even if another cleanup step failed. The callback counts the three indicated IDs without inspecting the payloads.
 
-The [ARM app tests](probe/tests/test_startup.py) check the exact frames through the original 925 QCCI client with a simulated transport. Separate mocked cases cover consent, incomplete lookups, ambiguous endpoints, partial acceptance, invalid replies, an inaccessible indication body and cleanup failures. The app contains no host service advertising code. No physical 0.19 result has been recorded.
+The [ARM app tests](probe/tests/test_startup.py) check the exact frames through the original 925 QCCI client with a simulated transport. Separate mocked cases cover consent, incomplete lookups, ambiguous endpoints, partial acceptance, invalid replies, an inaccessible indication body and cleanup failures. The app contains no host service advertising code.
 
-An accepted request would identify a usable interface. A change in status would justify isolating the two requests in separate runs. A short wait without events is inconclusive if no state changed. If both requests and all six reads return Q3, stop varying notification masks. The next useful evidence would be a working S4 firmware reference or a trace showing when the modem's IMS service first becomes responsive. Neither outcome identifies a safe setting to change or proves LTE voice support.
+### Probe 0.19 on the RM-892
+
+**The immediate return was expected.** The screenshot from the WP8.1 RM-892 matches the [instant-result regression](probe/tests/test_startup.py). All eight requests produced QMI error 3 (internal error). The app waits only if at least one notification request succeeds.
+
+| Step | Observed | Interpretation |
+|---|---|---|
+| IPC IMS/A | 0/0 | Both clients opened |
+| Before and after | 26 Q3, Test ?, 20/21 Q3/Q3 in both samples | Test mode, registration and voice service all remain unknown |
+| IMS 2A, IMSA 22 | Q3, Off - for both | Both requests were rejected. Neither needed clearing |
+| Wait, Events | 0, 0/0/0 | No two-second pause. These counts cannot test delivery after a successful subscription |
+| Rel, Exit | 0/0, 0 | Clean release and complete comparison |
+
+This closes the idle notification experiment. A protocol error does not distinguish a missing backend, a disabled service or a missing prerequisite. We made no attempt to register with a carrier. The next experiments examine the host connection path and a different 925 firmware, without changing the handset.
+
+### How the RM-892 chooses a data profile
+
+The [ARM connection tests](probe/tests/test_connection.py) use the Singapore 925 factory `qcmbb8960.sys` and `qccium8960.dll`. The driver has a path that requests **a nonpersistent 3GPP profile** before it knows the APN for a later connection. The slot number comes from the modem's response. A second profile can therefore have an ordinary driver-related purpose even when no matching Windows Connection Manager entry is visible.
+
+| Factory code in the VM | Observed behavior |
+|---|---|
+| Initialization, RVA 0xF728 through 0x25260 | WDS 0x27 Create Profile. The encoded fields were type 0 (3GPP), PDP 3 (IPv4v6), APN value `APN` in uppercase and persistence flag 0. No profile number was requested. |
+| Response dispatch, 0x167C8 to 0x1EC48 | The factory codec decoded synthetic success replies with different indices. The handler stored the returned index at adapter offset 0x883E. The caller at 0xF73A copied it to 0x8841 and cleared the intermediate byte to 0xff. A synthetic Q3 left the initially unset fallback at 0xff. |
+| Selection, 0x242A6 through 0x26D14 | With synthetic profiles `one` IPv4 and `two` IPv4v6 the requested APN and PDP type had to match. Each exact match selected its own slot and skipped the 3GPP modification branch. So did an existing `ims` IPv4 profile requested as IPv4. |
+| No match, 0x24414 to 0x1F0AC | The driver prepared WDS 0x28 Modify Profile Settings with the fallback slot and requested APN. Changing the synthetic creation reply from P2 to P3 moved the target with it. A matching APN with a different PDP type also entered this branch. |
+| Separate connection builder, 0x5654 to 0x1EDAC | The WDS 0x20 Start Network Interface request carried an IP family and profile indices (tags 0x19, 0x31 and 0x32). Holding these inputs fixed and changing the name from `one` to `ims` gave identical bytes with no APN field. This held for IPv4 and IPv6 with 3GPP slot 1 or 2. |
+
+The [WDS message IDs](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L10926-L10949), [persistence tag 0x8F](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.c#L1504-L1507) and [meaning of zero](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L3300-L3307) are cross-checked against public definitions. The bytes above came from the factory encoder.
+
+These are isolated code fragments. We stop before the queue at 0x7448. The VM supplies adapter state, profile list and settings replies, a missing `LTEAttachAuthType` value and ASCII string helpers. The selector uses the branch that reuses a 3GPP2 value. The simulated P2 and P3 cases each include the newly created placeholder in the list. The response tests inject synthetic wire replies through the stock decoder. No Windows boot, modem transaction or actual storage behavior was observed. A request for nonpersistence cannot establish the lifetime, ownership or contents of a live slot.
+
+As a separate control, feeding the 484-byte structure directly to the factory encoder produced **only** the [APN and IP family fields](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.c#L1000-L1090) for either family. This establishes that the codec can express a request without naming a profile. Modem acceptance, the interface Windows would route through, coexistence with the default data connection and independent teardown remain unverified. We need evidence for these before considering a live bearer test. Even a separate connection would still need IMS proxy discovery, registration and call media.
+
+### What the T-Mobile 925 SIP client does
+
+The [RM-893 tests](probe/tests/test_movial.py) use T-Mobile US product 059S5C4, MainOS 8.10.14226.359. All twelve named imports from `MovialSip.dll` in `IMSService.exe` resolve. The following observations narrow the relevance of that service to a cellular implementation.
+
+* **Media setup.** Starting at RVA 0x2AC5C, the library rechecks WLAN before calling the media subsystem at 0x51000. In the modeled normal radio state, interface flag 1, connection state 5 and score −70 passed at a synthetic threshold of −70. A score of −71, state 2 or flag 0 failed. With the interface absent, a separate monitor passed for values 0 and 3 among 0 through 5. Their meaning is unresolved.
+* **SIP headers.** The VM invoked the setter at 0x64858 and executed the header builder from 0x631B8 up to its two SIP handle call sites. With a synthetic WLAN node supplied, current `P-Access-Network-Info` always reported IEEE-802.11. LTE FDD, LTE TDD and GERAN supplied as earlier access appeared only in `P-Last-Access-Network-Info`. An empty earlier value omitted that header. The LTE strings here provide no evidence of an LTE session.
+* **Call routing.** The T-Mobile `WMRil.dll` IMS phone dispatcher at 0xF8F50 routed command 0x31 (dial) to a handler and 0x52 (get IMS status) to its default branch. The separate ordinary status path at 0x22D14 returned 0x80004005 on a modeled failed ISIM lookup. With a successful lookup it reached the same WMS 0x48 query seen in the Singapore driver. The settings initializer at 0xA5980 followed its client-open result.
+
+These tests stop before media setup, SIP handle creation, any dial handler or modem I/O. They identify a Windows call integration reference. The tested code provides no demonstrated cellular IMS path or evidence that copying it to the RM-892 would work.
+
+### Probe 0.20 design
+
+[Probe 0.20](probe/) checks the on-disk broadband driver against the factory input and looks for the literal `APN` value paired with IPv4v6. [0.10](#probe-010-on-the-rm-892) checked membership of P1 and P2 only. The [new app](probe/src/profiles.c) reads the list once, reports its full count, then queries up to eight listed 3GPP indices in ascending order. It excludes 0 and 255 and reports partial coverage. Only the WDS 0x2A list and 0x2B settings GETs are in the app. WDS 0x2A is distinct from the IMS notification request with the same number in 0.19.
+
+A matching driver and `P2 OK v4v6 APN` would support the placeholder hypothesis. A match elsewhere would point to a different candidate. No match leaves several possibilities, including a previously reused profile, a failed creation or a profile hidden from this client. An `ims` result would identify a configured string only. Leave all slots untouched. The [app tests](probe/tests/test_fallback.py) use synthetic profiles and include a run through the original 925 QCCI client. There is no physical 0.20 result yet.
 
 ### Independent cross-check
 

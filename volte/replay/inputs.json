@@ -245,5 +245,41 @@
       ]
     ],
     "sha256": "0830c701f5ca20c60f4b948497cd3b1580c3b266b67d5364a50d153daab42f66"
+  },
+  "925us/WMRil.dll": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-893/RM893_3051.50009.1451.0_RETAIL_nam_tmous_201_18_469754_prd_signed.ffu",
+    "file": "RM893_3051.50009.1451.0_RETAIL_nam_tmous_201_18_469754_prd_signed.ffu",
+    "ranges": [
+      [
+        1571684352,
+        2277768
+      ]
+    ],
+    "sha256": "69807625deabe2d6cec5a0580266cd82ad827fb029741f10291fa9b73d71d08d"
+  },
+  "925us/IMSService.exe": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-893/RM893_3051.50009.1451.0_RETAIL_nam_tmous_201_18_469754_prd_signed.ffu",
+    "file": "RM893_3051.50009.1451.0_RETAIL_nam_tmous_201_18_469754_prd_signed.ffu",
+    "ranges": [
+      [
+        1000079360,
+        104328
+      ]
+    ],
+    "sha256": "95dcfc734a0d4ff1f8eb837ae65873d346020809a617b861f5c82fbf69594435"
+  },
+  "925us/MovialSip.dll": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-893/RM893_3051.50009.1451.0_RETAIL_nam_tmous_201_18_469754_prd_signed.ffu",
+    "file": "RM893_3051.50009.1451.0_RETAIL_nam_tmous_201_18_469754_prd_signed.ffu",
+    "ranges": [
+      [
+        1100316672,
+        1813896
+      ]
+    ],
+    "sha256": "332c6e95eb7b10eb152f7f3c88ecb42e0e8bf7e6b0bdda9043bc32c761964aa8"
   }
 }
