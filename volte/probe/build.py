@@ -25,14 +25,20 @@ def compile_arm():
     BUILD.mkdir(exist_ok=True)
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
-    for phone in (False, True):
+    # Preserve the two 0.3 executables as regression targets. Only the
+    # focused status app goes into the update package.
+    for phone, legacy in ((False, True), (True, True), (False, False), (True, False)):
         flags = ["-DPHONE_APP"] if phone else []
+        if not legacy:
+            flags.append("-DSTATUS_PROBE")
         objects = []
         for src in (
             ["platform", "probe", "phone", "history"]
             if phone
             else ["platform", "probe"]
         ):
+            if src == "history" and not legacy:
+                continue
             path = "build/" + ("app_" if phone else "") + src + ".obj"
             tool(
                 "clang",
@@ -52,7 +58,7 @@ def compile_arm():
                 path,
             )
             objects.append(path)
-        name = "LumiaQmiProbeApp" if phone else "LumiaQmiProbe"
+        name = "LumiaQmiProbe" + ("Legacy" if legacy else "") + ("App" if phone else "")
         ui = (
             ["/appcontainer", "/subsystem:windows,6.03", "build/combase.lib"]
             if phone

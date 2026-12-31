@@ -27,7 +27,7 @@ typedef struct {
 #define TIMEOUT_MS 2000u
 #define MAX_ENDPOINTS 8
 #define MAX_READS 7
-enum { DMS, NAS, VOICE, WDS, IMS, IMSA, SERVICE_COUNT };
+enum { DMS, NAS, VOICE, WDS, IMS, IMSA, WMS, SERVICE_COUNT };
 
 typedef struct {
     enum { SKIPPED, TRANSPORT, MALFORMED, REJECTED, ACCEPTED } state;
@@ -54,6 +54,8 @@ typedef struct {
     U32 rat, prefer_voice, prefer_sms, lte_sms, service_pref;
     U32 preference[3], tty_field[3];
     U32 packet_status, apn_ims, pco, im_cn, proxies4, proxies6;
+    U32 reg, cs, ps, attach_ims, ip_type, ota;
+    U32 wms_registered, wms_type, wms_cap, wms_network, sms_pref;
     S32 first_open_error, release_error;
 } Summary;
 

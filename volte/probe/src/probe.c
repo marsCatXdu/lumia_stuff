@@ -7,15 +7,23 @@ typedef struct {
     U16 queries[MAX_READS];
 } Target;
 
-/* Fixed allowlist, ordered like the phone display. No Set or Dial commands.
+/* Fixed allowlists. No Set or Dial commands.
  * Service IDs, protocol majors, message numbers, and TLVs are independent. */
 static const Target targets[SERVICE_COUNT] = {
+#ifdef STATUS_PROBE
+    /* 0.4 has exactly nine empty GETs, one client per service. */
+    [NAS]   = {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d, 0x24}},
+    [WDS]   = {"WDS",   {4, 1, 0x01, MAX_REPLY, {0}}, {0x22, 0x85}},
+    [IMSA]  = {"IMSA",  {4, 1, 0x21, MAX_REPLY, {0}}, {0x20, 0x21}},
+    [WMS]   = {"WMS",   {4, 1, 0x05, MAX_REPLY, {0}}, {0x48, 0x4a, 0x51}}
+#else
     [DMS]   = {"DMS",   {4, 1, 0x02, MAX_REPLY, {0}}, {0x23}},
     [NAS]   = {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d, 0x73, 0x34}},
     [VOICE] = {"VOICE", {4, 2, 0x09, MAX_REPLY, {0}}, {0x1e, 0x41, 0x41, 0x41}},
     [WDS]   = {"WDS",   {4, 1, 0x01, MAX_REPLY, {0}}, {0x1e, 0x22, 0x2d}},
     [IMS]   = {"IMS",   {4, 1, 0x12, MAX_REPLY, {0}}, {0x25, 0x26, 0x29, 0x37, 0x1e, 0x31, 0x34}},
     [IMSA]  = {"IMSA",  {4, 1, 0x21, MAX_REPLY, {0}}, {0x20, 0x21, 0x1e}}
+#endif
 };
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 static Byte reply[MAX_REPLY];
@@ -66,14 +74,17 @@ static void proxy_count(Log log, Field f, U32 width, const char *key, U32 *out) 
     event(log, key, (S32)*out);
 }
 
+/* Return only a local match bit. Keep absence distinct from mismatch. */
+static void apn_match(Log log, Field apn, const char *key, U32 *out) {
+    if (!apn.size || apn.size > 150) return;
+    const Byte *p = apn.ptr;
+    *out = apn.size == 3 && (p[0] | 32) == 'i' &&
+           (p[1] | 32) == 'm' && (p[2] | 32) == 's';
+    event(log, key, (S32)*out);
+}
+
 static void bearer(Log log, const Field *fields, Summary *s) {
-    Field apn = fields[0x14];
-    if (apn.size && apn.size <= 150) {
-        const Byte *p = apn.ptr;
-        s->apn_ims = apn.size == 3 && (p[0] | 32) == 'i' &&
-                     (p[1] | 32) == 'm' && (p[2] | 32) == 's';
-        event(log, "wds_apn_equals_ims", (S32)s->apn_ims);
-    }
+    apn_match(log, fields[0x14], "wds_apn_equals_ims", &s->apn_ims);
     scalar(log, "wds_pcscf_using_pco", fields[0x22], 1, &s->pco);
     scalar(log, "wds_im_cn", fields[0x2c], 1, &s->im_cn);
     proxy_count(log, fields[0x23], 4, "wds_pcscf4_count", &s->proxies4);
@@ -131,6 +142,15 @@ static int decode(Log log, U32 group, U32 k, U32 size, Summary *s, Route *r) {
         scalar(log, "nas_lte_ims_voice_available", fields[0x29], 1, &s->lte_ims);
         scalar(log, "nas_lte_voice_domain", fields[0x2a], 4, &s->lte_domain);
         scalar(log, "nas_lte_sms_domain", fields[0x38], 4, &s->lte_sms);
+    } else if (group == NAS && msg == 0x24) {
+        /* Only read the three state enums. Do not retain radio or PLMN lists. */
+        Field f = fields[1];
+        if (f.size >= 5 && f.size == 5u + f.ptr[4]) {
+            s->reg = f.ptr[0]; s->cs = f.ptr[1]; s->ps = f.ptr[2];
+            event(log, "network_registration", (S32)s->reg);
+            event(log, "cs_attach", (S32)s->cs);
+            event(log, "ps_attach", (S32)s->ps);
+        }
     } else if (group == NAS && msg == 0x34) {
         scalar(log, "nas_service_domain_preference", fields[0x18], 4, &s->service_pref);
     } else if (group == NAS && msg == 0x73) {
@@ -171,6 +191,25 @@ static int decode(Log log, U32 group, U32 k, U32 size, Summary *s, Route *r) {
         }
     } else if (group == WDS && msg == 0x2d) {
         bearer(log, fields, s);
+    } else if (group == WDS && msg == 0x85) {
+        /* LTE attach context is separate from WDS Get Runtime Settings. */
+        apn_match(log, fields[0x10], "attach_apn_equals_ims", &s->attach_ims);
+        scalar(log, "attach_ip_type", fields[0x11], 1, &s->ip_type);
+        scalar(log, "ota_attach", fields[0x12], 1, &s->ota);
+    } else if (group == WMS && msg == 0x48) {
+        /* Raw optional fields stay independent. No inference about voice. */
+        scalar(log, "wms_registered", fields[0x10], 1, &s->wms_registered);
+        Field transport = fields[0x11];
+        if (transport.size == 2) {
+            s->wms_type = transport.ptr[0];
+            s->wms_cap = transport.ptr[1];
+            event(log, "wms_transport", (S32)s->wms_type);
+            event(log, "wms_format", (S32)s->wms_cap);
+        } else if (transport.ptr) event(log, "unexpected_width", (S32)transport.size);
+    } else if (group == WMS && msg == 0x4a) {
+        scalar(log, "wms_network", fields[0x10], 1, &s->wms_network);
+    } else if (group == WMS && msg == 0x51) {
+        scalar(log, "sms_lte_preference", fields[0x10], 1, &s->sms_pref);
     } else if (group == IMS && msg == 0x37) {
         scalar(log, "ims_volte_enabled", fields[0x13], 1, &r->volte);
     } else if (group == IMSA && msg == 0x20) {
@@ -189,6 +228,10 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
                   U32 group, Route *r, U32 k) {
     Outcome *out = &r->reads[k];
     U32 size = 0, msg = targets[group].queries[k];
+#ifdef STATUS_PROBE
+    Byte ignored = 0, *selector = &ignored;
+    U32 len = 0;
+#else
     /* GET-only inclusion flags. Keep the TTY selector first in the
      * combined request, matching the stock Qualcomm encoder. */
     Byte voice[8] = {0x13, 1, 0, 1, 0x18, 1, 0, 1};
@@ -205,6 +248,7 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
         selector = runtime;
         len = sizeof(runtime);
     }
+#endif
     event(log, "request", (S32)msg);
     /* The 925 client checks the request pointer even at length zero. */
     S32 rc = api->get(handle, msg, selector, len, reply, MAX_REPLY, &size, TIMEOUT_MS);
@@ -289,19 +333,23 @@ void probe(const Client *api, Log log, Summary *s) {
     s->rat = s->prefer_voice = s->prefer_sms = s->lte_sms = s->service_pref = UNKNOWN;
     for (U32 j = 0; j < 3; ++j) s->preference[j] = s->tty_field[j] = UNKNOWN;
     s->packet_status = s->apn_ims = s->pco = s->im_cn = s->proxies4 = s->proxies6 = UNKNOWN;
+    s->reg = s->cs = s->ps = s->attach_ims = s->ip_type = s->ota = UNKNOWN;
+    s->wms_registered = s->wms_type = s->wms_cap = s->wms_network = s->sms_pref = UNKNOWN;
     log("[discovery]");
     for (U32 i = 0; i < SERVICE_COUNT; ++i) {
         for (U32 j = 0; j < 2; ++j) {
             Route *r = &s->reports[i].routes[j];
             r->voice_status = r->voice_rat = r->registered = r->reg_status = r->volte = UNKNOWN;
         }
-        discover(api, log, s, i);
+        if (targets[i].name) discover(api, log, s, i);
     }
     log("[queries]");
     for (U32 i = 0; i < SERVICE_COUNT && !s->release_error; ++i)
-        measure(api, log, s, i, 0);
+        if (targets[i].name) measure(api, log, s, i, 0);
+#ifndef STATUS_PROBE
     if (!s->release_error) measure(api, log, s, IMS, 1);
     if (!s->release_error) measure(api, log, s, IMSA, 1);
+#endif
     log("[summary]");
     event(log, "visible_services", (S32)s->listed);
     event(log, "opened_clients", (S32)s->opened);

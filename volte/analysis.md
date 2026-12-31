@@ -69,9 +69,41 @@ The [ARM layout tests](probe/tests/test_idl.py) encode synthetic NAS 4D response
 
 The factory full configuration for each of 925 SG and 1520 SG contains a single zero byte for `voice_domain_pref`. The update file omits that path on 925 SG and includes zero on 1520 SG. These [factory files](results/sha256.csv) establish neither the live preference nor which values are safe to change. Both reference modem images declare encrypted payloads. Their internal request tables remain unverified.
 
+### Probe 0.3 voice and data controls
+
+[Version 0.3](https://github.com/marsCatXdu/lumia_stuff/tree/ab22041c3adf2f036f4a3d14dbd231385d1b89ac/volte/probe) returned **31 valid QMI results and five successes**. The five were DMS 23, NAS 4D and 34, VOICE 41 with the TTY selector alone, and WDS 22. All IDs in this section are hexadecimal. QMI results and displayed fields are decimal.
+
+| Measurement | Observed result | Interpretation |
+|---|---|---|
+| NAS 4D, 73, 34 | OK, Q71, OK. LTE 2, V/I/D 1/1/3, SMS unknown, Svc 2 | The LTE support flags and domain repeated. [Svc 2](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.NasServiceDomainPreference.html) permits both circuit and packet service. Actual attachment and the voice preference remain separate questions |
+| VOICE 41 domain, TTY, both | Q1, OK, Q1. Only TTY alone returned a TTY field | Both tested requests containing the domain selector failed. The command itself works. No preference was obtained |
+| WDS 22, 2D | OK with Link 1, then Q15 | The queried client reported [disconnected](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.WdsConnectionStatus.html) and [out of call](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/error.ProtocolError.html). Mobile data was independently reported working with Wi-Fi off. This run says nothing about an IMS APN or its proxies |
+| IMS 25, 26, 29, 37, 31, 34 | Q3, Q3, Q3, Q213, Q3, Q3 on both routes | All five earlier settings reads failed internally. The newer QIPCALL read returned a different error |
+| IMSA 20, 21 | Q3, Q3 on both routes | Registration and voice availability are still unknown |
+| Supported messages 1E | Q71 for VOICE and WDS. Q213 for IMS and IMSA on both routes | A negative capability query alone is insufficient to discard a service |
+
+The two VOICE comparisons used the same client. The presence of selector 18 predicts both failures in this run. A build-specific restriction or an unsupported field could explain it. A Q1 result cannot establish that the stored voice preference is zero. Rewriting radio settings or copying a donor profile on this basis would be premature.
+
+### The 925 IMS status command
+
+The [pinned 925 SG and 1520 GB radio libraries](replay/inputs.json) have different paths for the Windows IMS status command. The offsets below are image-relative addresses for those exact DLLs.
+
+* In the 925, `GetIMSStatusClass::Execute` calls `GetWMSIMSStatus` at 0x226A0. The helper at 0x22928 requests message 0x48 with an empty body and a 20-byte decoded reply. Internal service selector 2 passes through the dispatch table at 0x6CDE to `GetSMSService` at 0x84E8. The raw [WMS service](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_messaging_service_v01.h#L2832-L2873) is 0x05. Its parser at 0x22A00 checks the transport type, registration and SMS format.
+* In the 1520, the corresponding routine at 0x2AC74 calls both `GetIMSSettingsService` at 0xA71C and `GetIMSApplicationService` at 0xA860. Its host IMS status implementation cannot be assumed on the 925.
+
+The [offline test](probe/tests/test_wms.py) runs the 925 Qualcomm decoder, then the original Windows helper and parser under Unicorn. It supplies a synthetic reply at the synchronous request boundary, with no SIM, IPC, driver or network access. It does not execute the enclosing command's UICC checks. The following are simulations, separate from the phone observations.
+
+| Synthetic WMS 48 reply | 925 parser result |
+|---|---|
+| Registered, IMS, 3GPP capability | Success, registered, SMS format 1 |
+| Registered, IMS, 3GPP2 capability | Success, registered, SMS format 2 |
+| Explicitly unregistered, IMS transport present | Success, unregistered |
+| Registration omitted, IMS transport present | Success with a zero registration output. The probe preserves the omission as `?` |
+| Transport omitted, with or without registration | Error 0x81000001 in both cases |
+
 ### Next measurement
 
-[Probe 0.3](probe/) tests the same VOICE 41 command with the domain selector alone, a legacy TTY selector alone and both together. A working TTY control would narrow the failure. A successful response without a preference still leaves it unknown. WDS 2D checks for an IMS APN and proxy information on the current client. A separate IMS connection may be invisible there. Legacy IMS presence and media settings give two more comparisons against Q3 and Q213. The test makes no changes to modem configuration.
+[Version 0.4](probe/) reads WMS transport status and IMSA voice service status separately. An explicit WMS registration with IMS transport establishes a messaging result only. A voice service status and voice RAT are needed to assess LTE voice. NAS serving system and WDS LTE attach parameters provide independent context when a new WDS client reports no packet session. The LTE attach APN is only one context. A mismatch with `ims` cannot exclude a second bearer.
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
 

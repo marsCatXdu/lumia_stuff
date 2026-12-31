@@ -96,6 +96,44 @@ static void endpoint(const ServiceReport *report,U32 index) {
     add(L"."); number(report->routes[index].instance);
 }
 
+#ifdef STATUS_PROBE
+static void format_status(void) {
+    const Summary *s=&app.summary;
+    const ServiceReport *r=s->reports;
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(app.missing_export ? L"Missing QMI function." : L"Cannot load qccium8960.dll.");
+        add(L"\nWindows error "); number(app.loader_error);
+    } else if (!s->opened) {
+        add(L"Services "); number(s->listed); add(L"/4");
+        add(L"\nNAS/WDS/WMS/IMSA ");
+        error_code(r[NAS].lookup); add(L"/"); error_code(r[WDS].lookup);
+        add(L"/"); error_code(r[WMS].lookup); add(L"/"); error_code(r[IMSA].lookup);
+    } else {
+        const Route *a=&r[IMSA].routes[0];
+        add(L"LTE "); number(s->lte); add(L"   V/I/D ");
+        number(s->lte_voice); add(L"/"); number(s->lte_ims); add(L"/"); number(s->lte_domain);
+        add(L"   SMS "); number(s->lte_sms);
+        add(L"\nNAS "); outcomes(r[NAS].routes[0].reads,2); add(L"   Net "); number(s->reg);
+        add(L"\nCS/PS "); number(s->cs); add(L"/"); number(s->ps);
+        add(L"   WDS "); outcomes(r[WDS].routes[0].reads,2);
+        add(L"\nLink "); number(s->packet_status); add(L"   Attach=ims "); number(s->attach_ims);
+        add(L"\nIP "); number(s->ip_type); add(L"   OTA "); number(s->ota);
+        add(L"\nWMS "); endpoint(&r[WMS],0); add(L" "); outcomes(r[WMS].routes[0].reads,3);
+        add(L"\nSMS reg "); number(s->wms_registered); add(L"   Type/cap ");
+        number(s->wms_type); add(L"/"); number(s->wms_cap);
+        add(L"\nWMS net "); number(s->wms_network); add(L"   LTE pref "); number(s->sms_pref);
+        add(L"\nIMSA "); endpoint(&r[IMSA],0); add(L" "); outcomes(a->reads,2);
+        if (a->reg_status!=UNKNOWN) { add(L"\nState "); number(a->reg_status); }
+        else { add(L"\nReg "); number(a->registered); }
+        add(L"   Voice "); number(a->voice_status); add(L"/"); number(a->voice_rat);
+        add(L"\nGETs "); number(s->successes); add(L"/"); number(s->replies);
+    }
+    if (s->first_open_error) { add(L"\nOpen "); error_code(s->first_open_error); }
+    if (s->release_error) { add(L"   Release "); error_code(s->release_error); }
+    add(s->opened ? L"   Exit " : L"\nExit "); number(app.exit_code);
+    if (!app.saved) { add(L"\nLog error "); number(app.file_error); }
+}
+#else
 static void ims_row(const ServiceReport *report,U32 index,U32 count) {
     endpoint(report,index); add(L" ");
     outcomes(report->routes[index].reads,count);
@@ -176,7 +214,7 @@ static void format_details(void) {
         values(&r[IMS].routes[1],&r[IMSA].routes[1]);
     }
     add(L"\nEndpoints ");
-    for (U32 g=0; g<SERVICE_COUNT; ++g) {
+    for (U32 g=0; g<=IMSA; ++g) {
         if (g) add(L"/");
         number(r[g].found);
     }
@@ -190,6 +228,8 @@ static void format_details(void) {
         add(L"\n"); add(app.filename);
     } else { add(L"   No log. File error "); number(app.file_error); }
 }
+
+#endif
 
 static HR show(Obj *dispatcher, const Wide *caption) {
     Obj *dialogs=0,*dialog=0,*operation=0,*info=0;
@@ -255,12 +295,16 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
+#ifdef STATUS_PROBE
+        rc=show(dispatcher,L"Lumia QMI Probe 0.4");
+#else
         rc=show(dispatcher,L"Lumia QMI Probe 0.3");
         if (!FAIL(rc) && app.summary.opened) {
             format_details();
             CALL(dispatcher,7,3);
             rc=show(dispatcher,L"QMI details");
         }
+#endif
     }
     DROP(dispatcher);
     return rc;

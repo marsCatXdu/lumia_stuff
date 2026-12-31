@@ -112,6 +112,8 @@ class StockPhone(Phone):
             return 0
         raise AssertionError(fn)
 
+    respond = staticmethod(response)
+
     def transport(self, name, a, b, c, d, p):
         if name == "lookup":
             assert a == 0xABCD and b == 0 and d == (2 if c == 9 else 1)
@@ -142,7 +144,7 @@ class StockPhone(Phone):
                 return 0
             # Deliver a well-formed synthetic response synchronously through
             # the stock receive routine. Return to the caller of send.
-            payload = response(sid, msg, expected)
+            payload = self.respond(sid, msg, expected)
             frame = struct.pack("<BHHH", 2, txn, msg, len(payload)) + payload
             addr = 0x7001F900
             self.u.mem_write(addr, frame)

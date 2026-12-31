@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from test_arm import REGS, RUNTIME, SELECTOR, TTY, response, tlv, word
+from test_status import status_response
 from test_stock import DLL, HASH, ROOT
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP
 
@@ -70,6 +71,28 @@ class StockLayouts(unittest.TestCase):
     def test_wmril(self):
         cases = voice_cases() + [
             system_case(868),
+            (
+                3,
+                1,
+                0x24,
+                struct.pack("<6I", 1, 2, 1, 2, 1, 8) + bytes(1500 - 24),
+                status_response(3, 0x24, b""),
+            ),
+            (
+                5,
+                1,
+                0x48,
+                struct.pack("<IIBBBxII", 0, 0, 1, 1, 1, 0, 1),
+                status_response(5, 0x48, b""),
+            ),
+            (5, 1, 0x4A, struct.pack("<4I", 0, 0, 1, 4), status_response(5, 0x4A, b"")),
+            (
+                5,
+                1,
+                0x51,
+                struct.pack("<6I", 0, 0, 1, 1, 1, 2),
+                status_response(5, 0x51, b""),
+            ),
             (3, 1, 0x73, struct.pack("<QQQQ", 0, 1, 8, 3), response(3, 0x73)),
         ]
         self.encode_cases(RADIO, RADIO_HASH, cases)
@@ -120,6 +143,25 @@ class StockLayouts(unittest.TestCase):
         bearer[0x20C8:0x20D8] = b"PRIVATE-PROXY-IP"
         cases = voice_cases() + [
             system_case(844),
+            (
+                5,
+                1,
+                0x48,
+                struct.pack("<IIBBBxII", 0, 0, 1, 1, 1, 0, 1),
+                status_response(5, 0x48, b""),
+            ),
+            (5, 1, 0x4A, struct.pack("<4I", 0, 0, 1, 4), status_response(5, 0x4A, b"")),
+            (
+                1,
+                1,
+                0x85,
+                bytes(8)
+                + b"\1ImS"
+                + bytes(148)
+                + struct.pack("<II", 1, 2)
+                + bytes([1, 1, 0, 0]),
+                status_response(1, 0x85, b""),
+            ),
             (
                 3,
                 1,

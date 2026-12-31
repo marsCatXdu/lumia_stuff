@@ -2,7 +2,7 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-For the on-device experiment, see [Lumia QMI Probe for Windows Phone 8.1](probe/). The [0.2 handset results](analysis.md#rm-892-handset-results) motivate a 0.3 comparison of voice configuration selectors and a check of the current packet connection.
+For the on-device experiment, see [Lumia QMI Probe for Windows Phone 8.1](probe/). [The 0.3 handset run](analysis.md#probe-03-voice-and-data-controls) isolated a failing voice selector. [ARM emulation](analysis.md#the-925-ims-status-command) showed how the 925 radio library checks IMS messaging registration. Version 0.4 compares this with the separate IMSA voice service query.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

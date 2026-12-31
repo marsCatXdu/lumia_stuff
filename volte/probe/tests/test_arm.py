@@ -122,6 +122,8 @@ def response(sid, msg, request=b""):
 class Phone:
     """Marshal calls across the ARM register/stack boundary. Test cases set the replies."""
 
+    legacy = True
+
     def __init__(self, case="ok", app=False):
         self.case = case
         self.app = app
@@ -138,9 +140,10 @@ class Phone:
         self.history = []
         self.old_index = 0
         self.old_reads = []
-        self.pe = pefile.PE(
-            str(BUILD / ("LumiaQmiProbeApp.exe" if app else "LumiaQmiProbe.exe"))
+        name = (
+            "LumiaQmiProbe" + ("Legacy" if self.legacy else "") + ("App" if app else "")
         )
+        self.pe = pefile.PE(str(BUILD / (name + ".exe")))
         self.u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         # Windows ARM enables VFP/NEON. Clang uses it to initialize structures.
         self.u.reg_write(UC_ARM_REG_C1_C0_2, 0x00F00000)
@@ -694,7 +697,11 @@ class Tests(unittest.TestCase):
                     ],
                 )
             manifest = ET.fromstring(z.read("AppxManifest.xml"))
-            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.3.0.0")
+            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.4.0.0")
+            self.assertEqual(
+                z.read("LumiaQmiProbeApp.exe"),
+                (BUILD / "LumiaQmiProbeApp.exe").read_bytes(),
+            )
             self.assertEqual(manifest.find(".//{*}OSMinVersion").text, "6.3.1")
             self.assertEqual(
                 manifest.find(".//{*}Identity").get("ProcessorArchitecture"), "arm"

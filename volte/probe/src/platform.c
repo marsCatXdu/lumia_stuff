@@ -72,7 +72,7 @@ static int load(Client *client) {
 
 U32 run_probe(void *context) {
     run = (Run *)context;
-#ifdef PHONE_APP
+#if defined(PHONE_APP) && !defined(STATUS_PROBE)
     previous_report(run);
 #endif
     U32 tick = GetTickCount();
@@ -86,7 +86,11 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
+#ifdef STATUS_PROBE
+    write_line("LumiaQmiProbe 0.4 | WP8.1 ARM | GET only | decimal");
+#else
     write_line("LumiaQmiProbe 0.3 | WP8.1 ARM | GET only | decimal");
+#endif
     Client api;
     if (!load(&api)) run->exit_code = run->missing_export ? 11 : 10;
     else {
