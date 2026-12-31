@@ -28,7 +28,11 @@ def compile_arm():
     for phone in (False, True):
         flags = ["-DPHONE_APP"] if phone else []
         objects = []
-        for src in ["platform", "probe", "phone"] if phone else ["platform", "probe"]:
+        for src in (
+            ["platform", "probe", "phone", "history"]
+            if phone
+            else ["platform", "probe"]
+        ):
             path = "build/" + ("app_" if phone else "") + src + ".obj"
             tool(
                 "clang",

@@ -16,3 +16,7 @@ OutputDebugStringA
 Sleep
 WaitForSingleObject
 WriteFile
+FindFirstFileExW
+FindNextFileW
+FindClose
+ReadFile

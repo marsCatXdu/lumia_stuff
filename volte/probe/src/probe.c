@@ -4,26 +4,22 @@
 typedef struct {
     const char *name;
     Service service;
-    U16 queries[3];
+    U16 queries[MAX_READS];
 } Target;
 
-/* These numbers are service-specific. 0x001e is Get Supported Messages.
- * All requests have empty payloads. Service majors are protocol versions,
- * independent of the client library's IDL descriptor layout. */
-static const Target targets[] = {
-    {"DMS",   {4, 1, 0x02, MAX_REPLY, {0}}, {0x23}},       /* Get Revision */
-    {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d}},       /* Get System Info */
-    {"VOICE", {4, 2, 0x09, MAX_REPLY, {0}}, {0x1e}},
-    {"WDS",   {4, 1, 0x01, MAX_REPLY, {0}}, {0x1e}},
-    {"IMS",   {4, 1, 0x12, MAX_REPLY, {0}}, {0x29, 0x37}}, /* Get VoIP / QIPCALL */
-    {"IMSA",  {4, 1, 0x21, MAX_REPLY, {0}}, {0x20, 0x21}}  /* Registration / services */
+/* Fixed allowlist, ordered like the phone display. No Set or Dial commands.
+ * Service IDs, protocol majors, message numbers, and TLVs are independent. */
+static const Target targets[SERVICE_COUNT] = {
+    [DMS]   = {"DMS",   {4, 1, 0x02, MAX_REPLY, {0}}, {0x23}},
+    [NAS]   = {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d, 0x73}},
+    [VOICE] = {"VOICE", {4, 2, 0x09, MAX_REPLY, {0}}, {0x1e, 0x41}},
+    [WDS]   = {"WDS",   {4, 1, 0x01, MAX_REPLY, {0}}, {0x1e, 0x22}},
+    [IMS]   = {"IMS",   {4, 1, 0x12, MAX_REPLY, {0}}, {0x25, 0x26, 0x29, 0x37, 0x1e}},
+    [IMSA]  = {"IMSA",  {4, 1, 0x21, MAX_REPLY, {0}}, {0x20, 0x21, 0x1e}}
 };
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
-
-/* Static storage keeps the ARM stack small and descriptors alive across release. */
 static Byte reply[MAX_REPLY];
-static Endpoint endpoints[COUNT(targets)][4];
-static U32 available[COUNT(targets)];
+static Endpoint endpoints[SERVICE_COUNT][MAX_ENDPOINTS];
 
 void event(Log log, const char *label, S32 value) {
     char line[96], rev[12];
@@ -60,7 +56,7 @@ static void support(Log log, Field f, U32 bit, const char *label) {
 
 /* Retain only selected numeric fields. Do not print network identifiers,
  * revision strings, location, free-text errors or raw modem data. */
-static int decode(Log log, U32 sid, U32 msg, U32 size, Summary *s, Outcome *out) {
+static int decode(Log log, U32 group, U32 msg, U32 size, Summary *s, Route *r, Outcome *out) {
     Field fields[0x2b];
     for (U32 i = 0; i < COUNT(fields); ++i) { fields[i].ptr = 0; fields[i].size = 0; }
     if (size > MAX_REPLY) return 0;
@@ -85,104 +81,173 @@ static int decode(Log log, U32 sid, U32 msg, U32 size, Summary *s, Outcome *out)
     if (result) {
         out->state = REJECTED;
         out->code = (S32)error;
-        if (!s->first_qmi_error) s->first_qmi_error = error;
-        ++s->failures; return 1;
+        /* The settings service may return a second status. Treat it as
+         * unclassified unless the standard result indicates a cause code. */
+        if (group == IMS && msg != 0x1e && fields[0x10].size == 1) {
+            out->has_detail = 1;
+            out->detail = *fields[0x10].ptr;
+            event(log, "ims_error_tlv16", (S32)out->detail);
+        }
+        ++s->failures;
+        return 1;
     }
     out->state = ACCEPTED;
     ++s->successes;
-    if (sid == 2) s->dms_ok = 1;
-    if (sid == 3) {
-        scalar(log, "nas_lte_voice_support", fields[0x21], 1, 0);
-        scalar(log, "nas_lte_ims_voice_available", fields[0x29], 1, 0);
-        scalar(log, "nas_lte_voice_domain", fields[0x2a], 4, 0);
-    }
-    if (sid == 9) support(log, fields[0x10], 0x20, "voice_dial_advertised");
-    if (sid == 1) support(log, fields[0x10], 0x2d, "wds_get_current_settings_advertised");
-    if (sid == 0x12 && msg == 0x37)
-        scalar(log, "ims_volte_enabled", fields[0x13], 1, &s->volte);
-    if (sid == 0x21 && msg == 0x20) {
-        scalar(log, "imsa_registered_legacy", fields[0x10], 1, &s->registered);
-        scalar(log, "imsa_registration_status", fields[0x12], 4, &s->reg_status);
+    if (group == NAS && msg == 0x4d) {
+        Field lte = fields[0x14];
+        if (lte.size == 3) {
+            s->lte = *lte.ptr;
+            event(log, "nas_lte_service", (S32)s->lte);
+        }
+        scalar(log, "nas_lte_voice_support", fields[0x21], 1, &s->lte_voice);
+        scalar(log, "nas_lte_ims_voice_available", fields[0x29], 1, &s->lte_ims);
+        scalar(log, "nas_lte_voice_domain", fields[0x2a], 4, &s->lte_domain);
+    } else if (group == NAS && msg == 0x73) {
+        /* One radio interface byte followed by a little-endian 64-bit mask.
+         * Retain only the two defined call type bits. */
+        Field f = fields[0x10];
+        if (f.size == 9) {
+            s->rat = f.ptr[0];
+            s->prefer_voice = f.ptr[1] & 1;
+            s->prefer_sms = (f.ptr[1] >> 1) & 1;
+            event(log, "nas_preference_rat", (S32)s->rat);
+            event(log, "nas_prefer_ims_voice", (S32)s->prefer_voice);
+            event(log, "nas_prefer_ims_sms", (S32)s->prefer_sms);
+        } else if (f.ptr) event(log, "unexpected_width", (S32)f.size);
+    } else if (msg == 0x1e) {
+        Field f = fields[0x10];
+        if (group == VOICE) support(log, f, 0x20, "voice_dial_advertised");
+        if (group == WDS) support(log, f, 0x2d, "wds_get_current_settings_advertised");
+        if (group == IMS) {
+            support(log, f, 0x29, "ims_voip_get_advertised");
+            support(log, f, 0x37, "ims_qipcall_get_advertised");
+        }
+        if (group == IMSA) {
+            support(log, f, 0x20, "imsa_registration_get_advertised");
+            support(log, f, 0x21, "imsa_services_get_advertised");
+        }
+    } else if (group == VOICE && msg == 0x41) {
+        scalar(log, "voice_domain_preference", fields[0x17], 1, &s->preference);
+    } else if (group == WDS && msg == 0x22) {
+        if (fields[1].size == 1 || fields[1].size == 2)
+            event(log, "wds_connection_status", *fields[1].ptr);
+    } else if (group == IMS && msg == 0x37) {
+        scalar(log, "ims_volte_enabled", fields[0x13], 1, &r->volte);
+    } else if (group == IMSA && msg == 0x20) {
+        scalar(log, "imsa_registered_legacy", fields[0x10], 1, &r->registered);
+        scalar(log, "imsa_registration_status", fields[0x12], 4, &r->reg_status);
         scalar(log, "imsa_registration_rat", fields[0x14], 4, 0);
-    }
-    if (sid == 0x21 && msg == 0x21) {
+    } else if (group == IMSA && msg == 0x21) {
         scalar(log, "imsa_sms_status", fields[0x10], 4, 0);
-        scalar(log, "imsa_voice_status", fields[0x11], 4, &s->voice_status);
-        scalar(log, "imsa_voice_rat", fields[0x14], 4, &s->voice_rat);
+        scalar(log, "imsa_voice_status", fields[0x11], 4, &r->voice_status);
+        scalar(log, "imsa_voice_rat", fields[0x14], 4, &r->voice_rat);
     }
     return 1;
 }
 
-static void query(const Client *api, Log log, Summary *s, void *handle, U32 sid, U32 msg) {
-    Outcome scratch;
-    Outcome *out = sid == 0x12 ? &s->ims[msg == 0x37] :
-                   sid == 0x21 ? &s->imsa[msg == 0x21] : &scratch;
-    Byte empty = 0;
-    U32 size = 0;
+static void query(const Client *api, Log log, Summary *s, void *handle,
+                  U32 group, Route *r, U32 k) {
+    Outcome *out = &r->reads[k];
+    U32 size = 0, msg = targets[group].queries[k];
+    /* VOICE Get Config selector: include the current voice domain in the
+     * reply. The one is an inclusion flag, never a new domain value. */
+    Byte selector[4] = {0x18, 1, 0, 1};
+    U32 len = group == VOICE && msg == 0x41 ? sizeof(selector) : 0;
     event(log, "request", (S32)msg);
-    /* This build of qccium checks the request pointer even for zero bytes. */
-    S32 rc = api->get(handle, msg, &empty, 0, reply, MAX_REPLY, &size, TIMEOUT_MS);
+    /* The 925 client checks the request pointer even at length zero. */
+    S32 rc = api->get(handle, msg, selector, len, reply, MAX_REPLY, &size, TIMEOUT_MS);
     event(log, "transport_rc", rc);
     if (rc) {
         out->state = TRANSPORT;
         out->code = rc;
-        if (!s->first_transport_error) s->first_transport_error = rc;
-        ++s->failures; return;
+        ++s->failures;
+    } else {
+        out->bytes = size;
+        event(log, "response_bytes", (S32)size);
+        if (!decode(log, group, msg, size, s, r, out)) {
+            out->state = MALFORMED;
+            ++s->malformed;
+            log("invalid_or_missing_qmi_result");
+        }
     }
-    if (!decode(log, sid, msg, size, s, out)) {
-        out->state = MALFORMED;
-        ++s->malformed;
-        log("invalid_or_missing_qmi_result");
+    for (U32 i = 0; i < size && i < MAX_REPLY; ++i) ((volatile Byte *)reply)[i] = 0;
+}
+
+static void discover(const Client *api, Log log, Summary *s, U32 group) {
+    const Target *t = &targets[group];
+    ServiceReport *report = &s->reports[group];
+    U32 n = MAX_ENDPOINTS;
+    log(t->name);
+    event(log, "service", (S32)t->service.id);
+    event(log, "major", (S32)t->service.major);
+    report->lookup = api->list(&t->service, endpoints[group], &n, &report->found);
+    event(log, "list_rc", report->lookup);
+    event(log, "found", (S32)report->found);
+    if (report->lookup || n == 0 || n > MAX_ENDPOINTS || n > report->found) return;
+    report->returned = n;
+    ++s->listed;
+    for (U32 j = 0; j < n; ++j) {
+        const Endpoint *ep = &endpoints[group][j];
+        event(log, "endpoint_index", (S32)j);
+        event(log, "transport", ep->transport);
+        event(log, "version", ep->version);
+        event(log, "instance", ep->instance);
     }
-    for (U32 k = 0; k < size && k < MAX_REPLY; ++k) ((volatile Byte *)reply)[k] = 0;
+}
+
+/* Compare IPC with QMUX for IMS if both are listed. Never fabricate a route
+ * or combine fields from different endpoints into a single result. */
+static void measure(const Client *api, Log log, Summary *s, U32 group, U32 alternate) {
+    ServiceReport *report = &s->reports[group];
+    const Target *t = &targets[group];
+    if (report->opened != alternate) return;
+    for (U32 j = 0; j < report->returned; ++j) {
+        const Endpoint *ep = &endpoints[group][j];
+        if (alternate && ((ep->transport == 0) == (report->routes[0].transport == 0))) continue;
+        void *handle = 0;
+        log(t->name);
+        event(log, "endpoint_index", (S32)j);
+        S32 rc = api->open(ep, &t->service, 0, 0, 0, &handle);
+        event(log, "open_rc", rc);
+        if (rc || !handle) {
+            if (!s->first_open_error) s->first_open_error = rc ? rc : -1;
+            ++s->failures;
+            continue;
+        }
+        Route *r = &report->routes[alternate];
+        r->transport = ep->transport;
+        r->instance = ep->instance;
+        ++report->opened;
+        ++s->opened;
+        for (U32 k = 0; k < MAX_READS && t->queries[k]; ++k)
+            query(api, log, s, handle, group, r, k);
+        s->release_error = api->release(handle);
+        event(log, "release_rc", s->release_error);
+        if (s->release_error) {
+            ++s->failures;
+            log("stopped_after_release_error");
+        }
+        return;
+    }
 }
 
 void probe(const Client *api, Log log, Summary *s) {
-    /* Freestanding ARM, no CRT memset import. */
     for (U32 i = 0; i < sizeof(*s); ++i) ((volatile Byte *)s)[i] = 0;
-    s->voice_status = s->voice_rat = UNKNOWN;
-    s->registered = s->reg_status = s->volte = UNKNOWN;
+    s->lte = s->lte_voice = s->lte_ims = s->lte_domain = UNKNOWN;
+    s->preference = s->rat = s->prefer_voice = s->prefer_sms = UNKNOWN;
     log("[discovery]");
-    for (U32 i = 0; i < COUNT(targets); ++i) {
-        const Target *t = &targets[i];
-        U32 n = COUNT(endpoints[i]), total = 0;
-        log(t->name);
-        event(log, "service", (S32)t->service.id);
-        event(log, "major", (S32)t->service.major);
-        S32 rc = api->list(&t->service, endpoints[i], &n, &total);
-        if (t->service.id == 2) s->dms_list = rc;
-        if (t->service.id == 18) s->ims_list = rc;
-        if (t->service.id == 33) s->imsa_list = rc;
-        event(log, "list_rc", rc);
-        event(log, "found", (S32)total);
-        available[i] = !rc && n && n <= COUNT(endpoints[i]) && n <= total ? n : 0;
-        if (!available[i]) continue;
-        ++s->listed;
-        if (t->service.id == 0x12) s->ims_visible = 1;
-        if (t->service.id == 0x21) s->imsa_visible = 1;
+    for (U32 i = 0; i < SERVICE_COUNT; ++i) {
+        for (U32 j = 0; j < 2; ++j) {
+            Route *r = &s->reports[i].routes[j];
+            r->voice_status = r->voice_rat = r->registered = r->reg_status = r->volte = UNKNOWN;
+        }
+        discover(api, log, s, i);
     }
     log("[queries]");
-    for (U32 i = 0; i < COUNT(targets); ++i) {
-        const Target *t = &targets[i];
-        for (U32 j = 0; j < available[i]; ++j) {
-            void *handle = 0;
-            log(t->name);
-            event(log, "endpoint_index", (S32)j);
-            S32 rc = api->open(&endpoints[i][j], &t->service, 0, 0, 0, &handle);
-            event(log, "open_rc", rc);
-            if (rc || !handle) {
-                if (!s->first_open_error) s->first_open_error = rc ? rc : -1;
-                ++s->failures; continue;
-            }
-            ++s->opened;
-            for (U32 k = 0; k < COUNT(t->queries) && t->queries[k]; ++k)
-                query(api, log, s, handle, t->service.id, t->queries[k]);
-            rc = api->release(handle);
-            event(log, "release_rc", rc);
-            if (rc) { ++s->failures; log("stopped_after_release_error"); return; }
-            break; /* Only query the first endpoint that opens for each service. */
-        }
-    }
+    for (U32 i = 0; i < SERVICE_COUNT && !s->release_error; ++i)
+        measure(api, log, s, i, 0);
+    if (!s->release_error) measure(api, log, s, IMS, 1);
+    if (!s->release_error) measure(api, log, s, IMSA, 1);
     log("[summary]");
     event(log, "visible_services", (S32)s->listed);
     event(log, "opened_clients", (S32)s->opened);

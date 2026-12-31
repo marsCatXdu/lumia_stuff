@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import pefile
-from test_arm import QUERIES, STOP, Phone, response
+from test_arm import QUERIES, SELECTOR, STOP, Phone, response
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R1, UC_ARM_REG_R2
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -130,9 +130,11 @@ class StockPhone(Phone):
             return 1000 + c
         if name == "send":
             sid = a - 1000
-            assert self.get(b) == sid and d == 7
-            flag, txn, msg, length = struct.unpack("<BHHH", self.u.mem_read(c, d))
-            assert flag == 0 and length == 0
+            assert self.get(b) == sid and d in (7, 11)
+            flag, txn, msg, length = struct.unpack("<BHHH", self.u.mem_read(c, 7))
+            expected = SELECTOR if (sid, msg) == (9, 0x41) else b""
+            assert flag == 0 and length == len(expected) and d == 7 + length
+            assert bytes(self.u.mem_read(c + 7, length)) == expected
             self.frames.append((sid, msg, txn))
             if self.mode == "timeout":
                 return 0
@@ -180,19 +182,20 @@ class StockTests(unittest.TestCase):
                 self.assertEqual(phone.opens, [2, 3, 9, 1, 18, 33])
                 self.assertEqual([(sid, msg) for sid, msg, _ in phone.frames], QUERIES)
                 self.assertEqual(
-                    [txn for _, _, txn in phone.frames], [1, 1, 1, 1, 1, 2, 1, 2]
+                    [txn for _, _, txn in phone.frames],
+                    [1, 1, 2, 1, 2, 1, 2, 1, 2, 3, 4, 5, 1, 2, 3],
                 )
-                self.assertEqual(phone.waits, [2000] * 8)
+                self.assertEqual(phone.waits, [2000] * 15)
                 self.assertNotIn("PRIVATE", log)
                 self.assertEqual(log.count("release_rc=0\r\n"), 6)
                 if mode == "timeout":
                     self.assertEqual(phone.exit, 13)
-                    self.assertEqual(log.count("transport_rc=-3\r\n"), 8)
+                    self.assertEqual(log.count("transport_rc=-3\r\n"), 15)
                 else:
                     self.assertEqual(phone.exit, 0)
-                    self.assertIn("successful_gets=8", log)
-                    self.assertIn("IMSA GET OK/OK", phone.msg)
-                    self.assertIn("Voice status 2", phone.msg)
+                    self.assertIn("successful_gets=15", log)
+                    self.assertIn("IMSA 0.0 OK/OK", phone.msg)
+                    self.assertIn("Voice 2/1", phone.msg)
 
 
 if __name__ == "__main__":

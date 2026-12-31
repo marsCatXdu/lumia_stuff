@@ -24,10 +24,18 @@ WIN U32 WaitForSingleObject(Handle, U32);
 WIN void Sleep(U32);
 
 typedef struct {
+    Outcome controls[3]; /* 0.1 NAS, VOICE, WDS */
+    U32 present, write_hi, write_lo;
+    Wide id[9];
+} Previous;
+
+typedef struct {
     Summary summary;
+    Previous previous;
     U32 loader_error, file_error, missing_export, saved, used_temp, exit_code;
     Wide folder[PATH_CAP];
     Wide filename[48];
 } Run;
 U32 run_probe(void *context);
+void previous_report(Run *app);
 #endif

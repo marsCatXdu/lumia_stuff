@@ -72,6 +72,9 @@ static int load(Client *client) {
 
 U32 run_probe(void *context) {
     run = (Run *)context;
+#ifdef PHONE_APP
+    previous_report(run);
+#endif
     U32 tick = GetTickCount();
     append(run->filename, 48, L"LumiaQmiProbe-");
     for (U32 j=0;j<8;j++) run->filename[14+j] = "0123456789abcdef"[(tick>>(28-4*j)) & 15];
@@ -83,7 +86,7 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-    write_line("LumiaQmiProbe 0.1 | WP8.1 ARM | GET only | decimal");
+    write_line("LumiaQmiProbe 0.2 | WP8.1 ARM | GET only | decimal");
     Client api;
     if (!load(&api)) run->exit_code = run->missing_export ? 11 : 10;
     else {

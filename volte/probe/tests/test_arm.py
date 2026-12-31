@@ -30,13 +30,21 @@ STOP = 0x5000FFC0
 QUERIES = [
     (2, 0x23),
     (3, 0x4D),
+    (3, 0x73),
     (9, 0x1E),
+    (9, 0x41),
     (1, 0x1E),
+    (1, 0x22),
+    (18, 0x25),
+    (18, 0x26),
     (18, 0x29),
     (18, 0x37),
+    (18, 0x1E),
     (33, 0x20),
     (33, 0x21),
+    (33, 0x1E),
 ]
+SELECTOR = b"\x18\x01\x00\x01"
 
 
 def word(v):
@@ -51,9 +59,22 @@ def response(sid, msg):
     ok = tlv(2, bytes(4))
     if sid == 2:
         return ok + tlv(1, b"PRIVATE-REVISION")
+    if sid == 3 and msg == 0x73:
+        return ok + tlv(0x10, struct.pack("<BQ", 8, 3))
     if sid == 3:
-        return ok + tlv(0x11, b"PRIVATE-CELL") + tlv(0x29, b"\1")
-    if sid in (9, 1):
+        return (
+            ok
+            + tlv(0x11, b"PRIVATE-CELL")
+            + tlv(0x14, b"\2\2\1")
+            + tlv(0x21, b"\1")
+            + tlv(0x29, b"\1")
+            + tlv(0x2A, word(1))
+        )
+    if sid == 9 and msg == 0x41:
+        return ok + tlv(0x17, b"\3")
+    if sid == 1 and msg == 0x22:
+        return ok + tlv(1, b"\2\0")
+    if msg == 0x1E:
         return ok + tlv(0x10, b"\x06\0\0\0\0\0\x01\x20")
     if sid == 18 and msg == 0x37:
         return ok + tlv(0x13, b"\1")
@@ -79,6 +100,10 @@ class Phone:
         self.traps = {}
         self.exit = None
         self.msg = ""
+        self.dialogs = []
+        self.history = []
+        self.old_index = 0
+        self.old_reads = []
         self.pe = pefile.PE(
             str(BUILD / ("LumiaQmiProbeApp.exe" if app else "LumiaQmiProbe.exe"))
         )
@@ -142,6 +167,41 @@ class Phone:
             return self.write_wide(a, r"C:\Windows\System32")
         if name == "GetTempPathW":
             return self.write_wide(b, r"C:\Temp")
+        if name in ("FindFirstFileExW", "FindNextFileW"):
+            if name == "FindFirstFileExW":
+                assert (
+                    self.string(a)
+                    == r"C:\Data\Test\LocalState\LumiaQmiProbe-????????.txt"
+                )
+                self.old_index = 0
+                info = c
+            else:
+                assert a == 48
+                self.old_index += 1
+                info = b
+            if self.old_index >= len(self.history):
+                return -1 if name == "FindFirstFileExW" else 0
+            fname, stamp, content, attrs = self.history[self.old_index]
+            self.u.mem_write(info, bytes(592))
+            self.put(info, attrs)
+            self.put(info + 20, stamp)
+            self.put(info + 32, len(content))
+            self.write_wide(info + 44, fname)
+            return 48 if name == "FindFirstFileExW" else 1
+        if name == "FindClose":
+            assert a == 48
+            return 1
+        if name == "ReadFile":
+            assert a == 49 and 0 < c <= 8192
+            self.u.mem_write(b, self.history[self.old_index][2])
+            self.put(d, c)
+            return 1
+        if name == "CreateFileW" and b == 0x80000000:
+            assert p[0] == 3
+            fname = self.history[self.old_index][0]
+            assert self.string(a) == "C:\\Data\\Test\\LocalState\\" + fname
+            self.old_reads.append(fname)
+            return 49
         if name == "CreateFileW":
             assert self.string(a).endswith("LumiaQmiProbe-123abcde.txt")
             assert p[0] == 1 and b == 0x40000000
@@ -171,16 +231,18 @@ class Phone:
                 lib == 4
                 and major == (2 if sid == 9 else 1)
                 and maximum == 16384
-                and self.get(c) == 4
+                and self.get(c) == 8
             )
             self.seen.append(sid)
             if self.case == "empty" or (sid == 33 and self.case == "no-imsa"):
                 self.put(c, 0)
                 self.put(d, 0)
                 return -2
-            self.put(b, sid)
-            if self.case == "multiple":
-                self.put(b + 20, sid + 100)
+            self.put(b, 0x100)
+            self.put(b + 4, sid)
+            if self.case in ("multiple", "two-routes", "same-family"):
+                self.put(b + 20, 0x100 if self.case == "same-family" else 0x100101)
+                self.put(b + 24, sid + 100)
                 self.put(c, 2)
                 self.put(d, 2)
             else:
@@ -191,10 +253,11 @@ class Phone:
             sid = self.get(b + 8)
             assert not c and not d and not p[0]
             if self.case == "no-open" or (
-                self.case == "multiple" and self.get(a) < 100
+                self.case == "multiple" and self.get(a + 4) < 100
             ):
                 return -2
-            assert self.get(a) % 100 == sid
+            assert self.get(a + 4) % 100 == sid
+            self.alternate = self.get(a + 4) >= 100
             self.opens.append(sid)
             self.put(p[1], sid + 1000)
             return 0
@@ -203,7 +266,8 @@ class Phone:
             assert (
                 (sid, b) in QUERIES
                 and c
-                and d == 0
+                and bytes(self.u.mem_read(c, d))
+                == (SELECTOR if (sid, b) == (9, 0x41) else b"")
                 and p[1:2] == [16384]
                 and p[3] == 2000
             )
@@ -215,6 +279,24 @@ class Phone:
                 self.case == "old-ims" and sid == 18 and b == 0x37
             ):
                 payload = tlv(2, b"\1\0\x5e\0")
+            if self.case in ("mixed", "two-routes") and not self.alternate:
+                error = 0
+                if b == 0x1E:
+                    error = 71
+                elif sid in (18, 33):
+                    error = 213 if b == 0x37 else 3
+                if error:
+                    payload = tlv(2, struct.pack("<HH", 1, error))
+            if self.case == "extended" and sid == 18 and b == 0x29:
+                payload = (
+                    tlv(2, struct.pack("<HH", 1, 54))
+                    + tlv(0x10, b"\x02")
+                    + tlv(0x11, b"PRIVATE-DETAIL")
+                )
+            if self.case == "short-pref" and (sid, b) == (3, 0x73):
+                payload = tlv(2, bytes(4)) + tlv(0x10, b"\x08\x00")
+            if self.case == "zero-pref" and (sid, b) == (3, 0x73):
+                payload = tlv(2, bytes(4)) + tlv(0x10, struct.pack("<BQ", 8, 0))
             if self.case == "sz":
                 self.put(p[2], p[1] + 1)
                 return 0
@@ -297,7 +379,8 @@ class Phone:
             self.u.emu_stop()
             return 0
         if name == "MessageDialog.7":
-            self.msg = self.string(b)
+            self.dialogs.append(self.string(b))
+            self.msg = "\n".join(self.dialogs)
             self.put(d, self.obj("Dialog"))
             return 0
         if name == "Dialog.15":
@@ -362,16 +445,21 @@ class Tests(unittest.TestCase):
             ("no-open", 13, "opened_clients=0"),
             ("timeout", 13, "transport_rc=-3"),
             ("unsupported", 14, "qmi_error=94"),
-            ("sz", 13, "malformed=8"),
-            ("bad", 13, "malformed=8"),
-            ("missing", 13, "malformed=8"),
-            ("duplicate", 13, "malformed=8"),
-            ("no-voice", 0, "successful_gets=8"),
-            ("multiple", 1, "successful_gets=8"),
+            ("sz", 13, "malformed=15"),
+            ("bad", 13, "malformed=15"),
+            ("missing", 13, "malformed=15"),
+            ("duplicate", 13, "malformed=15"),
+            ("no-voice", 0, "successful_gets=15"),
+            ("multiple", 1, "successful_gets=15"),
             ("no-imsa", 0, "visible_services=5"),
-            ("old-ims", 1, "successful_gets=7"),
+            ("old-ims", 1, "successful_gets=14"),
             ("release-failed", 1, "stopped_after_release_error"),
             ("no-file", 15, ""),
+            ("two-routes", 1, "opened_clients=8"),
+            ("same-family", 0, "opened_clients=6"),
+            ("short-pref", 0, "unexpected_width=2"),
+            ("zero-pref", 0, "nas_prefer_ims_voice=0"),
+            ("extended", 1, "ims_error_tlv16=2"),
         ]:
             with self.subTest(case=case):
                 phone = Phone(case)
@@ -379,6 +467,11 @@ class Tests(unittest.TestCase):
                 self.assertEqual(phone.exit, code)
                 self.assertIn(indicator, log)
                 self.assertNotIn("PRIVATE", log)
+                if case in ("two-routes", "same-family"):
+                    self.assertEqual(
+                        phone.requests,
+                        QUERIES + (QUERIES[7:] if case == "two-routes" else []),
+                    )
                 if case == "ok":
                     self.assertEqual(phone.requests, QUERIES)
                     self.assertEqual(phone.seen, [2, 3, 9, 1, 18, 33])
@@ -395,18 +488,41 @@ class Tests(unittest.TestCase):
 
     def test_ui(self):
         for case, checks in {
-            "ok": ["Voice status 2", "IMSA GET OK/OK", "VoLTE flag 1", "Reg state 2"],
+            "ok": [
+                "Voice 2/1",
+                "IMSA 0.0 OK/OK",
+                "VoLTE 1",
+                "State 2",
+                "Pref 3   RAT 8   V/S 1/1",
+                "LTE 2   V/I/D 1/1/1",
+            ],
             "denied": ["Windows error 5", "Exit 10"],
             "export": ["Missing QMI function", "Exit 11"],
             "empty": ["Services 0/6", "Lookup DMS/IMS/IMSA -2/-2/-2"],
-            "no-open": ["IMSA GET -/-", "Open -2"],
-            "no-voice": ["Voice status ?", "IMSA GET OK/OK"],
-            "no-imsa": ["DMS control OK", "IMSA unseen -/-", "0/0/-2"],
-            "timeout": ["Transport -3", "IMSA GET T-3/T-3"],
-            "unsupported": ["QMI 94", "IMS GET Q94/Q94"],
-            "bad": ["IMSA GET bad/bad", "Exit 13"],
-            "old-ims": ["IMS GET OK/Q94", "VoLTE flag ?", "IMSA GET OK/OK"],
-            "no-file": ["No log. File error 5", "IMSA GET OK/OK"],
+            "no-open": ["Open -2", "Exit 13"],
+            "no-voice": ["Voice ?/?", "IMSA 0.0 OK/OK"],
+            "no-imsa": ["DMS OK", "IMSA - -/-"],
+            "timeout": ["IMSA 0.0 T-3/T-3"],
+            "unsupported": ["Caps IMS/A Q94/Q94"],
+            "bad": ["IMSA 0.0 bad/bad", "Exit 13"],
+            "old-ims": ["IMS 0.0 OK/OK/OK/Q94", "VoLTE ?", "IMSA 0.0 OK/OK"],
+            "no-file": ["No log. File error 5", "IMSA 0.0 OK/OK"],
+            "two-routes": [
+                "IMS 0.0 Q3/Q3/Q3/Q213",
+                "Alt IMS 1.16 OK/OK/OK/OK",
+                "Alt IMSA 1.16 OK/OK",
+                "VoLTE ?  Reg ?  Voice ?/?",
+                "VoLTE 1  State 2  Voice 2/1",
+            ],
+            "mixed": [
+                "Voice Q71/OK   WDS Q71/OK",
+                "IMS 0.0 Q3/Q3/Q3/Q213",
+                "IMSA 0.0 Q3/Q3",
+                "IMS bytes 7/7/7/7",
+            ],
+            "extended": ["IMS detail -/-/2/-"],
+            "short-pref": ["RAT ?   V/S ?/?"],
+            "zero-pref": ["RAT 8   V/S 0/0"],
         }.items():
             with self.subTest(case=case):
                 phone = Phone(case, True)
@@ -417,6 +533,38 @@ class Tests(unittest.TestCase):
                 if case != "no-file":
                     self.assertIn("[end]", log)
                     self.assertIn("LocalState", phone.msg)
+
+    def test_previous_report(self):
+        header = b"LumiaQmiProbe 0.1 | WP8.1 ARM | GET only | decimal\r\n[queries]\r\n"
+
+        def old(codes):
+            report = header
+            for name, code in zip(("NAS", "VOICE", "WDS"), codes):
+                report += f"{name}\r\nqmi_result={int(bool(code))}\r\nqmi_error={code}\r\n".encode()
+            return (
+                report + b"IMS\r\nqmi_result=1\r\nqmi_error=3\r\n[summary]\r\n[end]\r\n"
+            )
+
+        phone = Phone("ok", True)
+        phone.history = [
+            ("LumiaQmiProbe-aabbccdd.txt", 1, old([71, 71, 0]), 0),
+            ("LumiaQmiProbe-0123abcd.txt", 3, old([0, 71, 71]), 0),
+            ("LumiaQmiProbe-00000001.txt", 4, old([0, 0, 0])[:-5], 0),
+            ("LumiaQmiProbe-00000002.txt", 5, old([0, 0, 0]), 0x400),
+            ("LumiaQmiProbe-00000003.txt", 6, b"PRIVATE" * 1200, 0),
+            (
+                "LumiaQmiProbe-00000004.txt",
+                8,
+                old([0, 0, 0]).replace(b"0.1 |", b"0.2 |"),
+                0,
+            ),
+            ("LumiaQmiProbe-ABCDEFGH.txt", 10, old([0, 0, 0]), 0),
+        ]
+        phone.execute()
+        self.assertIn("0.1 N/V/W OK/Q71/Q71", phone.dialogs[0])
+        self.assertIn("0.1 log 0123abcd", phone.dialogs[1])
+        self.assertEqual(phone.old_reads, [phone.history[i][0] for i in [0, 1, 2, 5]])
+        self.assertNotIn("PRIVATE", phone.msg)
 
     def test_appx(self):
         with zipfile.ZipFile(BUILD / "LumiaQmiProbe.appx") as z:

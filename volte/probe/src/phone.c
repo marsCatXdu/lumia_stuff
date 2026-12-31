@@ -77,8 +77,8 @@ static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
 }
-static void outcomes(const Outcome *pair) {
-    for (U32 j=0; j<2; ++j) {
+static void outcomes(const Outcome *pair, U32 count) {
+    for (U32 j=0; j<count; ++j) {
         if (j) add(L"/");
         switch (pair[j].state) {
         case SKIPPED: add(L"-"); break;
@@ -89,46 +89,109 @@ static void outcomes(const Outcome *pair) {
         }
     }
 }
+
+static void endpoint(const ServiceReport *report,U32 index) {
+    if (report->opened <= index) { add(L"-"); return; }
+    number(report->routes[index].transport);
+    add(L"."); number(report->routes[index].instance);
+}
+
+static void ims_row(const ServiceReport *report,U32 index,U32 count) {
+    endpoint(report,index); add(L" ");
+    outcomes(report->routes[index].reads,count);
+}
+
+static void values(const Route *ims,const Route *imsa) {
+    add(L"\nVoLTE "); number(ims->volte);
+    if (imsa->reg_status!=UNKNOWN) { add(L"  State "); number(imsa->reg_status); }
+    else { add(L"  Reg "); number(imsa->registered); }
+    add(L"  Voice "); number(imsa->voice_status);
+    add(L"/"); number(imsa->voice_rat);
+}
+
 static void format_status(void) {
     const Summary *s=&app.summary;
+    const ServiceReport *r=s->reports;
     if (app.exit_code==10 || app.exit_code==11) {
         add(app.missing_export ? L"Missing QMI function." : L"Cannot load qccium8960.dll.");
         add(L"\nWindows error "); number(app.loader_error);
         add(L"\nModem capability is unknown.");
-    } else {
-        add(L"Services "); number(s->listed); add(L"/6   Replies "); number(s->replies);
-        add(L"\nDMS control "); add(s->dms_ok ? L"OK" : L"unconfirmed");
-        add(s->ims_visible ? L"\nIMS GET " : L"\nIMS unseen ");
-        outcomes(s->ims);
-        add(s->imsa_visible ? L"\nIMSA GET " : L"\nIMSA unseen ");
-        outcomes(s->imsa);
+    } else if (!s->opened) {
+        add(L"Services "); number(s->listed); add(L"/6");
         add(L"\nLookup DMS/IMS/IMSA ");
-        error_code(s->dms_list); add(L"/"); error_code(s->ims_list);
-        add(L"/"); error_code(s->imsa_list);
-        add(L"\nVoLTE flag "); number(s->volte);
-        if (s->reg_status!=UNKNOWN) { add(L"   Reg state "); number(s->reg_status); }
-        else { add(L"   Registered "); number(s->registered); }
-        add(L"\nVoice status "); number(s->voice_status);
-        add(L"   RAT "); number(s->voice_rat);
-        add(L"\nGETs OK "); number(s->successes);
-        add(L"   Errors "); number(s->failures+s->malformed);
+        error_code(r[DMS].lookup); add(L"/"); error_code(r[IMS].lookup);
+        add(L"/"); error_code(r[IMSA].lookup);
         if (s->first_open_error) { add(L"\nOpen "); error_code(s->first_open_error); }
-        if (s->first_transport_error) { add(L"\nTransport "); error_code(s->first_transport_error); }
-        if (s->first_qmi_error) { add(L"\nQMI "); number(s->first_qmi_error); }
+    } else {
+        add(L"DMS "); outcomes(r[DMS].routes[0].reads,1);
+        add(L"    NAS "); outcomes(r[NAS].routes[0].reads,2);
+        add(L"\nVoice "); outcomes(r[VOICE].routes[0].reads,2);
+        add(L"   WDS "); outcomes(r[WDS].routes[0].reads,2);
+        add(L"\nLTE "); number(s->lte); add(L"   V/I/D ");
+        number(s->lte_voice); add(L"/"); number(s->lte_ims); add(L"/"); number(s->lte_domain);
+        add(L"\nPref "); number(s->preference); add(L"   RAT "); number(s->rat);
+        add(L"   V/S "); number(s->prefer_voice); add(L"/"); number(s->prefer_sms);
+        add(L"\nIMS "); ims_row(&r[IMS],0,4);
+        add(L"\nIMSA "); ims_row(&r[IMSA],0,2);
+        add(L"\nCaps IMS/A "); outcomes(&r[IMS].routes[0].reads[4],1);
+        add(L"/"); outcomes(&r[IMSA].routes[0].reads[2],1);
+        values(&r[IMS].routes[0],&r[IMSA].routes[0]);
+    }
+    if (app.previous.present) {
+        add(L"\n0.1 N/V/W "); outcomes(app.previous.controls,3);
     }
     add(L"\nExit "); number(app.exit_code);
     if (app.saved) {
-        add(app.used_temp? L"   Temp\n" : L"   LocalState\n");
-        add(app.filename);
+        add(app.used_temp? L"   Temp" : L"   LocalState");
+        if (!s->opened) { add(L"\n"); add(app.filename); }
     } else { add(L"   No log. File error "); number(app.file_error); }
+    if (s->opened) add(L"\nClose for details");
 }
 
-static HR show(Obj *dispatcher) {
+static void format_details(void) {
+    const Summary *s=&app.summary;
+    const ServiceReport *r=s->reports;
+    used=0;
+    add(L"Endpoints ");
+    for (U32 g=0; g<SERVICE_COUNT; ++g) {
+        if (g) add(L"/");
+        number(r[g].found);
+    }
+    add(L"\nRoutes ");
+    for (U32 g=0; g<IMS; ++g) {
+        if (g) add(L" ");
+        endpoint(&r[g],0);
+    }
+    add(L"\nIMS bytes ");
+    for (U32 j=0; j<4; ++j) {
+        if (j) add(L"/");
+        number(r[IMS].routes[0].reads[j].bytes);
+    }
+    add(L"\nIMS detail ");
+    for (U32 j=0; j<4; ++j) {
+        if (j) add(L"/");
+        const Outcome *o=&r[IMS].routes[0].reads[j];
+        if (o->has_detail) number(o->detail); else add(L"-");
+    }
+    add(L"\nIMSA bytes ");
+    number(r[IMSA].routes[0].reads[0].bytes); add(L"/"); number(r[IMSA].routes[0].reads[1].bytes);
+    if (r[IMS].opened>1) { add(L"\nAlt IMS "); ims_row(&r[IMS],1,4); }
+    if (r[IMSA].opened>1) { add(L"\nAlt IMSA "); ims_row(&r[IMSA],1,2); }
+    if (r[IMS].opened>1 || r[IMSA].opened>1)
+        values(&r[IMS].routes[1],&r[IMSA].routes[1]);
+    if (s->first_open_error) { add(L"\nOpen "); error_code(s->first_open_error); }
+    if (s->release_error) { add(L"\nRelease "); error_code(s->release_error); }
+    if (app.previous.present) { add(L"\n0.1 log "); add(app.previous.id); }
+    add(L"\nGETs OK "); number(s->successes); add(L"   Replies "); number(s->replies);
+    if (app.saved) { add(L"\n"); add(app.filename); }
+}
+
+static HR show(Obj *dispatcher, const Wide *caption) {
     Obj *dialogs=0,*dialog=0,*operation=0,*info=0;
     Handle text=0,title=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
     if (!FAIL(rc)) rc=string(message,&text);
-    if (!FAIL(rc)) rc=string(L"Lumia QMI Probe",&title);
+    if (!FAIL(rc)) rc=string(caption,&title);
     if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
     if (!FAIL(rc)) rc=CALL(dialog,15,&operation);
     if (!FAIL(rc)) rc=CALL(operation,0,&info_iid,&info);
@@ -187,7 +250,12 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-        rc=show(dispatcher);
+        rc=show(dispatcher,L"Lumia QMI Probe 0.2");
+        if (!FAIL(rc) && app.summary.opened) {
+            format_details();
+            CALL(dispatcher,7,3);
+            rc=show(dispatcher,L"QMI details");
+        }
     }
     DROP(dispatcher);
     return rc;
