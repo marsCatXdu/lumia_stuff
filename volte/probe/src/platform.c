@@ -64,7 +64,7 @@ static int load(Client *client) {
 } while (0)
     RESOLVE(list, qmi_client_get_service_list);
     RESOLVE(open, qmi_client_init);
-    RESOLVE(get, qmi_client_send_raw_msg_sync);
+    RESOLVE(request, qmi_client_send_raw_msg_sync);
     RESOLVE(release, qmi_client_release);
 #undef RESOLVE
     return 1;
@@ -86,7 +86,9 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 5
+#if STATUS_PROBE == 6
+    write_line("LumiaQmiProbe 0.6 | WP8.1 ARM | IMSA event listener | decimal");
+#elif STATUS_PROBE == 5
     write_line("LumiaQmiProbe 0.5 | WP8.1 ARM | GET only | decimal");
 #elif STATUS_PROBE == 4
     write_line("LumiaQmiProbe 0.4 | WP8.1 ARM | GET only | decimal");
@@ -100,6 +102,9 @@ U32 run_probe(void *context) {
         run->exit_code = !run->summary.listed ? 12 :
             !run->summary.replies ? 13 :
             !run->summary.successes ? 14 :
+#if STATUS_PROBE == 6
+            !run->summary.reports[IMSA].opened ? 1 :
+#endif
             (run->summary.failures || run->summary.malformed) ? 1 : 0;
     }
     if (file == BAD && !run->exit_code) run->exit_code = 15;

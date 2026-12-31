@@ -2,7 +2,7 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.4 on the RM-892](analysis.md#probe-04-with-working-mobile-data) confirmed that mobile data worked even with the probe's WDS client reporting a disconnected session. IMS registration remains unknown. [Probe 0.5](probe/) tests SMS readiness and the voice requests identified by [running the Mi 4 request builders and callbacks](analysis.md#what-the-mi-4-daemon-does-with-these-replies). The [probe tests](probe/#build-and-test) include those emulations.
+[Handset results through 0.5](analysis.md#probe-05-on-the-rm-892) and [radio library emulation](analysis.md#what-windows-receives) isolate two separate issues. The 925 has returned no usable IMS voice state. The Windows radio library also exposes only SMS in the two tested IMS status paths. [Probe 0.6](probe/) tests a temporary subscription for IMS registration and service events. Its [optional ARM tests](probe/#build-and-test) also exercise the original 925 and 1520 radio libraries.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

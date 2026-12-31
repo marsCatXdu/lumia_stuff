@@ -15,10 +15,11 @@ typedef struct {
     U32 unused[8];
 } Service;
 
+typedef void (*Indication)(void *, U32, void *, U32, void *);
 typedef struct {
     S32 (*list)(const Service *, Endpoint *, U32 *, U32 *);
-    S32 (*open)(const Endpoint *, const Service *, void *, void *, void *, void **);
-    S32 (*get)(void *, U32, void *, U32, void *, U32, U32 *, U32);
+    S32 (*open)(const Endpoint *, const Service *, Indication, void *, void *, void **);
+    S32 (*request)(void *, U32, void *, U32, void *, U32, U32 *, U32);
     S32 (*release)(void *);
 } Client;
 
@@ -35,7 +36,17 @@ typedef struct {
     U32 bytes, has_detail, detail;
 } Outcome;
 
+#if STATUS_PROBE == 6
 typedef struct {
+    U32 before_reg, before_state, before_voice, before_rat;
+    U32 reg_count, svc_count, invalid, reg, voice, rat;
+} Observation;
+#endif
+
+typedef struct {
+#if STATUS_PROBE == 6
+    Observation observation;
+#endif
     Outcome reads[MAX_READS];
     U32 transport, instance;
     U32 voice_status, voice_rat, registered, reg_status, volte;
@@ -63,6 +74,12 @@ typedef struct {
 } Summary;
 
 typedef void (*Log)(const char *line);
+#if STATUS_PROBE == 6
+void *observer(U32 index);
+void on_indication(void *, U32, void *, U32, void *);
+void read_observer(U32 index, Observation *out, Log log);
+void listen_for_events(void);
+#endif
 void probe(const Client *api, Log log, Summary *out);
 void event(Log log, const char *label, S32 value);
 #endif

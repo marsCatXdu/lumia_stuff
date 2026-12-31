@@ -116,7 +116,7 @@ A fresh web page loaded with Wi-Fi disabled during the [0.4 test](https://github
 | WMS 48, 4A, 51 on 1.16 | Q52, Q52, OK | Device not ready on the two messaging status reads. No usable LTE SMS preference on the third. Registration and transport are unknown |
 | IMSA 20 and 21 on 0.0 | Q3, Q3 | Both queries still returned internal errors. No registration, voice availability or voice RAT value |
 
-**The browser provides a positive control for cellular data only.** We have no SIP response, no indication of carrier rejection and no verified LTE call. Version 0.4 did not repeat the earlier VOICE or IMS settings requests, so those results still need a comparison under the same conditions.
+**The browser provides a positive control for cellular data only.** We have no SIP response, no indication of carrier rejection and no verified LTE call. Version 0.4 omitted the earlier VOICE and IMS settings requests. Version 0.5 repeated them.
 
 ### What the Mi 4 daemon does with these replies
 
@@ -131,9 +131,47 @@ The [donor test](probe/tests/test_donor.py) runs four original Thumb request bui
 
 Even with a compatible host encoder, the tested Mi 4 path gets no voice preference from a Q1 response. A TTY-only success cannot supply the missing field. This experiment stops at callback delivery. It does not establish that the complete daemon needs this preference to register or that the modem cannot support VoLTE.
 
-### Next measurement
+### Probe 0.5 on the RM-892
 
-[Probe 0.5](probe/) checks ordinary [WMS service readiness](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_messaging_service_v01.h#L4027-L4076) immediately before and after 48 and 4A on one client. If 3GPP SMS is ready in both samples but 48 and 4A still return Q52, a general SMS startup delay is a weaker explanation. Two unready samples would leave that explanation open. These controls cannot establish IMS registration. The same run compares the Mi 4 voice domain read with the TTY control and repeats NAS 73, IMS 29/37 and IMSA 20/21.
+The [0.5 handset run](https://github.com/marsCatXdu/lumia_stuff/tree/c0b02086660c66c1579588e0e466bee6333c5f16/volte/probe) returned 13 valid results. Five succeeded. The visible values match the [synthetic test case](probe/tests/test_controls.py) prepared before the run. That fixture models the display and does not contain a phone log. The browsing control was explicitly confirmed for 0.4. No additional browsing check is assumed here.
+
+| Observation | Interpretation |
+|---|---|
+| LTE 2, V/I/D 1/1/3, Net/PS 1/1 | Registered and packet attached. The reported LTE voice domain remains 3GPP |
+| NAS 4D/24/73 OK/OK/Q71 | No usable IMS preference or preference RAT |
+| VOICE 41 domain / TTY Q1/OK, T field 1 | The Mi 4 selector still fails while the TTY selector works on that client. Domain preference is unknown |
+| IMS 29/37 on 0.0 Q3/Q213 | Neither VoIP settings nor the VoLTE flag were obtained |
+| WMS 5C, 48, 4A, 5C on 1.16 OK, Q52, Q52, OK | Both [5C readiness samples](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_messaging_service_v01.h#L4027-L4076) were 1. The SMS subsystem reported itself ready for 3GPP requests before and after two device-not-ready errors |
+| IMSA 20/21 on 0.0 Q3/Q3 | Both registration and voice service status remain unknown |
+
+A general SMS startup delay is a weaker explanation for Q52. Two samples cannot exclude a brief transition, and readiness for 3GPP SMS says nothing about actual SMS delivery or IMS voice. There is no evidence here of a specific carrier rejection.
+
+### What Windows receives
+
+The [radio test](probe/tests/test_ril.py) executes original ARM code from the pinned Singapore RM-892 and UK RM-937 images. It runs service initialization and status handlers, capturing the data passed to the Windows result or notification boundary. Driver and service lookup, client open, OS allocation, a synthetic ISIM app handle and transport responses are modeled. The original Qualcomm libraries decode synthetic QMI replies. The 1520's additional settings reads are assumed successful with no optional fields. No subscriber data is used.
+
+The [service bits](https://github.com/tpn/winsdk-10/blob/9b69fd26ac0c7d0b83d378dba01080e93349c2ed/Include/10.0.16299.0/um/rilapitypes.h#L1870-L1881) are 1 for SMS and 2 for voice. The [status layouts and validity flags](https://github.com/tpn/winsdk-10/blob/9b69fd26ac0c7d0b83d378dba01080e93349c2ed/Include/10.0.16299.0/um/rilapitypes.h#L5076-L5125) distinguish an omitted mask from a valid zero. The later SDK is a layout reference. The values below come from the two firmware samples.
+
+| Executed routine | Synthetic input | Captured outcome |
+|---|---|---|
+| 925 command at 0x225BC | WMS 48, Q52 | Error 0x81000047 without a status record |
+| 925 command at 0x225BC | WMS 48, registered IMS, either SMS format | 24 bytes, service mask 1, format 1 or 2 |
+| 925 notification at 0xCC274 | WMS 49, registered IMS, either SMS format | Notification 0x10000124, 24 bytes, service mask 1 |
+| 925 command and notification | Explicitly unregistered | Available-services field omitted on both paths |
+| 1520 command at 0x2AC74 | IMSA 21, Q3 | Error 0x81000001 before settings reads |
+| 1520 command at 0x2AC74 | Full voice service, cellular RAT, SMS omitted | 540 bytes, service mask 2, Windows IMS system type 2 |
+| Same 1520 command | Full SMS only / full SMS and voice | Masks 1 / 3 |
+| Same 1520 command | Voice status 0 or 1 alone | Valid service mask 0 in both controls |
+
+The 925 IMS initializer at 0xA4FF0 returned after a successful client open in this experiment. The 1520 settings initializer at 0xD7460 requested [user configuration indications](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_settings_v01.h#L2554-L2574) with service 12 message 2A. Its separate IMS application initializer at 0xD6300 registered handlers for 24 and 25 and requested events with service 21 message 22. Encoding the captured request with the 1520 client gave `11 01 00 01 12 01 00 01`. The 1520 command subsequently requested service status and user settings, adding SMS settings only for full SMS service. The settings and application routines subscribe to notifications and query status. They do not initiate a carrier SIP registration.
+
+**Clearing Q52 alone would still leave a voice reporting gap in both tested 925 paths.** That conclusion is limited to these Windows routines. It cannot exclude autonomous modem call selection or a separate host implementation. For the 1520 code, feeding in the same Q3 seen on the handset also prevented a status report. Substituting a reporting routine alone cannot supply the missing modem result.
+
+### Probe 0.6 event experiment
+
+[Version 0.6](probe/) listens for IMSA registration and service events on a fresh client. The [older IMSA definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_application_v01.h#L237-L269) describes per-client notification settings. The probe selects registration and service events (10 and 11) and omits the later handover field (12). The [event tests](probe/tests/test_events.py) feed synthetic indications through the 925 client into the built app and independently verify the layouts with the 1520 decoder. The VM tests demonstrate that the client can deliver these event bytes without a 1520 driver. They do not establish that the 925 modem will accept the subscription or generate an event.
+
+On each route compare the reads before and after subscription with the event counts. A valid unregistered or unavailable state would already establish a functioning status interface. A successful subscription followed by silence leaves the state unknown. If both subscriptions fail with the same internal errors as the reads, further polling has little value. The next independent check is whether the modem exposes working IMS services outside this Windows path.
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
 

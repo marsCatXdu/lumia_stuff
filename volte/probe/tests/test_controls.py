@@ -40,13 +40,13 @@ def success(sid, msg, request):
 
 
 class Controls(Phone):
-    variant = ""
+    variant = "Controls"
 
     def payload(self, sid, msg, request):
         if self.case == "errors":
             return error(3)
         if self.case == "working-data":
-            # Hypothetical new reads combined with the 0.4 baseline.
+            # Synthetic fields matching the observed 0.5 dialog. No device log.
             if (sid, msg) == (5, 0x5C) or request == TTY:
                 return success(sid, msg, request)
             if (sid, msg) == (3, 0x73):
@@ -92,7 +92,7 @@ class Controls(Phone):
 
 
 class StockControls(StockPhone):
-    variant = ""
+    variant = "Controls"
     respond = staticmethod(success)
 
 

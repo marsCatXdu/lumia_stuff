@@ -96,7 +96,47 @@ static void endpoint(const ServiceReport *report,U32 index) {
     add(L"."); number(report->routes[index].instance);
 }
 
-#ifdef STATUS_PROBE
+#if STATUS_PROBE == 6
+static void values06(U32 reg,U32 state,U32 voice,U32 rat) {
+    if (state != UNKNOWN) { add(L"  S"); number(state); }
+    else { add(L"  R"); number(reg); }
+    add(L" V"); number(voice); add(L"/"); number(rat);
+}
+
+static void format_status(void) {
+    const Summary *s=&app.summary;
+    const ServiceReport *r=&s->reports[IMSA];
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(app.missing_export ? L"Missing QMI function." : L"Cannot load qccium8960.dll.");
+        add(L"\nWindows error "); number(app.loader_error);
+        return;
+    }
+    add(L"LTE "); number(s->lte); add(L"   V/I/D ");
+    number(s->lte_voice); add(L"/"); number(s->lte_ims); add(L"/"); number(s->lte_domain);
+    if (!r->opened) {
+        add(L"\nIMSA lookup "); error_code(r->lookup);
+        add(L"   Listed "); number(r->returned);
+    }
+    for (U32 i=0; i<r->opened; ++i) {
+        const Route *a=&r->routes[i];
+        const Observation *o=&a->observation;
+        add(L"\nIMSA "); endpoint(r,i);
+        add(L"  On "); outcomes(&a->reads[2],1);
+        add(L"  Off "); outcomes(&a->reads[5],1);
+        add(L"\nPre "); outcomes(a->reads,2);
+        values06(o->before_reg,o->before_state,o->before_voice,o->before_rat);
+        add(L"\nPost "); outcomes(&a->reads[3],2);
+        values06(a->registered,a->reg_status,a->voice_status,a->voice_rat);
+        add(L"\nEvents R/S "); number(o->reg_count); add(L"/"); number(o->svc_count);
+        add(L"  Bad "); number(o->invalid);
+        add(L"\nLast"); values06(o->reg,UNKNOWN,o->voice,o->rat);
+    }
+    add(L"\nExit "); number(app.exit_code);
+    if (s->first_open_error) { add(L"  Open "); error_code(s->first_open_error); }
+    if (s->opened) { add(L"  Release "); error_code(s->release_error); }
+    if (!app.saved) { add(L"  Log "); number(app.file_error); }
+}
+#elif defined(STATUS_PROBE)
 static void format_status(void) {
     const Summary *s=&app.summary;
     const ServiceReport *r=s->reports;
@@ -320,7 +360,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 5
+#if STATUS_PROBE == 6
+        rc=show(dispatcher,L"Lumia QMI Probe 0.6");
+#elif STATUS_PROBE == 5
         rc=show(dispatcher,L"Lumia QMI Probe 0.5");
 #elif STATUS_PROBE == 4
         rc=show(dispatcher,L"Lumia QMI Probe 0.4");

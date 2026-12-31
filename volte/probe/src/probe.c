@@ -1,4 +1,4 @@
-/* Single-run, read-only QMI client. No arbitrary request or payload interface. */
+/* Single-run QMI diagnostic. No arbitrary request or payload interface. */
 #include "probe.h"
 
 typedef struct {
@@ -7,10 +7,14 @@ typedef struct {
     U16 queries[MAX_READS];
 } Target;
 
-/* Fixed allowlists. No Set or Dial commands.
+/* Fixed allowlists. No provisioning or Dial commands.
  * Service IDs, protocol majors, message numbers, and TLVs are independent. */
 static const Target targets[SERVICE_COUNT] = {
-#if STATUS_PROBE == 5
+#if STATUS_PROBE == 6
+    /* 22 requests or cancels indications only for this IMSA client. */
+    [NAS]  = {"NAS",  {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d}},
+    [IMSA] = {"IMSA", {4, 1, 0x21, MAX_REPLY, {0}}, {0x20,0x21,0x22,0x20,0x21,0x22}}
+#elif STATUS_PROBE == 5
     /* One client per service. The two readiness controls bracket WMS 48/4A. */
     [NAS]   = {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d, 0x24, 0x73}},
     [VOICE] = {"VOICE", {4, 2, 0x09, MAX_REPLY, {0}}, {0x41, 0x41}},
@@ -258,7 +262,17 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
                   U32 group, Route *r, U32 k) {
     Outcome *out = &r->reads[k];
     U32 size = 0, msg = targets[group].queries[k];
-#if STATUS_PROBE == 4
+#if STATUS_PROBE == 6
+    /* Request local registration-status and service-status notifications.
+     * No IMS settings service, APN, authentication, or call requests. */
+    Byte selector[8] = {0x10,1,0,0, 0x11,1,0,0};
+    U32 len = 0;
+    if (group == IMSA && msg == 0x22) {
+        selector[3] = selector[7] = k == 2;
+        len = sizeof(selector);
+        event(log, "indications_enable", selector[3]);
+    }
+#elif STATUS_PROBE == 4
     Byte ignored = 0, *selector = &ignored;
     U32 len = 0;
 #else
@@ -282,12 +296,13 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
 #endif
     event(log, "request", (S32)msg);
     /* The 925 client checks the request pointer even at length zero. */
-    S32 rc = api->get(handle, msg, selector, len, reply, MAX_REPLY, &size, TIMEOUT_MS);
+    S32 rc = api->request(handle, msg, selector, len, reply, MAX_REPLY, &size, TIMEOUT_MS);
     event(log, "transport_rc", rc);
     if (rc) {
         out->state = TRANSPORT;
         out->code = rc;
         ++s->failures;
+        size = MAX_REPLY; /* Clear possible partial transport output. */
     } else {
         out->bytes = size;
         event(log, "response_bytes", (S32)size);
@@ -299,6 +314,32 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
     }
     for (U32 i = 0; i < size && i < MAX_REPLY; ++i) ((volatile Byte *)reply)[i] = 0;
 }
+
+#if STATUS_PROBE == 6
+static int valid_result(Outcome o) {
+    return o.state == ACCEPTED || o.state == REJECTED;
+}
+
+static void monitor(const Client *api, Log log, Summary *s, void *handle, Route *r) {
+    query(api,log,s,handle,IMSA,r,0);
+    query(api,log,s,handle,IMSA,r,1);
+    Observation *obs = &r->observation;
+    obs->before_reg = r->registered; obs->before_state = r->reg_status;
+    obs->before_voice = r->voice_status; obs->before_rat = r->voice_rat;
+    r->registered = r->reg_status = r->voice_status = r->voice_rat = UNKNOWN;
+    /* Require two well-formed results on this client before subscribing. */
+    if (!valid_result(r->reads[0]) || !valid_result(r->reads[1])) return;
+    query(api,log,s,handle,IMSA,r,2);
+    if (r->reads[2].state == REJECTED) return;
+    if (r->reads[2].state == ACCEPTED) {
+        listen_for_events();
+        query(api,log,s,handle,IMSA,r,3);
+        query(api,log,s,handle,IMSA,r,4);
+    }
+    /* Also withdraw on an ambiguous timeout or malformed response. */
+    query(api,log,s,handle,IMSA,r,5);
+}
+#endif
 
 static void discover(const Client *api, Log log, Summary *s, U32 group) {
     const Target *t = &targets[group];
@@ -334,7 +375,15 @@ static void measure(const Client *api, Log log, Summary *s, U32 group, U32 alter
         void *handle = 0;
         log(t->name);
         event(log, "endpoint_index", (S32)j);
-        S32 rc = api->open(ep, &t->service, 0, 0, 0, &handle);
+        Indication callback = 0;
+        void *context = 0;
+#if STATUS_PROBE == 6
+        if (group == IMSA) {
+            callback = on_indication;
+            context = observer(alternate);
+        }
+#endif
+        S32 rc = api->open(ep, &t->service, callback, context, 0, &handle);
         event(log, "open_rc", rc);
         if (rc || !handle) {
             if (!s->first_open_error) s->first_open_error = rc ? rc : -1;
@@ -346,10 +395,18 @@ static void measure(const Client *api, Log log, Summary *s, U32 group, U32 alter
         r->instance = ep->instance;
         ++report->opened;
         ++s->opened;
+#if STATUS_PROBE == 6
+        if (group == IMSA) monitor(api,log,s,handle,r);
+        else query(api,log,s,handle,group,r,0);
+#else
         for (U32 k = 0; k < MAX_READS && t->queries[k]; ++k)
             query(api, log, s, handle, group, r, k);
+#endif
         s->release_error = api->release(handle);
         event(log, "release_rc", s->release_error);
+#if STATUS_PROBE == 6
+        if (group == IMSA) read_observer(alternate, &r->observation, log);
+#endif
         if (s->release_error) {
             ++s->failures;
             log("stopped_after_release_error");
@@ -380,7 +437,9 @@ void probe(const Client *api, Log log, Summary *s) {
     log("[queries]");
     for (U32 i = 0; i < SERVICE_COUNT && !s->release_error; ++i)
         if (targets[i].name) measure(api, log, s, i, 0);
-#ifndef STATUS_PROBE
+#if STATUS_PROBE == 6
+    if (!s->release_error) measure(api, log, s, IMSA, 1);
+#elif !defined(STATUS_PROBE)
     if (!s->release_error) measure(api, log, s, IMS, 1);
     if (!s->release_error) measure(api, log, s, IMSA, 1);
 #endif
@@ -388,7 +447,11 @@ void probe(const Client *api, Log log, Summary *s) {
     event(log, "visible_services", (S32)s->listed);
     event(log, "opened_clients", (S32)s->opened);
     event(log, "qmi_replies", (S32)s->replies);
+#if STATUS_PROBE == 6
+    event(log, "successful_requests", (S32)s->successes);
+#else
     event(log, "successful_gets", (S32)s->successes);
+#endif
     event(log, "failures", (S32)s->failures);
     event(log, "malformed", (S32)s->malformed);
 }

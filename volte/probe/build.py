@@ -26,21 +26,22 @@ def compile_arm():
     BUILD.mkdir(exist_ok=True)
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
-    # Keep 0.3 and 0.4 as regression targets. Package only the current app.
-    for variant, phone in product(("Legacy", "Status", ""), (False, True)):
+    # Keep earlier builds as regression targets. Only the current app is packaged.
+    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "": 6}
+    for variant, phone in product(versions, (False, True)):
+        version = versions[variant]
         flags = ["-DPHONE_APP"] if phone else []
-        if variant != "Legacy":
-            flags.append(
-                "-DSTATUS_PROBE=4" if variant == "Status" else "-DSTATUS_PROBE=5"
-            )
+        if version >= 4:
+            flags.append(f"-DSTATUS_PROBE={version}")
         objects = []
-        for src in (
-            ["platform", "probe", "phone", "history"]
-            if phone
-            else ["platform", "probe"]
-        ):
-            if src == "history" and variant != "Legacy":
-                continue
+        sources = ["platform", "probe"]
+        if version == 6:
+            sources.append("events")
+        if phone:
+            sources.append("phone")
+            if version == 3:
+                sources.append("history")
+        for src in sources:
             path = "build/" + ("app_" if phone else "") + src + ".obj"
             tool(
                 "clang",

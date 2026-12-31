@@ -114,6 +114,10 @@ class StockPhone(Phone):
 
     respond = staticmethod(response)
 
+    def expected(self, sid, msg):
+        n = sum(1 for s, m, t in self.frames if (s, m) == (9, 0x41))
+        return expected_payload(sid, msg, n)
+
     def transport(self, name, a, b, c, d, p):
         if name == "lookup":
             assert a == 0xABCD and b == 0 and d == (2 if c == 9 else 1)
@@ -134,9 +138,7 @@ class StockPhone(Phone):
             sid = a - 1000
             assert self.get(b) == sid and d in (7, 11, 14, 15)
             flag, txn, msg, length = struct.unpack("<BHHH", self.u.mem_read(c, 7))
-            expected = expected_payload(
-                sid, msg, sum(1 for s, m, t in self.frames if (s, m) == (9, 0x41))
-            )
+            expected = self.expected(sid, msg)
             assert flag == 0 and length == len(expected) and d == 7 + length
             assert bytes(self.u.mem_read(c + 7, length)) == expected
             self.frames.append((sid, msg, txn))
