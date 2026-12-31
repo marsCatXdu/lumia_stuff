@@ -23,7 +23,7 @@ PORT = 47891
 
 
 class Host(Phone):
-    variant = ""
+    variant = "Host"
 
     def __init__(self, case="normal", app=True, driver=None):
         super().__init__(case, app)
@@ -152,6 +152,9 @@ class Host(Phone):
             label = self.string(b)
             assert label == NAMES[len(self.queries)]
             self.queries.append(label)
+            if self.case == "phone08":
+                self.put(d, 919191 + len(self.queries))
+                return 0
             if label == NAMES[1] and self.case != "fallback":
                 self.put(d, 919191)  # ignore non-null output on error
                 return 13012
@@ -219,6 +222,28 @@ class HostTests(unittest.TestCase):
             "ActivateCellularConnection",
         ]:
             self.assertNotIn(field, log + p.msg + "".join(p.debug))
+
+    def test_rm892_screen(self):
+        p = Host("phone08")
+        self.checked(p, 0)
+        self.assertEqual(p.queries, NAMES)
+        self.assertEqual(
+            p.msg.splitlines(),
+            [
+                "IPC any version",
+                "IMSA   v1  N0",
+                "DCM   -",
+                "RTP   -",
+                "IPC open  OK",
+                "Event wait  cancelled",
+                "Data wait  cancelled",
+                "CM OK   Exit 0",
+                "Internet  handle",
+                "Dummy  handle",
+                "IMS-ims-v4  handle",
+                "IMS-ims-v6  handle",
+            ],
+        )
 
     def test_default(self):
         for app in (False, True):

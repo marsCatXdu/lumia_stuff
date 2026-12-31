@@ -243,13 +243,61 @@ RTP startup installs its dispatcher at 0x2788C. The connection callback installs
 
 The RM-892 `CmOemUtil.dll` export at 0x124C creates a session and supplies the 20-byte criteria record `{4,1,3,2,1}`. It passes the supplied name to `CmGetFirstCandidateConnection` at 0x12C8. With a synthetic successful candidate the VM stops at the separate `CmAcquireConnection` call at 0x12D2. With a simulated failure and null output the original code closes the session and deinitializes. The [test](probe/tests/test_callbacks.py) also checks the six required exports against the pinned 925 `CmNet.dll`. Selection results and access policy are simulated.
 
-[Probe 0.8](probe/) uses only the selection part. It makes one fresh session per fixed string, closes each without acquiring a connection and keeps only status and presence. The two IMS names assume the literal test APN. `Internet` is a comparison name with no guaranteed match. `IMS-probe.invalid-v4` checks whether a made-up name also returns a handle. A candidate could be a fallback. No result identifies a configured APN or establishes network reachability.
+[Probe 0.8](https://github.com/marsCatXdu/lumia_stuff/tree/843b5eb94db4489a8ae7d306aeb2f066796791c9/volte/probe) uses only the selection part. It makes one fresh session per fixed string, closes each without acquiring a connection and keeps only status and presence. The two IMS names assume the literal test APN. `Internet` is a comparison name with no guaranteed match. `IMS-probe.invalid-v4` checks whether a made-up name also returns a handle. A candidate could be a fallback. No result identifies a configured APN or establishes network reachability.
 
 The [IPC test](probe/tests/test_host.py) runs the app's zero-mask directory requests and both unadvertised notification requests through the real 925 driver in emulation. Version 2 and 3 test entries exercise the broader lookup. At 0x9F6E and 0x9F18 the driver forwards the waits to its event and data queues. Queueing and cancellation in Windows are modeled. No service name is registered on the phone.
 
+### Probe 0.8 on the RM-892
+
+**Windows returned a candidate even for the invented name.** This makes handle presence alone inconclusive. The [screen regression](probe/tests/test_host.py) reproduces these results with synthetic values.
+
+| Check | Handset result | What it establishes |
+|---|---|---|
+| Any IPC version | IMSA v1 on node 0, no DCM or RTP match | Neither host service was visible at lookup time. The search was no longer restricted to v1. |
+| IPC open | OK | The app obtained a handle suitable for asynchronous I/O. |
+| Event and data waits | Both cancelled | Windows accepted both waits and confirmed cancellation. No event or packet was read. |
+| Connection Manager | OK, exit 0 | All four candidate lookups completed. |
+| Internet, dummy, IMS v4, IMS v6 | All returned handles | The API can return a candidate for a made-up selector. The test did not inspect candidate identity. |
+
+The observation does not establish that an IMS bearer exists or rule one out. The absence of visible DCM and RTP entries is consistent with missing Windows services. It does not tell us whether this modem expects them, whether another component performs those roles, or what caused the earlier Q3 replies.
+
+### Testing a host request and reply in the VM
+
+The [transport test](probe/tests/test_server.py) starts the 1520 Windows QCSI library with an existing synthetic peer and a completed data notification. The guest code at 0x3E20 obtains the length, reads an eight-byte processor/port pair plus the frame from a stub, then calls the dispatcher at 0x2ED0. The IDL table comes from the corresponding Mi 4 service. Requests use message 0x20 and transaction 7. Declining either request in a stub callback produces a Q3 response through the actual QCSI send path.
+
+A [second run](probe/tests/test_callbacks.py) passes the decoded body to the Mi 4 callback in a separate VM. After dispatch it replays the callback's ordered response and indication through QCSI at 0x372C and 0x37E0. The Windows transport at 0x470C supplies the original peer address to the simulated write. The test checks every output frame, including transaction 7 for the reply and 0 for the indication.
+
+| Synthetic request | First frame | Second frame |
+|---|---|---|
+| DCM, IPv4, APN `ims`, simulated activation failure | Success response | ID 1, result 0, error 13 |
+| RTP initialization, simulated media return 1 | Success response | Status 1, no application ID |
+
+This extends the previous codec and callback checks to the transport boundary. The two VMs exchange typed messages. They do not reproduce real callback timing, service discovery, modem behavior, an IP connection or audio. No service is advertised on the phone.
+
+### How Windows identifies a connection
+
+The RM-892 factory helper supplies a 1,000-byte version-4 buffer and requests detail level 1 at 0x12F4. It compares the 16-byte field at offset 0x318 against the cellular type GUID, then uses the UTF-16 name at offset 4. The [ARM tests](probe/tests/test_selection.py) exercise the helper on cellular, noncellular and failed responses and stop before reading a profile. They also execute the RM-892 `CmNet.dll` exports for both detail levels and for direct name lookup up to a simulated RPC call. A synthetic server returns a record or a nonzero result. The server's actual permissions, routing and record contents remain unknown.
+
+[Probe 0.9](probe/) compares exact name and type pairs for the first candidate and for a direct lookup of the same string as a connection name. A selector can match a policy without naming the selected connection. See Microsoft's [CMPolicy terminology](https://learn.microsoft.com/en-us/windows/client-management/mdm/cmpolicy-csp) for the distinction. The later Windows documentation is only a reference for terminology and type GUIDs. The layouts and entry points come from the WP8.1 binaries.
+
+There is an important difference in timing. The factory helper acquires the connection and an NDIS reference before it reads details. The app skips both operations. A details error on the handset could reflect this difference. The app cannot prove activation or infer the APN from a name and type.
+
+### What the VoLTE settings mean
+
+The Singapore 925 image includes `CspIms.dll`. The [isolated test](probe/tests/test_provision.py) runs its operation handler at 0x2B2C with simulated cellular and registry calls. The handler passes a 528-byte structure with leading words 528, 1 and the requested switch value to a cellular interface. It then writes two values under the default CellUX key in the simulation.
+
+| Operation | Switch argument | VoLTEStatus | ShowVoLTEToggle |
+|---|---|---|---|
+| Enable | 1 | 0 | 1 |
+| Disable | 0 | 0 | 0 |
+
+Returning either success or 0x80004005 from the simulated cellular interface gives the same writes for each operation. The handler propagates the failure. A visible switch cannot establish that the cellular operation succeeded, and status 0 cannot distinguish these two operations. Neither value is present under the default key in the examined Singapore factory SOFTWARE hive. The installed firmware revision and effective per-SIM settings are unknown. Probe 0.9 reads only these two default values and never invokes the operation handler.
+
 ### Next decision
 
-A visible DCM or RTP owner needs identification first. With neither visible, successful waits would justify building a local service loop in the VM. Evidence that the S4 requests either service is still required before attributing Q3 to a missing Windows component. If a specific IMS selector returns a handle while the dummy fails, check how Windows selected that candidate. If all names behave alike, the lookup cannot distinguish an IMS route. Do not infer a carrier rejection from a local result.
+Compare the two Internet controls first. A changing control or a Wi-Fi candidate makes the cellular comparison less useful. With stable controls, identical first entries across all four names would support a shared selection path for this run. An IMS-specific cellular entry distinct from both controls would justify checking which policy selects it. If only a direct lookup succeeds, that alone says nothing about selection. An error in either column is inconclusive.
+
+In parallel, evidence of a modem-originated DCM or RTP request is still needed to validate the host-service hypothesis. Successful name insertion and synthetic message exchange in emulation cannot supply that evidence. No network action or provisioning change follows from this test.
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
 

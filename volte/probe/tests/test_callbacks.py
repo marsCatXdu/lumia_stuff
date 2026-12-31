@@ -73,6 +73,11 @@ def experiment(sid, ready=True, media_result=1, profile=6, ipv=0):
     )
     (body,), replies = simulate(path, sid, 0x20, tlv(1, value))
     assert not replies
+    return run_callback(sid, body, ready, media_result)
+
+
+def run_callback(sid, body, ready=True, media_result=1):
+    path = DONORS[sid][0]
     _, connect, _, callback = register_args(*DONORS[sid])
     assert len(body) == (136 if sid == DCM else 4)
     vm, base, traps = guest(path)
@@ -270,6 +275,56 @@ class CallbackTests(unittest.TestCase):
         self.assertEqual(to_wire(sid, 1, events[0][3]), tlv(2, bytes(4)))
         self.assertEqual(events[-1][:3], ("qmi_csi_send_ind", 51, 32))
         self.assertEqual(to_wire(sid, 2, events[-1][3]), indication)
+
+    def test_io_loop(self):
+        # Repeat a synthetic DCM/RTP request on the real read/write path.
+        # Force the application to decline it. Check address, transaction,
+        # message and payload throughout, including the reply at WriteFile.
+        for sid, body in [
+            (DCM, b"\x03ims" + struct.pack("<4I", 0, 1, 0, 6)),
+            (RTP, word(6)),
+        ]:
+            path = DONORS[sid][0]
+            with self.subTest(service=sid):
+                params = (path, sid, 0x20, tlv(1, body), 1)
+                direct, _ = simulate(*params)
+                self.assertEqual(len(direct), 1)
+                self.assertEqual(
+                    simulate(*params, loopback=True),
+                    (direct, [tlv(2, struct.pack("<HH", 1, 3))]),
+                )
+
+    def test_io_with_application(self):
+        # The DLLs share a preferred base address. Bridge the two VMs
+        # using only the decoded body and the resulting typed messages.
+        for sid, value, indication in [
+            (
+                DCM,
+                b"\x03ims" + struct.pack("<4I", 0, 1, 0, 6),
+                tlv(2, struct.pack("<HH", 0, 13)) + tlv(1, b"\1"),
+            ),
+            (RTP, word(6), tlv(1, word(1))),
+        ]:
+            with self.subTest(service=sid):
+
+                def handler(body, sid=sid):
+                    events = run_callback(sid, body)
+                    return [
+                        (op, blob)
+                        for op, _, mid, blob in (events[0], events[-1])
+                        if mid == 32
+                    ]
+
+                calls, replies = simulate(
+                    DONORS[sid][0],
+                    sid,
+                    0x20,
+                    tlv(1, value),
+                    loopback=True,
+                    handler=handler,
+                )
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(replies, [tlv(2, bytes(4)), indication])
 
     def test_data(self):
         status = tlv(2, struct.pack("<HH", 0, 13)) + tlv(1, b"\1")

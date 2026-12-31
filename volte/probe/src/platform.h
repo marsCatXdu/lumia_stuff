@@ -30,15 +30,19 @@ typedef struct {
     Wide id[9];
 } Previous;
 
-#if STATUS_PROBE >= 7
+#if STATUS_PROBE == 7 || STATUS_PROBE == 8
 #include "catalog.h"
 #endif
 #if STATUS_PROBE == 8
 #include "host.h"
+#elif STATUS_PROBE == 9
+#include "routes.h"
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 8
+#if STATUS_PROBE == 9
+    Routes routes;
+#elif STATUS_PROBE == 8
     Host host;
 #elif STATUS_PROBE == 7
     Catalog catalog;

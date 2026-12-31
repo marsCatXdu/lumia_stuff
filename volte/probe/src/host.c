@@ -1,5 +1,5 @@
 /* WP8.1 RM-892. No name registration, modem requests or connection acquisition. */
-#include "platform.h"
+#include "manager.h"
 
 typedef struct {
     U32 internal, transferred, offset, high;
@@ -11,12 +11,7 @@ WIN U32 CancelIoEx(Handle, Overlapped *);
 WIN U32 GetOverlappedResult(Handle, Overlapped *, U32 *, U32);
 WIN Handle CreateEventW(void *, U32, U32, const Wide *);
 
-enum { INVALID_DATA=13, ABORTED=995, INCOMPLETE=996, PENDING=997, NOT_FOUND=1168 };
-static U32 error(void) {
-    U32 n=GetLastError();
-    return n ? n : INVALID_DATA;
-}
-
+enum { ABORTED=995, INCOMPLETE=996, PENDING=997, NOT_FOUND=1168 };
 /* Two separate manual-reset events, as in the 1520 server. One run per process.
  * Keep buffers valid even if cancellation is still outstanding on exit. */
 static Overlapped ops[2];
@@ -26,14 +21,14 @@ static U32 started;
 static void notifications(Host *out) {
     static const U32 codes[]={0x12201b,0x122017}; /* event, data */
     Handle ipc=CreateFileW(L"\\\\.\\IPC",0xc0000000u,3,0,3,0x40000000u,0);
-    if (ipc==BAD) { out->open_error=error(); return; }
+    if (ipc==BAD) { out->open_error=cm_error(); return; }
     U32 pending[2]={0,0};
     for (U32 i=0; i<2; ++i) {
         Notification *n=&out->wait[i];
         ops[i].event=CreateEventW(0,1,0,0);
-        if (!ops[i].event) { n->error=error(); continue; }
+        if (!ops[i].event) { n->error=cm_error(); continue; }
         if (!DeviceIoControl(ipc,codes[i],0,0,0,0,&used[i],&ops[i])) {
-            U32 e=error();
+            U32 e=cm_error();
             if (e!=PENDING) { n->error=e; continue; }
             pending[i]=1;
         }
@@ -41,7 +36,7 @@ static void notifications(Host *out) {
     }
     for (U32 i=0; i<2; ++i) {
         if (pending[i] && !CancelIoEx(ipc,&ops[i])) {
-            U32 e=error();
+            U32 e=cm_error();
             if (e!=NOT_FOUND) out->wait[i].error=e; /* completion can race */
         }
     }
@@ -51,7 +46,7 @@ static void notifications(Host *out) {
         if (pending[i]) {
             WaitForSingleObject(ev,1500);
             if (!GetOverlappedResult(ipc,&ops[i],&used[i],0)) {
-                U32 e=error();
+                U32 e=cm_error();
                 if (e==ABORTED) n->aborted=1;
                 else {
                     n->error=e;
@@ -59,50 +54,12 @@ static void notifications(Host *out) {
                 }
             }
         }
-        if (ev && !CloseHandle(ev) && !n->error) n->error=error();
+        if (ev && !CloseHandle(ev) && !n->error) n->error=cm_error();
     }
-    if (!CloseHandle(ipc)) out->open_error=error();
-}
-
-/* Mirror the candidate-only prefix of the RM-892 CmOemUtil routine. Only
- * these six functions are looked up. Session requirements are temporary. */
-typedef struct {
-    U32 (*init)(void);
-    void (*deinit)(void);
-    Handle (*create)(void);
-    U32 (*requirements)(Handle,const U32 *,U32);
-    U32 (*first)(Handle,const Wide *,U32,Handle *);
-    U32 (*close)(Handle);
-} Manager;
-
-static U32 load_manager(Manager *api) {
-    Wide path[PATH_CAP];
-    static const Wide name[]=L"\\CmNet.dll";
-    U32 n=GetSystemDirectoryW(path,PATH_CAP);
-    if (!n) return error();
-    if (n>PATH_CAP-sizeof(name)/sizeof(*name)) return 122;
-    for (U32 i=0;i<sizeof(name)/sizeof(*name);++i) path[n+i]=name[i];
-    Handle dll=LoadLibraryExW(path,0,0);
-    if (!dll) return error();
-#define RESOLVE(field,sym) do { \
-    api->field=(__typeof__(api->field))GetProcAddress(dll,#sym); \
-    if (!api->field) return error(); \
-} while (0)
-    RESOLVE(init,CmApiInit);
-    RESOLVE(deinit,CmApiDeinit);
-    RESOLVE(create,CmCreateSession);
-    RESOLVE(requirements,CmSetRequirements);
-    RESOLVE(first,CmGetFirstCandidateConnection);
-    RESOLVE(close,CmCloseSession);
-#undef RESOLVE
-    return 0;
+    if (!CloseHandle(ipc)) out->open_error=cm_error();
 }
 
 static U32 candidates(Log log, Host *out) {
-    static const Wide *const names[]={
-        L"Internet",L"IMS-probe.invalid-v4",L"IMS-ims-v4",L"IMS-ims-v6"
-    };
-    static const U32 criteria[]={4,1,3,2,1};
     Manager api;
     out->load_error=load_manager(&api);
     event(log,"cm_load_error",(S32)out->load_error);
@@ -117,7 +74,7 @@ static U32 candidates(Log log, Host *out) {
         c->attempted=1;
         Handle session=api.create();
         if (!session) {
-            c->error=error();
+            c->error=cm_error();
             event(log,"session_error",(S32)c->error);
             failed=1;
             break;

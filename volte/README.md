@@ -2,7 +2,7 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[The RM-892](analysis.md#probe-07-on-the-rm-892) advertises IMS and IMSA 1.0. The earlier status queries and subscription returned internal errors. In [ARM emulation](analysis.md#what-happens-after-the-mi-4-servers-accept-a-request) the Mi 4 services acknowledge a request before data activation and media initialization finish. [Probe 0.8](probe/) checks Windows connection candidates and notification handling. VoLTE remains unverified.
+[The RM-892](analysis.md#probe-07-on-the-rm-892) advertises IMS and IMSA 1.0. The earlier status queries and subscription returned internal errors. [Probe 0.8](analysis.md#probe-08-on-the-rm-892) saw no DCM or RTP entries at any version and got a Windows candidate for every name, including a made-up one. [Probe 0.9](probe/) compares the returned entries. [The host tests](analysis.md#testing-a-host-request-and-reply-in-the-vm) now check replies and indications at a simulated Windows IPC boundary. The phone's IMS registration and VoLTE capability remain unknown.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 
@@ -21,7 +21,7 @@ diff -u results/lengths.csv reproduced/lengths.csv
 diff -u results/encode.csv reproduced/encode.csv
 ```
 
-The preparation step retrieves about 6.3 MiB over HTTPS. It reads ten ranges from two public factory FFUs and three Mi 4 DLLs from a pinned GitHub commit. Each of the thirteen input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
+The preparation step retrieves about 6.3 MiB over HTTPS. It reads eleven ranges from two public factory FFUs and three Mi 4 DLLs from a pinned GitHub commit. Each of the fourteen input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
 
 For a completely local run after installing dependencies, put the two factory FFUs and the three Mi 4 DLLs under `originals/` with the filenames in the manifest. Replace the preparation command with `python replay/prepare.py inputs --source originals`. Use a new input directory when preparing files and a new output directory for each replay. The original five files still suffice for the replay. For complete [probe tests](probe/#build-and-test), prepare a fresh directory with the additional 925 drivers, 1520 service library and Mi 4 data and RTP components. Entries flagged `probe_only` are optional for the replay. Run Python with assertions enabled.
 

@@ -1,38 +1,41 @@
-# Lumia QMI Probe 0.8 for Windows Phone 8.1
+# Lumia QMI Probe 0.9 for Windows Phone 8.1
 
-[Version 0.7](../analysis.md#probe-07-on-the-rm-892) saw IMS and IMSA on node 0 and no version-1 DCM or RTP entries. [An ARM replay](../analysis.md#what-happens-after-the-mi-4-servers-accept-a-request) identified two Windows connection names used by the Mi 4 kit when the APN is `ims`. This build tests the local interfaces that a Windows implementation would need.
+[Version 0.8 on the RM-892](../analysis.md#probe-08-on-the-rm-892) got a handle for every name, even the dummy. This build checks whether the first selected entries differ. It also tests a direct lookup of each string as a Windows connection name.
 
-**This unsigned development build does not enable VoLTE.** It selects candidate handles without acquiring a connection. It tests two IPC notifications on an unadvertised handle. It sends no modem requests, registers no server, changes no APNs and makes no calls. Its private Windows interfaces have been tested only in emulation.
+**This unsigned development build does not enable VoLTE.** It uses read-only queries against Windows configuration and creates a local report. It never acquires a connection, edits a profile, invokes IMS provisioning, opens the modem driver, registers a service or places a call. The new build has been tested in ARM emulation only.
 
 ## Run
 
-1. Close 0.7 and leave it installed. Extract the ZIP on the PC. Keep the APPX intact. Connect the unlocked phone over USB.
-2. Select **Update** in the same WP8.1 deployment tool used for 0.7. With the WP8.1 SDK installed, [update.cmd](update.cmd) does this through AppDeployCmd. If the update fails, keep 0.7 installed and record the error.
-3. Leave the phone in its normal state with the radio on. Launch **Lumia QMI Probe** once and capture the single dialog. No call, web test, change to Wi-Fi or log extraction is needed.
+1. Close 0.8 and leave it installed. Extract the ZIP on the PC. Keep the APPX intact. Connect the unlocked phone over USB.
+2. Choose **Update** in the deployment tool used for 0.8 and select `LumiaQmiProbe.appx`. With the WP8.1 SDK installed, [update.cmd](update.cmd) can do this through AppDeployCmd. If the update fails, keep 0.8 installed and record the error.
+3. Turn Wi-Fi off. Leave mobile data on and wait for the usual LTE connection. Launch **Lumia QMI Probe** once. Capture the single results dialog. No call, APN edit, log extraction or additional software is needed.
 
 ## Read the screen
 
-| Row | Meaning |
+**First** is the first candidate Windows selects for each fixed string. **Direct** asks whether the same string resolves as a Windows connection name. Either lookup can succeed independently. An error in Direct does not invalidate First.
+
+| Item | Meaning |
 |---|---|
-| IMSA, DCM and RTP | The IPC lookup accepts all versions. The first match shows major version and processor number. `+` means multiple entries. A dash means no entry was returned at that instant. IMSA is the control. |
-| IPC open | Whether Windows allowed a new asynchronous, read/write IPC handle. The app never sends a packet through it. |
-| Event wait, Data wait | `cancelled` means Windows accepted the request and confirmed cancellation. `ready` means it finished immediately or before cancellation completed. The app does not read an event or payload. `-` means skipped. |
-| CM | Loading and initializing Windows Connection Manager. `E5` is access denied. `E127` can mean a missing export. |
-| Internet, Dummy | Comparison names `Internet` and `IMS-probe.invalid-v4`. Internet is a trial name with no guaranteed match. A handle for Dummy would make fallback selection plausible. |
-| IMS-ims-v4, IMS-ims-v6 | Windows candidate lookups for a literal `ims` APN. `handle` requires a zero result and a valid handle. `no handle` means zero without one. `C` gives the raw nonzero candidate result. |
-| Errors | `E` is a Windows or local validation error. `E996` means a pending wait had no final result within the observation window. `R` is the session requirements result. `X` is the session close result. A session setup or cleanup failure skips later names. |
+| Net, Net again | Two first-candidate lookups for `Internet` at opposite ends of the run. Check that they agree before comparing rows. |
+| Dummy | Invented selector `IMS-probe.invalid-v4`. |
+| IMS v4, IMS v6 | `IMS-ims-v4` and `IMS-ims-v6`, the [Mi 4 selectors](../analysis.md#what-happens-after-the-mi-4-servers-accept-a-request) for the test APN `ims`. |
+| C1, W2, O3 | Cellular, Wi-Fi or other connection type. Numbers identify exact connection name and type pairs within this run. They have no meaning across runs. |
+| * | Detail level 1 returned an error. The level 0 retry supplied the entry. |
+| Default toggle, Default status | Default `ShowVoLTEToggle` and `VoLTEStatus` only. A missing path or value shows `absent`. Values beyond 0 or 1 show `other`. These are [inconclusive for registration](../analysis.md#what-the-volte-settings-mean). |
+| E, R, F, D, X | Windows, requirements, first candidate, details or session close error followed by a decimal code. `E5` indicates denied access. A close failure stops further queries. |
+| H13, V13, dash | Invalid handle, incompatible details record, or skipped lookup. |
 
-Exit 0 means the control was visible, both waits finished and the probe issued all candidate queries with successful session setup and cleanup. A nonzero candidate result is still a completed query. Exit 1 means incomplete checks. Exit 15 means the local report could not be opened after an otherwise complete run.
+If the **First** column reads `C1` throughout, all candidates have the same cellular name and type, including the dummy. This is consistent with fallback. A different number on an IMS row warrants checking the matching policy. Neither result proves a particular APN, active bearer or VoLTE capability.
 
-A handle alone cannot establish which APN would be selected, successful activation, IMS registration or voice service. No candidate could also reflect the name, access policy or current connection state. Compare the four rows together.
+Exit 0 means all five first selections returned usable details and the sessions closed. Direct lookups and default settings can independently be unavailable. Exit 1 means incomplete first checks. Exit 15 means the report could not be opened after otherwise successful checks.
 
 ## Implementation and privacy
 
-[The worker](src/host.c) uses the stock IPC directory lookup with a zero version mask. It submits the two notification requests used by the 1520 server, [cancels](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex) only its own pending requests and checks [completion](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult) separately. Each event wait has a 1.5 second limit. An unresolved request retains its event and buffers until process exit. No name registration or packet handling code is included.
+[The worker](src/routes.c) resolves eight functions in the system copy of `CmNet.dll`. Each selection starts a fresh session with the [stock 925 helper's criteria](../analysis.md#testing-the-windows-prerequisites). The app asks for details **before** acquiring anything. The factory helper does so after acquisition. The service may reject this earlier request.
 
-The app resolves six functions from the system copy of `CmNet.dll`. Each fixed selector gets a new session with the [925 helper's criteria](../analysis.md#testing-the-windows-prerequisites). The app closes the session without acquiring a connection or reading its configuration. It never loads donor code.
+The comparison requires version 4, a returned length between 808 and 1,000 bytes, a nonempty name terminated within 64 UTF-16 units, and a nonzero type GUID. It rejects long names instead of matching prefixes. The temporary records and comparison keys are cleared. The app reads only two DWORDs in the default CellUX key. It never enumerates per-subscriber settings or requests connection configuration.
 
-The local log and debugger output contain numeric results, lookup indices, first node and counts. No ports, raw handles, credentials, subscriber identifiers, profile contents or uploads. A new `LumiaQmiProbe-xxxxxxxx.txt` report goes in LocalState with a temporary-folder fallback. Existing reports are left untouched.
+The screen, local report and debugger output omit connection names, handles, GUIDs, credentials, SIM identifiers and raw records. The app stores numeric results in a new `LumiaQmiProbe-xxxxxxxx.txt` in LocalState, with a temporary-folder fallback. Older reports are left in place. Nothing is uploaded.
 
 ## Build and test
 
@@ -49,6 +52,6 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. Both programs and the APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.8 is packaged. The standalone utility runs on ARM. Legacy, Status, Controls, Events and Catalog are regression targets for 0.3 through 0.7.
+Only 0.9 is packaged. The standalone utility runs on ARM. Legacy, Status, Controls, Events, Catalog and Host are regression targets for 0.3 through 0.8.
 
-[App tests](tests/test_host.py) cover cleanup, access errors, cancellation races, wildcard lookups and candidate outcomes. The [driver tests](tests/test_directory.py) reproduce the 0.7 screen from synthetic inputs. Separate [server](tests/test_server.py) and [callback](tests/test_callbacks.py) tests use isolated VMs. The app and source distribution exclude OEM binaries and phone logs.
+[App tests](tests/test_routes.py) simulate reused handles, different handles for the same entry, failed lookups, changed controls, invalid records and default settings errors. [Factory helper tests](tests/test_selection.py) check the record layout and calls into Connection Manager. Separate [provisioning](tests/test_provision.py) and [host transport](tests/test_callbacks.py) experiments run in isolated VMs. The app and source distribution exclude all factory binaries and handset reports.

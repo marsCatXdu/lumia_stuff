@@ -1,0 +1,56 @@
+#ifndef LUMIA_MANAGER_H
+#define LUMIA_MANAGER_H
+#include "platform.h"
+
+/* Fixed selectors and temporary session criteria used in both builds. */
+static const Wide *const names[]={
+    L"Internet",L"IMS-probe.invalid-v4",L"IMS-ims-v4",L"IMS-ims-v6"
+};
+static const U32 criteria[]={4,1,3,2,1};
+
+static U32 cm_error(void) {
+    U32 e=GetLastError();
+    return e ? e : 13;
+}
+
+typedef struct {
+    U32 (*init)(void);
+    void (*deinit)(void);
+    Handle (*create)(void);
+    U32 (*requirements)(Handle,const U32 *,U32);
+    U32 (*first)(Handle,const Wide *,U32,Handle *);
+    U32 (*close)(Handle);
+#if STATUS_PROBE == 9
+    U32 (*details)(Handle,void *,U32 *,U32);
+    U32 (*named)(const Wide *,void *,U32 *);
+#endif
+} Manager;
+
+static U32 load_manager(Manager *api) {
+    Wide path[PATH_CAP];
+    static const Wide name[]=L"\\CmNet.dll";
+    U32 n=GetSystemDirectoryW(path,PATH_CAP);
+    if (!n) return cm_error();
+    if (n>PATH_CAP-sizeof(name)/sizeof(*name)) return 122;
+    for (U32 i=0;i<sizeof(name)/sizeof(*name);++i) path[n+i]=name[i];
+    Handle dll=LoadLibraryExW(path,0,0);
+    if (!dll) return cm_error();
+#define RESOLVE(field,sym) do { \
+    api->field=(__typeof__(api->field))GetProcAddress(dll,#sym); \
+    if (!api->field) return cm_error(); \
+} while (0)
+    RESOLVE(init,CmApiInit);
+    RESOLVE(deinit,CmApiDeinit);
+    RESOLVE(create,CmCreateSession);
+    RESOLVE(requirements,CmSetRequirements);
+    RESOLVE(first,CmGetFirstCandidateConnection);
+    RESOLVE(close,CmCloseSession);
+#if STATUS_PROBE == 9
+    RESOLVE(details,CmGetConnectionDetailsByHandleWithDetailsLevel);
+    RESOLVE(named,CmGetConnectionDetailsByName);
+#endif
+#undef RESOLVE
+    return 0;
+}
+
+#endif

@@ -73,7 +73,7 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE == 8
+#if STATUS_PROBE == 8 || STATUS_PROBE == 9
 static void status_code(const Wide *kind, U32 code) {
     if (!code) add(L"OK");
     else {
@@ -82,6 +82,41 @@ static void status_code(const Wide *kind, U32 code) {
         else number(code);
     }
 }
+#endif
+#if STATUS_PROBE == 9
+static void show_record(const Selection *r) {
+    if (r->tag) { status_code(r->tag,r->error); return; }
+    if (!r->group) { add(L"-"); return; }
+    Wide label[2]={r->kind,0};
+    add(label); number(r->group);
+    if (r->basic) add(L"*");
+}
+static void show_setting(const Setting *s) {
+    if (s->error==2 || s->error==3) add(L"absent");
+    else if (s->error) status_code(L"E",s->error);
+    else if (s->value>1) add(L"other");
+    else number(s->value);
+}
+static void format_status(void) {
+    const Routes *r=&app.routes;
+    static const Wide *const labels[]={L"Net",L"Dummy",L"IMS v4",L"IMS v6",L"Net again"};
+    add(L"CM ");
+    if (r->load_error) status_code(L"E",r->load_error);
+    else if (!r->init) add(L"init failed");
+    else add(L"OK");
+    add(L"    Exit "); number(app.exit_code);
+    add(L"\nFirst / Direct");
+    for (U32 i=0;i<5;++i) {
+        add(L"\n"); add(labels[i]); add(L"   "); show_record(&r->first[i]);
+        if (i<4) { add(L" / "); show_record(&r->direct[i]); }
+    }
+    add(L"\nC cell   W WiFi   O other");
+    if (r->close) { add(L"\nClose "); status_code(L"X",r->close); }
+    else add(L"\nSame # = same entry key");
+    add(L"\nDefault toggle  "); show_setting(&r->toggle);
+    add(L"\nDefault status  "); show_setting(&r->status);
+}
+#elif STATUS_PROBE == 8
 static void format_status(void) {
     const Host *h=&app.host;
     static const Wide *const labels[]={L"IMSA", L"DCM", L"RTP"};
@@ -429,7 +464,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 8
+#if STATUS_PROBE == 9
+        rc=show(dispatcher,L"Lumia QMI Probe 0.9");
+#elif STATUS_PROBE == 8
         rc=show(dispatcher,L"Lumia QMI Probe 0.8");
 #elif STATUS_PROBE == 7
         rc=show(dispatcher,L"Lumia QMI Probe 0.7");

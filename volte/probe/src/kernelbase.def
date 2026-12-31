@@ -10,6 +10,7 @@ CreateThread
 ExitProcess
 FlushFileBuffers
 GetLastError
+RegGetValueW
 GetModuleFileNameW
 GetProcAddress
 GetSystemDirectoryW

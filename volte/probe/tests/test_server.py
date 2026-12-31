@@ -80,7 +80,9 @@ def register_args(donor, start, thunk):
     return args
 
 
-def simulate(radio, sid, msg=None, payload=b"", callback_rc=0):
+def simulate(
+    radio, sid, msg=None, payload=b"", callback_rc=0, *, loopback=False, handler=None
+):
     pins = json.loads((ROOT / "replay/inputs.json").read_text())
     for path in [CSI, radio]:
         expected = pins[path.relative_to(ROOT / "inputs").as_posix()]["sha256"]
@@ -99,6 +101,11 @@ def simulate(radio, sid, msg=None, payload=b"", callback_rc=0):
     callbacks = []
     replies = []
     controls = []
+    io = []
+    transactions = []
+    phase = (2, 7)
+    context = STOP + 0x9000
+    sender = word(0) + word(49111)  # Synthetic remote processor and port
 
     def bind(at, name):
         pc = SHIM + 4 * len(traps)
@@ -111,6 +118,10 @@ def simulate(radio, sid, msg=None, payload=b"", callback_rc=0):
             if item.name in (
                 b"InitializeCriticalSection",
                 b"CreateFileW",
+                b"GetOverlappedResult",
+                b"GetLastError",
+                b"ReadFile",
+                b"WriteFile",
                 b"CreateEventW",
                 b"DeviceIoControl",
                 b"malloc",
@@ -141,6 +152,28 @@ def simulate(radio, sid, msg=None, payload=b"", callback_rc=0):
             rc = heap
             heap += (n + 15) & ~15
             assert heap < STOP + 0x6000
+        elif name == "GetOverlappedResult":
+            assert loopback and a == 91 and b == context + 0x1C and d == 0
+            vm.mem_write(c, word(len(sender + frame)))
+            io.append("length")
+            rc = 1
+        elif name in ("ReadFile", "WriteFile"):
+            assert loopback and a == 91
+            extra = vm.mem_read(vm.reg_read(UC_ARM_REG_SP), 4)
+            if name == "ReadFile":
+                assert extra == word(context + 0x44) and c == len(sender + frame)
+                vm.mem_write(b, sender + frame)
+            else:
+                assert extra == word(context + 0x58) and c >= 15
+                wire = bytes(vm.mem_read(b, c))
+                assert wire[:8] == sender
+                assert wire[8:15] == struct.pack("<BHHH", *phase, msg, c - 15)
+                replies.append(wire[15:])
+            io.append(name)
+            vm.mem_write(d, word(c))
+            rc = 1
+        elif name == "GetLastError":
+            assert loopback and io[-1] == "WriteFile"
         elif name == "CreateFileW":
             assert vm.mem_read(a, 16) == (r"\\.\IPC" + "\0").encode("utf-16le")
             rc = 91
@@ -155,6 +188,7 @@ def simulate(radio, sid, msg=None, payload=b"", callback_rc=0):
         elif name == "callback":
             assert a == 99 and c == msg
             n = int.from_bytes(vm.mem_read(vm.reg_read(UC_ARM_REG_SP), 4), "little")
+            transactions.append(b)
             callbacks.append(bytes(vm.mem_read(d, n)) if n else b"")
             rc = callback_rc
         elif name == "send":
@@ -188,6 +222,35 @@ def simulate(radio, sid, msg=None, payload=b"", callback_rc=0):
         assert int.from_bytes(u.mem_read(CLIENT, 4), "little")
         return controls
     frame = struct.pack("<BHHH", 0, 7, msg, len(payload)) + payload
+    if loopback:
+        # Model an existing client and a completed data notification. Let
+        # the original Windows QCSI read, dispatch and send code run
+        # through the mocked OS boundary. No real IPC or driver calls.
+        u.mem_write(image + 0x7028, word(STOP + 0x900))
+        u.mem_write(OPS + 12, word(image + 0x470D))
+        u.mem_write(XPORT + 8, word(context))
+        u.mem_write(context, word(XPORT) + word(91))
+        u.mem_write(CLIENT + 24, sender)
+        u.mem_write(CLIENT + 16, word(51))
+        u.mem_write(CLIENT + 60, word(SERVICE))
+        u.mem_write(image + 0x72D8, word(CLIENT))
+        call(u, image + 0x3E20, [context, 0, 0, 0])
+        if handler is not None:
+            # Feed the decoded request to the other VM. Replay the ordered
+            # send operations after dispatch using this VM's client and
+            # transaction IDs, not guest pointers or donor handles.
+            assert not callback_rc and len(callbacks) == 1 and not replies
+            for op, body in handler(callbacks[0]):
+                if op == "qmi_csi_send_resp":
+                    addr, key, phase = 0x372C, transactions[0], (2, 7)
+                else:
+                    assert op == "qmi_csi_send_ind"
+                    addr, key, phase = 0x37E0, 51, (4, 0)
+                assert 0 < len(body) <= 1024
+                u.mem_write(STOP + 0xB000, body)
+                assert call(u, image + addr, [key, msg, STOP + 0xB000, len(body)]) == 0
+        assert io == ["length", "ReadFile"] + ["WriteFile"] * len(replies)
+        return callbacks, replies
     u.mem_write(REQUEST, frame)
     assert call(u, image + 0x2ED0, [XPORT, ADDRESS, REQUEST, len(frame)]) == 0
     return callbacks, replies
