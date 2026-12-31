@@ -1,33 +1,38 @@
-# Lumia QMI Probe 0.7 for Windows Phone 8.1
+# Lumia QMI Probe 0.8 for Windows Phone 8.1
 
-A local service inventory for the Lumia 925 RM-892. [Version 0.6](https://github.com/marsCatXdu/lumia_stuff/tree/fe84a333f312e5a08b27b667c7f7b60b98f2247b/volte/probe) received internal errors on both routes before it could listen for events. This build reads the QMUX version cache and the IPC service directory directly, including two service names used by the Mi 4 kit.
+[Version 0.7](../analysis.md#probe-07-on-the-rm-892) saw IMS and IMSA on node 0 and no version-1 DCM or RTP entries. [An ARM replay](../analysis.md#what-happens-after-the-mi-4-servers-accept-a-request) identified two Windows connection names used by the Mi 4 kit when the APN is `ims`. This build tests the local interfaces that a Windows implementation would need.
 
-**The app only performs local lookups.** No IMS polling, subscriptions, server registration, APN changes, calls or messages. It does not enable VoLTE. The private driver interfaces have been tested in ARM emulation with the [two stock RM-892 drivers](../analysis.md#reading-service-versions-and-ipc-nodes). Physical-device behavior and access permissions are unverified.
+**This unsigned development build does not enable VoLTE.** It selects candidate handles without acquiring a connection. It tests two IPC notifications on an unadvertised handle. It sends no modem requests, registers no server, changes no APNs and makes no calls. Its private Windows interfaces have been tested only in emulation.
 
 ## Run
 
-1. Close 0.6 and leave it installed. Extract the ZIP on the PC, keeping the APPX intact. Unlock the phone and connect it over USB.
-2. Select **Update** in the same WP8.1 deployment tool used for 0.6. With the WP8.1 SDK installed, [update.cmd](update.cmd) does this via AppDeployCmd. If updating fails, keep the installed version and record the error.
-3. Leave the phone in its normal state with the radio on. Launch **Lumia QMI Probe** once. Capture the single dialog, including any error codes. No web page, change to Wi-Fi, call or log extraction is needed.
+1. Close 0.7 and leave it installed. Extract the ZIP on the PC. Keep the APPX intact. Connect the unlocked phone over USB.
+2. Select **Update** in the same WP8.1 deployment tool used for 0.7. With the WP8.1 SDK installed, [update.cmd](update.cmd) does this through AppDeployCmd. If the update fails, keep 0.7 installed and record the error.
+3. Leave the phone in its normal state with the radio on. Launch **Lumia QMI Probe** once and capture the single dialog. No call, web test, change to Wi-Fi or log extraction is needed.
 
 ## Read the screen
 
-| Column | Meaning |
+| Row | Meaning |
 |---|---|
-| Service | IMS settings, IMSA registration and service status, RTP media, DCM data connection management, DSD data system determination, PDC persistent configuration, VOICE, NAS network, WMS messaging, WDS data and DMS device management |
-| QMUX | Cached major.minor, in decimal. `0.0` means no nonzero version was read. `n/a` for DCM is deliberate because 0x302 is outside the one-byte QMUX service namespace |
-| IPC | `N` and the first matching processor number. `+` means multiple matches. `-` means no entry returned for the requested major version. A different version or unavailable route is still possible |
-| Either | `E` and a Windows error, including E5 for access denied. The app also uses E13 for malformed replies. An error leaves the value unknown |
+| IMSA, DCM and RTP | The IPC lookup accepts all versions. The first match shows major version and processor number. `+` means multiple entries. A dash means no entry was returned at that instant. IMSA is the control. |
+| IPC open | Whether Windows allowed a new asynchronous, read/write IPC handle. The app never sends a packet through it. |
+| Event wait, Data wait | `cancelled` means Windows accepted the request and confirmed cancellation. `ready` means it finished immediately or before cancellation completed. The app does not read an event or payload. `-` means skipped. |
+| CM | Loading and initializing Windows Connection Manager. `E5` is access denied. `E127` can mean a missing export. |
+| Internet, Dummy | Comparison names `Internet` and `IMS-probe.invalid-v4`. Internet is a trial name with no guaranteed match. A handle for Dummy would make fallback selection plausible. |
+| IMS-ims-v4, IMS-ims-v6 | Windows candidate lookups for a literal `ims` APN. `handle` requires a zero result and a valid handle. `no handle` means zero without one. `C` gives the raw nonzero candidate result. |
+| Errors | `E` is a Windows or local validation error. `E996` means a pending wait had no final result within the observation window. `R` is the session requirements result. `X` is the session close result. A session setup or cleanup failure skips later names. |
 
-The earlier `0.0` and `1.16` denoted transport and instance. The **QMUX** column here means a protocol version. The **IPC** column gives a processor number. None of these measures IMS registration, voice service or call success.
+Exit 0 means the control was visible, both waits finished and the probe issued all candidate queries with successful session setup and cleanup. A nonzero candidate result is still a completed query. Exit 1 means incomplete checks. Exit 15 means the local report could not be opened after an otherwise complete run.
 
-Exit 0 means lookups completed and three controls were visible (NAS major 1 in QMUX, IMS and IMSA in IPC). Exit 1 means a control was missing or a lookup failed. Exit 12 means no positive entry on either path. Exit 15 means the local log was unavailable after an otherwise complete run.
+A handle alone cannot establish which APN would be selected, successful activation, IMS registration or voice service. No candidate could also reflect the name, access policy or current connection state. Compare the four rows together.
 
-## Interface and privacy
+## Implementation and privacy
 
-[The fixed list](src/catalog.c) uses two discovery operations already present in the stock Qualcomm client. The worker opens fresh read-access handles, requests the version on QMUX link zero or up to eight IPC matches, validates the returned sizes and closes the handles. It matches the low version byte, requesting major 2 for VOICE and 1 for the other services. IPC queries keep full 32-bit IDs. The 0.7 binaries omit the QMI request and event code.
+[The worker](src/host.c) uses the stock IPC directory lookup with a zero version mask. It submits the two notification requests used by the 1520 server, [cancels](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex) only its own pending requests and checks [completion](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult) separately. Each event wait has a 1.5 second limit. An unresolved request retains its event and buffers until process exit. No name registration or packet handling code is included.
 
-The app keeps only numeric service information, first node, counts and errors in its local log and debugger output. No ports, raw frames, network or subscriber identifiers, other app data, or uploads. Logs use `LumiaQmiProbe-xxxxxxxx.txt` under LocalState with a temporary-folder fallback. Existing reports are left untouched.
+The app resolves six functions from the system copy of `CmNet.dll`. Each fixed selector gets a new session with the [925 helper's criteria](../analysis.md#testing-the-windows-prerequisites). The app closes the session without acquiring a connection or reading its configuration. It never loads donor code.
+
+The local log and debugger output contain numeric results, lookup indices, first node and counts. No ports, raw handles, credentials, subscriber identifiers, profile contents or uploads. A new `LumiaQmiProbe-xxxxxxxx.txt` report goes in LocalState with a temporary-folder fallback. Existing reports are left untouched.
 
 ## Build and test
 
@@ -44,6 +49,6 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. Both programs and the APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only version 0.7 is packaged. The standalone executable also runs on ARM. Legacy, Status, Controls and Events remain regression targets for 0.3 through 0.6.
+Only 0.8 is packaged. The standalone utility runs on ARM. Legacy, Status, Controls, Events and Catalog are regression targets for 0.3 through 0.7.
 
-The [catalog tests](tests/test_catalog.py) check every lookup, dialog and error path including malformed, missing and inaccessible results. With the optional inputs, [driver tests](tests/test_directory.py) pass the built app's lookups through the 925's real ARM handlers using synthetic tables. Separate [server tests](tests/test_server.py) cover callback failures and donor service name registration in isolated VMs. No firmware, service code or phone log is bundled in the APPX.
+[App tests](tests/test_host.py) cover cleanup, access errors, cancellation races, wildcard lookups and candidate outcomes. The [driver tests](tests/test_directory.py) reproduce the 0.7 screen from synthetic inputs. Separate [server](tests/test_server.py) and [callback](tests/test_callbacks.py) tests use isolated VMs. The app and source distribution exclude OEM binaries and phone logs.

@@ -125,5 +125,27 @@
     ],
     "sha256": "96007ad36b84311d2d02fc3aeb1bc9784185ab7124f89ecf134100bb1fb23413",
     "probe_only": true
+  },
+  "925sg/CmNet.dll": {
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        820477952,
+        91912
+      ]
+    ],
+    "sha256": "be61946ca6fceac8c39380b7ac8538afa2b99a3bf2534d738f50bde8498eb3ec"
+  },
+  "925sg/CmOemUtil.dll": {
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        820576256,
+        28672
+      ]
+    ],
+    "sha256": "e8660fcd6b106db94560f5238b88276f4a7deb5ef681af3a88c6576eeb95900d"
   }
 }

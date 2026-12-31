@@ -15,6 +15,7 @@ WIN U32 GetSystemDirectoryW(Wide *, U32);
 WIN Handle LoadLibraryExW(const Wide *, Handle, U32);
 WIN void *GetProcAddress(Handle, const char *);
 WIN Handle CreateFileW(const Wide *, U32, U32, void *, U32, U32, Handle);
+WIN U32 DeviceIoControl(Handle, U32, const void *, U32, void *, U32, U32 *, void *);
 WIN U32 WriteFile(Handle, const void *, U32, U32 *, void *);
 WIN U32 FlushFileBuffers(Handle);
 WIN U32 GetTickCount(void);
@@ -29,12 +30,17 @@ typedef struct {
     Wide id[9];
 } Previous;
 
-#if STATUS_PROBE == 7
+#if STATUS_PROBE >= 7
 #include "catalog.h"
+#endif
+#if STATUS_PROBE == 8
+#include "host.h"
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 7
+#if STATUS_PROBE == 8
+    Host host;
+#elif STATUS_PROBE == 7
     Catalog catalog;
 #else
     Summary summary;

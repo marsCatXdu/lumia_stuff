@@ -31,7 +31,7 @@ SERVERS = [
 
 
 class Catalogue(Phone):
-    variant = ""
+    variant = "Catalog"
 
     def __init__(self, case="normal", app=True):
         super().__init__(case, app)

@@ -55,7 +55,7 @@ static void open_log(const Wide *folder) {
     run->file_error = file == BAD ? GetLastError() : 0;
 }
 
-#if STATUS_PROBE != 7
+#if STATUS_PROBE < 7
 static int load(Client *client) {
     Wide path[PATH_CAP];
     U32 n = GetSystemDirectoryW(path, PATH_CAP);
@@ -105,7 +105,10 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 7
+#if STATUS_PROBE == 8
+    write_line("LumiaQmiProbe 0.8 | WP8.1 ARM | local host checks | decimal");
+    run->exit_code = check_host(write_line, &run->host);
+#elif STATUS_PROBE == 7
     write_line("LumiaQmiProbe 0.7 | WP8.1 ARM | local service lookup | decimal");
     run->exit_code = read_catalog(write_line, &run->catalog);
 #else

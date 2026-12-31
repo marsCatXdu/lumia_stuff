@@ -208,11 +208,48 @@ The [test](probe/tests/test_server.py) runs each original call site to its impor
 
 This establishes compatibility at **local name registration** only. The test does not load the donor services on WP8.1, execute a real data activation, process media, or show that the modem requests either service. DCM exceeds the one-byte QMUX namespace. Looking up its low byte there would query DMS by mistake.
 
+### Probe 0.7 on the RM-892
+
+**The handset advertises both IMS interfaces at 1.0. Their previous Q3 replies still leave IMS registration unknown.** [Probe 0.7](https://github.com/marsCatXdu/lumia_stuff/tree/78e439879285b89f53e1be4584acdb4b919a7fcf/volte/probe) returned Exit 0. The [screen regression](probe/tests/test_directory.py) supplies synthetic ports and reconstructs all twelve lines through both stock drivers.
+
+| Service | Cached QMUX version | IPC match |
+|---|---|---|
+| IMS settings | 1.0 | Node 0 |
+| IMSA status | 1.0 | Node 0 |
+| RTP | 0.0 | None for v1 |
+| DCM | Skipped | None for v1 |
+| DSD and PDC | 0.0 each | None for v1 |
+| VOICE | 2.1 | None for v2 |
+| NAS, WMS, WDS, DMS | 1.25, 1.10, 1.23, 1.13 | None for v1 |
+
+N0 identifies the first returned IPC processor. If this firmware uses the factory Windows ID of 1, both entries are remote from Windows. The node number cannot identify the implementation. A 0.0 pair supplies no positive QMUX version evidence. The missing IPC matches are scoped to the requested major and instant. VOICE and NAS illustrate why a negative IPC lookup alone cannot exclude a working service on another transport.
+
+For comparison, the [1520 GB host tables](results/services.csv) declare IMS 1.23 and IMSA 1.10. The Mi 4 daemon has IMS 1.30, DSD 1.5, NAS 1.106 and VOICE 2.39. These are host definitions. The phone's cached versions are service protocol numbers, separate from the IDL library versions 4 and 6 and the transport.instance pairs used through 0.6. No minimum version for working VoLTE follows from those differences.
+
+### What happens after the Mi 4 servers accept a request
+
+The [callback tests](probe/tests/test_callbacks.py) pass synthetic 0x20 requests through the original 1520 QCSI decoder using the Mi 4 descriptors. A separate VM runs each donor's connection and request callbacks with the decoded body. The tests intercept the outgoing response and indication calls, then re-encode their bodies with QCSI. Each server returns an immediate response with result and error both zero before its modeled backend reports an outcome.
+
+| Test | Donor operations observed | Later indication in the failure case |
+|---|---|---|
+| [DCM PDP activation](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_dcm_v01.h#L218-L339) | For APN `ims`, IMS type, LTE and synthetic profile 6, the donor requests `IMS-ims-v4` or `IMS-ims-v6`. Each forced failure produced four total calls to the activation stub for that family. | PDP ID 1, result 0, error 13, no address |
+| [RTP initialization](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_rtp_v01.h#L907-L972) | The donor calls its registration routine after replying. Returning 1 from the stub produces an indication. Returning 0 gives no indication before this callback returns. | Status 1, no application ID |
+
+The linked headers provide field names. The tested layouts come from the pinned binaries. DCM startup at 0x8BAE–0x8C26 sets the variable at 0x20B08 to 1. The handler at 0x31E0 checks that value after replying. Omitting that initialization in a separate run yields the same indication with **zero** attempts to reach Windows. The deactivation handler calls the variable `DatadCapability`. Keep the unusual result/error pair intact. This indication is distinct from the phone's Q3 and can occur without any carrier interaction.
+
+RTP startup installs its dispatcher at 0x2788C. The connection callback installs a second function, which receives internal operation 0x94 from initialization. The test models the media registration call at 0x9ED8. No voice codec, audio path or RTP stream ran. Both experiments omit full service startup and substitute local stubs for OS, logging, allocation and transport operations. Neither demonstrates that the S4 modem actually calls these servers.
+
+### Testing the Windows prerequisites
+
+The RM-892 `CmOemUtil.dll` export at 0x124C creates a session and supplies the 20-byte criteria record `{4,1,3,2,1}`. It passes the supplied name to `CmGetFirstCandidateConnection` at 0x12C8. With a synthetic successful candidate the VM stops at the separate `CmAcquireConnection` call at 0x12D2. With a simulated failure and null output the original code closes the session and deinitializes. The [test](probe/tests/test_callbacks.py) also checks the six required exports against the pinned 925 `CmNet.dll`. Selection results and access policy are simulated.
+
+[Probe 0.8](probe/) uses only the selection part. It makes one fresh session per fixed string, closes each without acquiring a connection and keeps only status and presence. The two IMS names assume the literal test APN. `Internet` is a comparison name with no guaranteed match. `IMS-probe.invalid-v4` checks whether a made-up name also returns a handle. A candidate could be a fallback. No result identifies a configured APN or establishes network reachability.
+
+The [IPC test](probe/tests/test_host.py) runs the app's zero-mask directory requests and both unadvertised notification requests through the real 925 driver in emulation. Version 2 and 3 test entries exercise the broader lookup. At 0x9F6E and 0x9F18 the driver forwards the waits to its event and data queues. Queueing and cancellation in Windows are modeled. No service name is registered on the phone.
+
 ### Next decision
 
-Use the [single 0.7 screen](probe/) to compare DCM and RTP ownership with IMS, IMSA and the service versions. The [service tables](results/services.csv) give useful reference points. The 1520 radio library declares IMS 1.23 and IMSA 1.10. The Mi 4 QMI daemon declares IMS 1.30, DSD 1.5, NAS 1.106 and VOICE 2.39. These host versions do not impose verified minimum requirements.
-
-If DCM or RTP is present, identify the owner before considering a replacement. If neither is visible while IMS and IMSA are on a different node from Windows, the next host experiment is to exercise the donor callbacks with modeled connection and media backends. A missing entry alone cannot establish a modem dependency. If the version data cannot be reconciled with the Windows view, check an independent transport before considering any configuration change.
+A visible DCM or RTP owner needs identification first. With neither visible, successful waits would justify building a local service loop in the VM. Evidence that the S4 requests either service is still required before attributing Q3 to a missing Windows component. If a specific IMS selector returns a handle while the dummy fails, check how Windows selected that candidate. If all names behave alike, the lookup cannot distinguish an IMS route. Do not infer a carrier rejection from a local result.
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
 
@@ -237,4 +274,4 @@ IMS registration, carrier acceptance and two-way LTE call audio each require sep
 
 I used HTTP ranges from [LumiaDB](https://lumiadb.com/developers), followed FFU block descriptors, GPT and the MainOS NTFS file table, and verified 9,970 retrieved 128 KiB blocks against the images’ embedded SHA-256 tables. These checks confirm consistency with the supplied tables. I did not validate the vendor certificate chain or download every block. Package versions above come from the internal MainOS manifest, cross-checked with `buildinfo.xml`. Some archive labels differ.
 
-The SYSTEM hive selected `WMRil.dll` in all twelve samples. The scan checked 32-bit service objects, their counts, sorted message IDs and table pointers. This identifies compiled definitions. A definition does not establish that a driver calls it or the modem implements it. Emulation supplied only memory and C runtime operations for the tested functions. It did not boot Windows, run the entire IMS service, emulate the modem or contact a carrier.
+The SYSTEM hive selected `WMRil.dll` in all twelve samples. The scan checked 32-bit service objects, their counts, sorted message IDs and table pointers. This identifies compiled definitions. A definition does not establish that a driver calls it or the modem implements it. The original descriptor experiment modeled memory and C runtime operations. Later callback and driver tests also model the OS operations described above. It did not boot Windows, run the entire IMS service, emulate the modem or contact a carrier.

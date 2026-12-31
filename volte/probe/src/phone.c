@@ -73,7 +73,55 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE == 7
+#if STATUS_PROBE == 8
+static void status_code(const Wide *kind, U32 code) {
+    if (!code) add(L"OK");
+    else {
+        add(kind);
+        if (code & 0x80000000u) { add(L"-"); number(0u-code); }
+        else number(code);
+    }
+}
+static void format_status(void) {
+    const Host *h=&app.host;
+    static const Wide *const labels[]={L"IMSA", L"DCM", L"RTP"};
+    static const Wide *const names[]={L"Internet", L"Dummy", L"IMS-ims-v4", L"IMS-ims-v6"};
+    add(L"IPC any version");
+    for (U32 i=0; i<3; ++i) {
+        const CatalogRow *r=&h->directory[i];
+        add(L"\n"); add(labels[i]); add(L"   ");
+        if (r->ipc_error) status_code(L"E",r->ipc_error);
+        else if (!r->count) add(L"-");
+        else {
+            add(L"v"); number(r->ipc_major); add(L"  N"); number(r->node);
+            if (r->count>1) add(L"+");
+        }
+    }
+    add(L"\nIPC open  "); status_code(L"E",h->open_error);
+    for (U32 i=0; i<2; ++i) {
+        const Notification *n=&h->wait[i];
+        add(i ? L"\nData wait  " : L"\nEvent wait  ");
+        if (n->error) status_code(L"E",n->error);
+        else if (!n->issued) add(L"-");
+        else add(n->aborted ? L"cancelled" : L"ready");
+    }
+    add(L"\nCM ");
+    if (h->load_error) status_code(L"E",h->load_error);
+    else if (!h->init) add(L"init failed");
+    else add(L"OK");
+    add(L"   Exit "); number(app.exit_code);
+    for (U32 i=0; i<4; ++i) {
+        const Candidate *c=&h->cm[i];
+        add(L"\n"); add(names[i]); add(L"  ");
+        if (!h->init || !c->attempted) add(L"-");
+        else if (!c->session) status_code(L"E",c->error);
+        else if (c->requirements) status_code(L"R",c->requirements);
+        else if (c->result) status_code(L"C",c->result);
+        else add(c->found ? L"handle" : L"no handle");
+        if (c->close) { add(L" X"); number(c->close); }
+    }
+}
+#elif STATUS_PROBE == 7
 static void format_status(void) {
     add(L"QMUX / IPC    Exit "); number(app.exit_code);
     if (!app.saved) { add(L"  Log "); number(app.file_error); }
@@ -381,7 +429,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 7
+#if STATUS_PROBE == 8
+        rc=show(dispatcher,L"Lumia QMI Probe 0.8");
+#elif STATUS_PROBE == 7
         rc=show(dispatcher,L"Lumia QMI Probe 0.7");
 #elif STATUS_PROBE == 6
         rc=show(dispatcher,L"Lumia QMI Probe 0.6");

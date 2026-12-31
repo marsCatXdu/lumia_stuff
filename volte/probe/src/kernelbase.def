@@ -3,6 +3,9 @@ EXPORTS
 CloseHandle
 CreateFileW
 DeviceIoControl
+CreateEventW
+CancelIoEx
+GetOverlappedResult
 CreateThread
 ExitProcess
 FlushFileBuffers

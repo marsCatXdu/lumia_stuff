@@ -211,6 +211,47 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(phone.calls, LOOKUPS)
         self.assertEqual(phone.exit, 0)
 
+    def test_rm892_screen(self):
+        # Synthetic CTL records and ports reproduce only the displayed fields.
+        versions = {
+            18: (1, 0),
+            33: (1, 0),
+            9: (2, 1),
+            3: (1, 25),
+            5: (1, 10),
+            1: (1, 23),
+            2: (1, 13),
+        }
+        drivers = {
+            QMUX: Qmux(versions),
+            IPC: Ipc([(18, 1, 0, 45678), (33, 1, 0, 45679)]),
+        }
+
+        class Baseline(Catalogue):
+            def lookup(self, code, request, capacity):
+                return drivers[code].query(code, request, capacity)
+
+        phone = Baseline()
+        phone.execute()
+        self.assertEqual(phone.calls, LOOKUPS)
+        self.assertEqual(
+            phone.msg.splitlines(),
+            [
+                "QMUX / IPC    Exit 0",
+                "IMS   1.0   N0",
+                "IMSA   1.0   N0",
+                "RTP   0.0   -",
+                "DCM   n/a   -",
+                "DSD   0.0   -",
+                "PDC   0.0   -",
+                "VOICE   2.1   -",
+                "NAS   1.25   -",
+                "WMS   1.10   -",
+                "WDS   1.23   -",
+                "DMS   1.13   -",
+            ],
+        )
+
     def test_shared_cache(self):
         driver = Qmux({18: (1, 261), 33: (1, 7)})
         for link in range(6):
