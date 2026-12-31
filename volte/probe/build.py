@@ -8,6 +8,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
+from itertools import product
 from pathlib import Path
 
 import ziglang
@@ -25,19 +26,20 @@ def compile_arm():
     BUILD.mkdir(exist_ok=True)
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
-    # Preserve the two 0.3 executables as regression targets. Only the
-    # focused status app goes into the update package.
-    for phone, legacy in ((False, True), (True, True), (False, False), (True, False)):
+    # Keep 0.3 and 0.4 as regression targets. Package only the current app.
+    for variant, phone in product(("Legacy", "Status", ""), (False, True)):
         flags = ["-DPHONE_APP"] if phone else []
-        if not legacy:
-            flags.append("-DSTATUS_PROBE")
+        if variant != "Legacy":
+            flags.append(
+                "-DSTATUS_PROBE=4" if variant == "Status" else "-DSTATUS_PROBE=5"
+            )
         objects = []
         for src in (
             ["platform", "probe", "phone", "history"]
             if phone
             else ["platform", "probe"]
         ):
-            if src == "history" and not legacy:
+            if src == "history" and variant != "Legacy":
                 continue
             path = "build/" + ("app_" if phone else "") + src + ".obj"
             tool(
@@ -58,7 +60,7 @@ def compile_arm():
                 path,
             )
             objects.append(path)
-        name = "LumiaQmiProbe" + ("Legacy" if legacy else "") + ("App" if phone else "")
+        name = "LumiaQmiProbe" + variant + ("App" if phone else "")
         ui = (
             ["/appcontainer", "/subsystem:windows,6.03", "build/combase.lib"]
             if phone

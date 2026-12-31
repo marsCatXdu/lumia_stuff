@@ -122,7 +122,7 @@ def response(sid, msg, request=b""):
 class Phone:
     """Marshal calls across the ARM register/stack boundary. Test cases set the replies."""
 
-    legacy = True
+    variant = "Legacy"
 
     def __init__(self, case="ok", app=False):
         self.case = case
@@ -140,9 +140,7 @@ class Phone:
         self.history = []
         self.old_index = 0
         self.old_reads = []
-        name = (
-            "LumiaQmiProbe" + ("Legacy" if self.legacy else "") + ("App" if app else "")
-        )
+        name = "LumiaQmiProbe" + self.variant + ("App" if app else "")
         self.pe = pefile.PE(str(BUILD / (name + ".exe")))
         self.u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         # Windows ARM enables VFP/NEON. Clang uses it to initialize structures.
@@ -697,7 +695,7 @@ class Tests(unittest.TestCase):
                     ],
                 )
             manifest = ET.fromstring(z.read("AppxManifest.xml"))
-            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.4.0.0")
+            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.5.0.0")
             self.assertEqual(
                 z.read("LumiaQmiProbeApp.exe"),
                 (BUILD / "LumiaQmiProbeApp.exe").read_bytes(),

@@ -104,14 +104,38 @@ static void format_status(void) {
         add(app.missing_export ? L"Missing QMI function." : L"Cannot load qccium8960.dll.");
         add(L"\nWindows error "); number(app.loader_error);
     } else if (!s->opened) {
+#if STATUS_PROBE == 5
+        add(L"Services "); number(s->listed); add(L"/5");
+        add(L"\nLookup N/V/I/A/W ");
+        error_code(r[NAS].lookup); add(L"/"); error_code(r[VOICE].lookup);
+        add(L"/"); error_code(r[IMS].lookup); add(L"/"); error_code(r[IMSA].lookup);
+        add(L"/"); error_code(r[WMS].lookup);
+#else
         add(L"Services "); number(s->listed); add(L"/4");
         add(L"\nNAS/WDS/WMS/IMSA ");
         error_code(r[NAS].lookup); add(L"/"); error_code(r[WDS].lookup);
         add(L"/"); error_code(r[WMS].lookup); add(L"/"); error_code(r[IMSA].lookup);
+#endif
     } else {
         const Route *a=&r[IMSA].routes[0];
         add(L"LTE "); number(s->lte); add(L"   V/I/D ");
         number(s->lte_voice); add(L"/"); number(s->lte_ims); add(L"/"); number(s->lte_domain);
+#if STATUS_PROBE == 5
+        const Route *ims=&r[IMS].routes[0], *wms=&r[WMS].routes[0];
+        add(L"\nNAS "); outcomes(r[NAS].routes[0].reads,3);
+        add(L"   Net/PS "); number(s->reg); add(L"/"); number(s->ps);
+        add(L"\nRAT "); number(s->rat); add(L"   V/S ");
+        number(s->prefer_voice); add(L"/"); number(s->prefer_sms);
+        add(L"\nVoice D/T "); outcomes(r[VOICE].routes[0].reads,2);
+        add(L"\nPref "); number(s->preference[0]); add(L"   T field "); number(s->tty_field[1]);
+        add(L"\nIMS "); endpoint(&r[IMS],0); add(L" "); outcomes(ims->reads,2);
+        add(L"  Flag "); number(ims->volte);
+        add(L"\nWMS "); endpoint(&r[WMS],0); add(L" "); outcomes(&wms->reads[1],2);
+        add(L"\nReady "); outcomes(wms->reads,1); add(L"/"); outcomes(&wms->reads[3],1);
+        add(L"   "); number(s->sms_ready[0]); add(L"/"); number(s->sms_ready[1]);
+        add(L"\nSMS reg "); number(s->wms_registered); add(L"  Type "); number(s->wms_type);
+        add(L"  Net "); number(s->wms_network);
+#else
         add(L"   SMS "); number(s->lte_sms);
         add(L"\nNAS "); outcomes(r[NAS].routes[0].reads,2); add(L"   Net "); number(s->reg);
         add(L"\nCS/PS "); number(s->cs); add(L"/"); number(s->ps);
@@ -122,6 +146,7 @@ static void format_status(void) {
         add(L"\nSMS reg "); number(s->wms_registered); add(L"   Type/cap ");
         number(s->wms_type); add(L"/"); number(s->wms_cap);
         add(L"\nWMS net "); number(s->wms_network); add(L"   LTE pref "); number(s->sms_pref);
+#endif
         add(L"\nIMSA "); endpoint(&r[IMSA],0); add(L" "); outcomes(a->reads,2);
         if (a->reg_status!=UNKNOWN) { add(L"\nState "); number(a->reg_status); }
         else { add(L"\nReg "); number(a->registered); }
@@ -295,7 +320,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#ifdef STATUS_PROBE
+#if STATUS_PROBE == 5
+        rc=show(dispatcher,L"Lumia QMI Probe 0.5");
+#elif STATUS_PROBE == 4
         rc=show(dispatcher,L"Lumia QMI Probe 0.4");
 #else
         rc=show(dispatcher,L"Lumia QMI Probe 0.3");

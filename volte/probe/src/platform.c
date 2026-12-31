@@ -86,7 +86,9 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#ifdef STATUS_PROBE
+#if STATUS_PROBE == 5
+    write_line("LumiaQmiProbe 0.5 | WP8.1 ARM | GET only | decimal");
+#elif STATUS_PROBE == 4
     write_line("LumiaQmiProbe 0.4 | WP8.1 ARM | GET only | decimal");
 #else
     write_line("LumiaQmiProbe 0.3 | WP8.1 ARM | GET only | decimal");

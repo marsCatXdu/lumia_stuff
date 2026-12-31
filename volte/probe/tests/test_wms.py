@@ -7,6 +7,7 @@ import unittest
 import pefile
 from test_arm import REGS, tlv
 from test_idl import DLL, HASH, RADIO, RADIO_HASH, initialize, scan_bytes
+from test_status import error
 from unicorn import (
     UC_ARCH_ARM,
     UC_HOOK_CODE,
@@ -86,10 +87,21 @@ class StockWms(unittest.TestCase):
             (registered, (0x81000001, 0, 0)),
             (b"", (0x81000001, 0, 0)),
         ]
-        for fields, expected in cases:
-            with self.subTest(fields=fields):
+        replies = [(ok + fields, expected) for fields, expected in cases]
+        # The WMS helper leaves both output variables untouched on error.
+        # Check both the reported device error and a network error control.
+        for code, qmi_name, rc, ril_name in [
+            (52, "QMI_ERR_DEVICE_NOT_READY_V01", 0x81000047, "RIL_E_NOTREADY"),
+            (53, "QMI_ERR_NETWORK_NOT_READY_V01", 0x81000013, "RIL_E_NONETWORKSVC"),
+        ]:
+            for rva, arg, name in [(0xE8728, code, qmi_name), (0xE8C60, rc, ril_name)]:
+                ptr = call(cpu, image + rva, [arg])
+                expected = (name + chr(0)).encode("utf-16le")
+                self.assertEqual(bytes(cpu.mem_read(ptr, len(expected))), expected)
+            replies.append((error(code), (rc, 0xFF, 0xFFFFFFFF)))
+        for blob, expected in replies:
+            with self.subTest(blob=blob):
                 src, dst = STOP + 0x2000, STOP + 0x3000
-                blob = ok + fields
                 codec.mem_write(src, blob)
                 codec.mem_write(dst, bytes(20))
                 codec.mem_write(SP, struct.pack("<III", len(blob), dst, 20))

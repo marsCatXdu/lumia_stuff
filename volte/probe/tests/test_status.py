@@ -3,7 +3,7 @@
 import struct
 import unittest
 
-from test_arm import Phone, response, tlv
+from test_arm import Phone, response, tlv, word
 from test_stock import DLL, StockPhone
 
 REQUESTS = [
@@ -42,10 +42,32 @@ def status_response(sid, msg, request):
     return response(sid, msg)
 
 
+def working_data(sid, msg):
+    # Synthetic, minimal payloads consistent with the visible fields.
+    # The unreported values and APN are arbitrary test data.
+    return {
+        (3, 0x4D): OK
+        + tlv(0x14, b"\2\2\1")
+        + tlv(0x21, b"\1")
+        + tlv(0x29, b"\1")
+        + tlv(0x2A, word(3)),
+        (3, 0x24): OK + tlv(1, bytes([1, 1, 1, 2, 1, 8])),
+        (1, 0x22): OK + tlv(1, b"\1\0"),
+        (1, 0x85): OK + tlv(0x10, b"PRIVATE.APN") + tlv(0x11, b"\0") + tlv(0x12, b"\1"),
+        (5, 0x48): error(52),
+        (5, 0x4A): error(52),
+        (5, 0x51): OK,
+        (33, 0x20): error(3),
+        (33, 0x21): error(3),
+    }[sid, msg]
+
+
 class StatusPhone(Phone):
-    legacy = False
+    variant = "Status"
 
     def payload(self, sid, msg):
+        if self.case == "working-data":
+            return working_data(sid, msg)
         if self.case == "errors":
             return error(3)
         if self.case == "mixed":
@@ -86,11 +108,18 @@ class StatusPhone(Phone):
             self.u.mem_write(p[0], blob)
             self.put(p[2], len(blob))
             return 0
-        return super().dispatch(name, a, b, c, d, p)
+        rc = super().dispatch(name, a, b, c, d, p)
+        if (
+            name == "qmi_client_get_service_list"
+            and self.case == "working-data"
+            and self.get(a + 8) == 5
+        ):
+            self.put(b, 0x100101)  # WMS transport 1, instance 16
+        return rc
 
 
 class StockStatus(StockPhone):
-    legacy = False
+    variant = "Status"
     respond = staticmethod(status_response)
 
 
@@ -127,6 +156,23 @@ class StatusTests(unittest.TestCase):
                     "GETs 6/9",
                 ],
             ),
+            (
+                "working-data",
+                1,
+                [
+                    "LTE 2   V/I/D 1/1/3   SMS ?",
+                    "NAS OK/OK   Net 1",
+                    "CS/PS 1/1   WDS OK/OK",
+                    "Link 1   Attach=ims 0",
+                    "IP 0   OTA 1",
+                    "WMS 1.16 Q52/Q52/OK",
+                    "SMS reg ?   Type/cap ?/?",
+                    "WMS net ?   LTE pref ?",
+                    "IMSA 0.0 Q3/Q3",
+                    "Reg ?   Voice ?/?",
+                    "GETs 5/9   Exit 1",
+                ],
+            ),
             ("absent", 0, ["SMS reg ?   Type/cap 0/1", "WMS net ?   LTE pref ?"]),
             ("zero", 0, ["SMS reg 0   Type/cap ?/?", "WMS net 0   LTE pref 0"]),
             (
@@ -161,7 +207,7 @@ class StatusTests(unittest.TestCase):
                 self.assertLessEqual(max(map(len, p.msg.splitlines())), 32)
                 for row in rows:
                     self.assertIn(row, p.msg)
-                if case in ("ok", "two-routes", "mixed"):
+                if case in ("ok", "two-routes", "mixed", "working-data"):
                     self.assertEqual(p.requests, REQUESTS)
                     self.assertEqual(p.seen, [3, 1, 33, 5])
                     self.assertEqual(p.opens, [3, 1, 33, 5])

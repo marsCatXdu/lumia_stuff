@@ -1,36 +1,35 @@
-# Lumia QMI Probe 0.4 for Windows Phone 8.1
+# Lumia QMI Probe 0.5 for Windows Phone 8.1
 
-A single-screen diagnostic for the Lumia 925 RM-892. The stock 925 Windows radio library uses the Wireless Messaging Service (WMS) to check IMS messaging status. [The offline experiment](../analysis.md#the-925-ims-status-command) reproduces that path. Version 0.4 reads the WMS fields alongside IMSA registration and voice availability.
-
-The [previous test](../analysis.md#probe-03-voice-and-data-controls) isolated a voice selector that failed in both requests containing it. Mobile data worked while the probe's WDS client showed no active connection. This version also checks network attachment independently of that client.
+A read-only diagnostic for the Lumia 925 RM-892. [Version 0.4](../analysis.md#probe-04-with-working-mobile-data) returned two messaging errors while mobile data worked. Version 0.5 checks general SMS readiness immediately before and after those reads. It also repeats the [Mi 4 voice domain request](../analysis.md#what-the-mi-4-daemon-does-with-these-replies) and a separate TTY control in the same run. It cannot enable VoLTE.
 
 ## Run
 
-1. Keep version 0.3 installed. Close the app, connect the phone over USB and unlock the screen. Extract the ZIP. Leave the APPX intact.
-2. Run [update.cmd](update.cmd) next to `LumiaQmiProbe.appx`, or select **Update** in the WP8.1 deployment tool. The script only calls the WP8.1 SDK's `AppDeployCmd.exe /update`. If it fails, retain the installed version and record the error. For a first installation, use your existing WP8.1 deployment tool in Deploy mode.
-3. Keep the same SIM and, if possible, the same working LTE data connection with Wi-Fi off. Launch **Lumia QMI Probe**. Wait for one dialog and capture it. Dismiss to exit. The screen can be blank during requests. Each request has a two-second timeout plus client setup and release time.
+1. Keep 0.4 installed. Close the app, unlock the phone and connect over USB. Extract the ZIP on the PC. Leave the APPX intact.
+2. Use **Update** in the same WP8.1 tool that deployed 0.4. Alternatively, [update.cmd](update.cmd) next to `LumiaQmiProbe.appx` calls the WP8.1 SDK's `AppDeployCmd.exe /update` if available. If the update fails, keep the installed version and record the error. Use Deploy mode for a first installation.
+3. Use the same SIM, switch off Wi-Fi and check that a fresh page loads on LTE. Launch **Lumia QMI Probe** and capture the single dialog. Dismiss to exit. The screen can be blank while the app waits for replies. Each request has a two-second timeout plus client setup and release time.
 
-The ARM package is an unsigned development build. Its product identity and publisher match 0.3. The VM checks the code paths and packaging. Deployment and live 0.4 results remain untested.
+The unsigned ARM development package retains the 0.4 product identity and publisher. Version 0.5 has been tested in emulation only.
 
 ## Read the screen
 
-`OK` means a successful result, `Qn` a QMI error, `Tn` a transport error, `bad` an invalid result and `-` a skipped request. A missing or unusable field shows `?`. A zero is a returned value. The table uses hexadecimal message IDs and decimal values.
+`OK` indicates a successful result, `Qn` a QMI error, `Tn` a transport error, `bad` an invalid result and `-` a skipped request. An unavailable or unusable field shows `?`. Zero is a returned value. Message IDs below are hexadecimal. Displayed numbers are decimal.
 
-| Row | Source and interpretation |
+| Row | Interpretation |
 |---|---|
-| LTE, V/I/D, SMS | NAS 4D. LTE service 2 means available. Voice support, IMS voice support, LTE voice domain and SMS domain follow. Domain 1 means IMS and 3 means 3GPP |
-| NAS, Net | Outcomes for 4D and 24. Network registration 1 means registered |
-| CS/PS, WDS | Circuit and packet attachment from NAS 24. Each is 0 unknown, 1 attached, 2 detached. WDS outcomes are 22 and 85 |
-| Link, Attach=ims | WDS 22 on this client (1 disconnected, 2 connected). WDS 85 exact case-insensitive match of the LTE attach APN to `ims`. A separate IMS connection may exist |
-| IP, OTA | WDS 85 IP support type 0 IPv4, 1 IPv6, 2 both. Over-the-air attach flag 0 no, 1 yes |
-| WMS | Transport.instance followed by outcomes for transport information 48, network registration 4A and domain preference 51 |
-| SMS reg, Type/cap | WMS 48 registration flag (0 no, 1 yes), transport type (0 IMS) and format capability (0 CDMA, 1 GW) |
-| WMS net, LTE pref | WMS 4A status (0 no service, 1 in progress, 2 failed, 3 limited, 4 full). WMS 51 LTE SMS preference (0 none, 1 IMS) |
-| IMSA | Transport.instance followed by registration 20 and service status 21 |
-| Reg or State, Voice | Legacy registration flag or newer state when supplied. IMSA voice service status and radio access technology are shown separately |
-| GETs, Exit | Successes divided by valid QMI results. Errors count as replies. At most nine requests |
+| LTE, V/I/D | NAS 4D. LTE 2 means available. The three values are LTE voice support, IMS voice support and LTE voice domain. Domain 1 means IMS, 3 means 3GPP |
+| NAS, Net/PS | Outcomes for 4D, 24 and 73. Net 1 means registered. PS 1 means attached |
+| RAT, V/S | NAS 73 radio technology (8 for LTE) and bits for voice and SMS preferring IMS |
+| Voice D/T | VOICE 41 outcomes for domain only and TTY only. Both use the same client |
+| Pref, T field | Domain preference from D (0 CS only, 1 PS only, 2 CS preferred, 3 PS preferred). T field 1 means T returned its field. The TTY setting itself is discarded |
+| IMS, Flag | Transport.instance and outcomes for 29 VoIP and 37 QIPCALL. Flag is the optional VoLTE setting from 37 |
+| WMS | Transport.instance and outcomes for messaging transport status 48 and network registration 4A |
+| Ready | WMS 5C results and readiness values before and after 48/4A. 0 means neither service ready, 1 means 3GPP, 2 means 3GPP2, 3 means both |
+| SMS reg, Type, Net | WMS 48 registration bit and transport (0 IMS). 4A network status (0 no service, 1 in progress, 2 failed, 3 limited, 4 full) |
+| IMSA | Transport.instance and outcomes for registration 20 and service status 21 |
+| Reg or State, Voice | Legacy registration flag or newer state when supplied. IMSA voice service status and radio technology are independent |
+| GETs, Exit | Successes divided by valid QMI results. Errors count as replies. At most 13 reads |
 
-**SMS reg 1 with Type 0 indicates IMS messaging registration.** This cannot establish voice registration, audio or a completed LTE call. If Type is missing, reporting the registration bit alone as IMS would be ambiguous. The app preserves the original optional fields. A failed IMSA call leaves the voice fields unknown.
+For example, `Ready OK/OK   1/1` together with `WMS 1.16 Q52/Q52` would mean 3GPP SMS was ready at both checks while the transport queries still reported device not ready. `0/0` would mean the SMS service reported itself unready both times. A change between samples makes timing relevant. `SMS reg 1` with `Type 0` indicates IMS messaging registration. None of these outcomes alone establishes voice registration.
 
 | Exit | Meaning |
 |---|---|
@@ -44,13 +43,13 @@ The ARM package is an unsigned development build. Its product identity and publi
 
 ## Interface and privacy
 
-The fixed allowlist uses NAS (03/1), WDS (01/1), IMSA (21/1) and WMS (05/1), given as service ID / protocol major. The first listed route that opens is used once per service. No additional transport is tried after a successful open. All nine GETs have empty bodies. Release failure stops the run.
+The fixed allowlist uses NAS (03/1), VOICE (09/2), IMS (12/1), IMSA (21/1) and WMS (05/1), given as service ID / protocol major. Each service uses the first listed endpoint that opens. Eleven GETs have empty bodies. Two VOICE GETs carry one field selector each. The [test plan](tests/test_controls.py) lists every request in order. Release failure stops the run.
 
 The probe never reads SMS contents, initiates registration, starts a data session, dials, edits profiles or writes modem configuration. It outputs selected numbers only, without APN strings, IP addresses, raw frames, subscriber or cell identifiers. It writes a new app-local report and debugger output, with no upload. Earlier reports are left alone. The screenshot is sufficient.
 
 The report is named `LumiaQmiProbe-xxxxxxxx.txt` in the app's LocalState folder, with a temporary-folder fallback. Normal USB media access can hide this folder. No changes to phone access are required.
 
-Field references include [WMS transport](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_messaging_service_v01.h#L2832-L2945), [SMS preference](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_messaging_service_v01.h#L3334-L3353), [NAS serving system](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/network_access_service_v01.h#L2179-L2229), [WDS attach](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L9940-L9974), [legacy IMSA](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_application_v01.c) and [libqmi IMSA](https://github.com/linux-mobile-broadband/libqmi/blob/main/data/qmi-service-imsa.json).
+Field references include [SMS readiness](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_messaging_service_v01.h#L4027-L4076), [WMS transport](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_messaging_service_v01.h#L2832-L2945), [voice domain](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/voice_service_v02.h#L5935-L5944), [NAS preference](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/network_access_service_v01.h#L12889-L12936), [NAS serving system](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/network_access_service_v01.h#L2179-L2229) and [IMSA](https://github.com/linux-mobile-broadband/libqmi/blob/main/data/qmi-service-imsa.json).
 
 ## Build and test
 
@@ -67,6 +66,6 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. Both programs and the APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-The build also generates two Legacy executables for the [0.3 regression tests](https://github.com/marsCatXdu/lumia_stuff/tree/ab22041c3adf2f036f4a3d14dbd231385d1b89ac/volte/probe). Only the 0.4 app goes into the package. The standalone 0.4 ARM executable performs the same queries and writes its report next to the executable when possible.
+Only 0.5 is packaged. The Legacy and Status binaries exercise the 0.3 and 0.4 regression tests. The standalone 0.5 ARM executable performs the same queries and writes its report next to the executable when possible.
 
-Tests check the APPX block hashes, execute both ARM builds with synthetic endpoints and verify the request sequence, decoder and UI. With factory inputs, they check the original QCCI client, the WMRil and qcmbb8960 message layouts and the 925 WMS status parser. No phone, Windows service or modem runs in the VM.
+Tests check APPX block hashes, ARM execution, request bodies, field decoding and the dialog. With the pinned inputs, they run the 925 QCCI raw client through an in-memory transport, verify the 925 WMS response layout and error mapping, and exercise the Mi 4 daemon's request builders and callbacks with synthetic replies. No Windows service or modem runs in the VM.

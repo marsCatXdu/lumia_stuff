@@ -77,7 +77,7 @@ The factory full configuration for each of 925 SG and 1520 SG contains a single 
 |---|---|---|
 | NAS 4D, 73, 34 | OK, Q71, OK. LTE 2, V/I/D 1/1/3, SMS unknown, Svc 2 | The LTE support flags and domain repeated. [Svc 2](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.NasServiceDomainPreference.html) permits both circuit and packet service. Actual attachment and the voice preference remain separate questions |
 | VOICE 41 domain, TTY, both | Q1, OK, Q1. Only TTY alone returned a TTY field | Both tested requests containing the domain selector failed. The command itself works. No preference was obtained |
-| WDS 22, 2D | OK with Link 1, then Q15 | The queried client reported [disconnected](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.WdsConnectionStatus.html) and [out of call](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/error.ProtocolError.html). Mobile data was independently reported working with Wi-Fi off. This run says nothing about an IMS APN or its proxies |
+| WDS 22, 2D | OK with Link 1, then Q15 | The queried client reported [disconnected](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.WdsConnectionStatus.html) and [out of call](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/error.ProtocolError.html). Working mobile data was unconfirmed during 0.3. The independent browsing check applies to 0.4 only. This run says nothing about an IMS APN or its proxies |
 | IMS 25, 26, 29, 37, 31, 34 | Q3, Q3, Q3, Q213, Q3, Q3 on both routes | All five earlier settings reads failed internally. The newer QIPCALL read returned a different error |
 | IMSA 20, 21 | Q3, Q3 on both routes | Registration and voice availability are still unknown |
 | Supported messages 1E | Q71 for VOICE and WDS. Q213 for IMS and IMSA on both routes | A negative capability query alone is insufficient to discard a service |
@@ -100,10 +100,40 @@ The [offline test](probe/tests/test_wms.py) runs the 925 Qualcomm decoder, then 
 | Explicitly unregistered, IMS transport present | Success, unregistered |
 | Registration omitted, IMS transport present | Success with a zero registration output. The probe preserves the omission as `?` |
 | Transport omitted, with or without registration | Error 0x81000001 in both cases |
+| Failure Q52 | 0x81000047, `RIL_E_NOTREADY`. Both caller outputs unchanged |
+| Failure Q53 (control) | 0x81000013, `RIL_E_NONETWORKSVC`. Both caller outputs unchanged |
+
+The test also runs the error name lookups at 0xE8728 and 0xE8C60. The first identifies Q52 as `QMI_ERR_DEVICE_NOT_READY_V01` and Q53 as `QMI_ERR_NETWORK_NOT_READY_V01`. This distinction agrees with the [protocol definitions](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/error.ProtocolError.html). The helper does not identify which prerequisite was missing.
+
+### Probe 0.4 with working mobile data
+
+A fresh web page loaded with Wi-Fi disabled during the [0.4 test](https://github.com/marsCatXdu/lumia_stuff/tree/d8a988a638f7049d698c2fbc76e7ce6be8f95b86/volte/probe). Five of nine reads succeeded. The other four returned QMI errors, giving exit code 1. The [regression case](probe/tests/test_status.py) reconstructs the displayed values with synthetic fields. It contains no device log.
+
+| Read | Observation | What it establishes |
+|---|---|---|
+| NAS 4D and 24 | LTE 2, V/I/D 1/1/3, SMS unknown. Net 1, CS/PS 1/1 | Registered, both attachment flags set. The reported LTE voice domain remains 3GPP despite positive support flags. Neither flag establishes call completion |
+| WDS 22 and 85 | Link 1, Attach=ims 0, IP 0, OTA 1 | The fresh WDS client's disconnected state coexisted with working mobile data. The [LTE attach context](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L9940-L9974) reported IPv4 and an over-the-air attach. The APN differed from the literal `ims`. A separate IMS bearer is still possible |
+| WMS 48, 4A, 51 on 1.16 | Q52, Q52, OK | Device not ready on the two messaging status reads. No usable LTE SMS preference on the third. Registration and transport are unknown |
+| IMSA 20 and 21 on 0.0 | Q3, Q3 | Both queries still returned internal errors. No registration, voice availability or voice RAT value |
+
+**The browser provides a positive control for cellular data only.** We have no SIP response, no indication of carrier rejection and no verified LTE call. Version 0.4 did not repeat the earlier VOICE or IMS settings requests, so those results still need a comparison under the same conditions.
+
+### What the Mi 4 daemon does with these replies
+
+The [donor test](probe/tests/test_donor.py) runs four original Thumb request builders and their callbacks from the [pinned Mi 4 daemon](replay/inputs.json). It intercepts the asynchronous send and records delivery to a substitute consumer. The 1520 client runs the Mi 4 message definitions in a separate address space. The replies below are synthetic, based on the 0.2 and 0.3 result codes. Positive controls exercise the same callback with a usable field. The experiment performs no radio I/O.
+
+| GET | Builder / callback RVA | Result in emulation |
+|---|---|---|
+| VOICE 41 | 0x668C / 0x6560 | Encodes `18 01 00 01`, exactly the domain request in 0.3. Q1 and a successful TTY-only reply both produce no delivery. A successful reply with a valid domain reaches the consumer |
+| NAS 73 | 0x1740 / 0x163C | Q71 produces no delivery. A successful IMS preference reply reaches the consumer. The donor also submits a NAS indication registration before the GET. That send was intercepted. The phone probe omits it |
+| IMS VoIP 29 | 0x3C20 / 0x3AC8 | The callback passes the decoded failure onward with error 3 intact |
+| IMS QIPCALL 37 | 0x4080 / 0x3F28 | The callback passes the decoded failure onward with error 213 intact. The test does not assign a meaning to 213 |
+
+Even with a compatible host encoder, the tested Mi 4 path gets no voice preference from a Q1 response. A TTY-only success cannot supply the missing field. This experiment stops at callback delivery. It does not establish that the complete daemon needs this preference to register or that the modem cannot support VoLTE.
 
 ### Next measurement
 
-[Version 0.4](probe/) reads WMS transport status and IMSA voice service status separately. An explicit WMS registration with IMS transport establishes a messaging result only. A voice service status and voice RAT are needed to assess LTE voice. NAS serving system and WDS LTE attach parameters provide independent context when a new WDS client reports no packet session. The LTE attach APN is only one context. A mismatch with `ims` cannot exclude a second bearer.
+[Probe 0.5](probe/) checks ordinary [WMS service readiness](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_messaging_service_v01.h#L4027-L4076) immediately before and after 48 and 4A on one client. If 3GPP SMS is ready in both samples but 48 and 4A still return Q52, a general SMS startup delay is a weaker explanation. Two unready samples would leave that explanation open. These controls cannot establish IMS registration. The same run compares the Mi 4 voice domain read with the TTY control and repeats NAS 73, IMS 29/37 and IMSA 20/21.
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
 

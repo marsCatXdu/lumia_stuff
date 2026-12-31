@@ -69,6 +69,10 @@ def system_case(size):
 )
 class StockLayouts(unittest.TestCase):
     def test_wmril(self):
+        # Bodyless calls go through QCCI raw send (test_controls), not
+        # the typed encoder. The 925 service table has no fields to encode.
+        (wms,) = (s for s in scan_bytes(RADIO.read_bytes()) if s["service"] == "0x5")
+        self.assertIn((0x5C, 0), [(m, n) for m, _, n in wms["reqs"]])
         cases = voice_cases() + [
             system_case(868),
             (
@@ -92,6 +96,13 @@ class StockLayouts(unittest.TestCase):
                 0x51,
                 struct.pack("<6I", 0, 0, 1, 1, 1, 2),
                 status_response(5, 0x51, b""),
+            ),
+            (
+                5,
+                1,
+                0x5C,
+                struct.pack("<IIBBBxI", 0, 0, 1, 1, 1, 3),
+                tlv(2, bytes(4)) + tlv(0x10, b"\1") + tlv(0x11, word(3)),
             ),
             (3, 1, 0x73, struct.pack("<QQQQ", 0, 1, 8, 3), response(3, 0x73)),
         ]

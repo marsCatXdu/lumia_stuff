@@ -10,7 +10,14 @@ typedef struct {
 /* Fixed allowlists. No Set or Dial commands.
  * Service IDs, protocol majors, message numbers, and TLVs are independent. */
 static const Target targets[SERVICE_COUNT] = {
-#ifdef STATUS_PROBE
+#if STATUS_PROBE == 5
+    /* One client per service. The two readiness controls bracket WMS 48/4A. */
+    [NAS]   = {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d, 0x24, 0x73}},
+    [VOICE] = {"VOICE", {4, 2, 0x09, MAX_REPLY, {0}}, {0x41, 0x41}},
+    [IMS]   = {"IMS",   {4, 1, 0x12, MAX_REPLY, {0}}, {0x29, 0x37}},
+    [IMSA]  = {"IMSA",  {4, 1, 0x21, MAX_REPLY, {0}}, {0x20, 0x21}},
+    [WMS]   = {"WMS",   {4, 1, 0x05, MAX_REPLY, {0}}, {0x5c, 0x48, 0x4a, 0x5c}}
+#elif STATUS_PROBE == 4
     /* 0.4 has exactly nine empty GETs, one client per service. */
     [NAS]   = {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d, 0x24}},
     [WDS]   = {"WDS",   {4, 1, 0x01, MAX_REPLY, {0}}, {0x22, 0x85}},
@@ -89,6 +96,15 @@ static void bearer(Log log, const Field *fields, Summary *s) {
     scalar(log, "wds_im_cn", fields[0x2c], 1, &s->im_cn);
     proxy_count(log, fields[0x23], 4, "wds_pcscf4_count", &s->proxies4);
     proxy_count(log, fields[0x2e], 16, "wds_pcscf6_count", &s->proxies6);
+}
+
+/* Zero-based domain, TTY, combined. Only 0.3 has a leading capability GET. */
+static U32 voice_slot(U32 index) {
+#if STATUS_PROBE == 5
+    return index;
+#else
+    return index - 1;
+#endif
 }
 
 /* Retain only selected numeric fields. Do not print network identifiers,
@@ -178,12 +194,14 @@ static int decode(Log log, U32 group, U32 k, U32 size, Summary *s, Route *r) {
             support(log, f, 0x21, "imsa_services_get_advertised");
         }
     } else if (group == VOICE && msg == 0x41) {
+        U32 slot = voice_slot(k);
+        if (slot >= COUNT(s->preference)) return 0;
         /* Only the presence of a correctly sized TTY reply matters. */
         if (!fields[0x13].ptr || fields[0x13].size == 1) {
-            s->tty_field[k-1] = fields[0x13].ptr != 0;
-            event(log, "tty_field_present", (S32)s->tty_field[k-1]);
+            s->tty_field[slot] = fields[0x13].ptr != 0;
+            event(log, "tty_field_present", (S32)s->tty_field[slot]);
         }
-        scalar(log, "voice_domain_preference", fields[0x17], 1, &s->preference[k-1]);
+        scalar(log, "voice_domain_preference", fields[0x17], 1, &s->preference[slot]);
     } else if (group == WDS && msg == 0x22) {
         if (fields[1].size == 1 || fields[1].size == 2) {
             s->packet_status = *fields[1].ptr;
@@ -196,6 +214,18 @@ static int decode(Log log, U32 group, U32 k, U32 size, Summary *s, Route *r) {
         apn_match(log, fields[0x10], "attach_apn_equals_ims", &s->attach_ims);
         scalar(log, "attach_ip_type", fields[0x11], 1, &s->ip_type);
         scalar(log, "ota_attach", fields[0x12], 1, &s->ota);
+#if STATUS_PROBE == 5
+    } else if (group == WMS && msg == 0x5c) {
+        /* 0x10 only indicates a subscription to readiness events. 0x11 is
+         * the actual readiness enum. Ignore reserved and malformed values. */
+        Field status = fields[0x11];
+        U32 slot = k == 0 ? 0 : 1;
+        if (status.size == 4 && le32(status.ptr) <= 3) {
+            s->sms_ready[slot] = le32(status.ptr);
+            event(log, slot ? "sms_ready_after" : "sms_ready_before",
+                  (S32)s->sms_ready[slot]);
+        } else if (status.ptr) log("unusable_sms_ready");
+#endif
     } else if (group == WMS && msg == 0x48) {
         /* Raw optional fields stay independent. No inference about voice. */
         scalar(log, "wms_registered", fields[0x10], 1, &s->wms_registered);
@@ -228,7 +258,7 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
                   U32 group, Route *r, U32 k) {
     Outcome *out = &r->reads[k];
     U32 size = 0, msg = targets[group].queries[k];
-#ifdef STATUS_PROBE
+#if STATUS_PROBE == 4
     Byte ignored = 0, *selector = &ignored;
     U32 len = 0;
 #else
@@ -241,9 +271,10 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
     Byte *selector = voice;
     U32 len = 0;
     if (group == VOICE && msg == 0x41) {
-        if (k == 1) selector += 4;
-        len = k == 3 ? 8 : 4;
-        event(log, "voice_case", (S32)k);
+        U32 slot = voice_slot(k);
+        if (slot == 0) selector += 4;
+        len = slot == 2 ? 8 : 4;
+        event(log, "voice_case", (S32)slot + 1);
     } else if (group == WDS && msg == 0x2d) {
         selector = runtime;
         len = sizeof(runtime);
@@ -335,6 +366,9 @@ void probe(const Client *api, Log log, Summary *s) {
     s->packet_status = s->apn_ims = s->pco = s->im_cn = s->proxies4 = s->proxies6 = UNKNOWN;
     s->reg = s->cs = s->ps = s->attach_ims = s->ip_type = s->ota = UNKNOWN;
     s->wms_registered = s->wms_type = s->wms_cap = s->wms_network = s->sms_pref = UNKNOWN;
+#if STATUS_PROBE == 5
+    s->sms_ready[0] = s->sms_ready[1] = UNKNOWN;
+#endif
     log("[discovery]");
     for (U32 i = 0; i < SERVICE_COUNT; ++i) {
         for (U32 j = 0; j < 2; ++j) {

@@ -56,6 +56,9 @@ typedef struct {
     U32 packet_status, apn_ims, pco, im_cn, proxies4, proxies6;
     U32 reg, cs, ps, attach_ims, ip_type, ota;
     U32 wms_registered, wms_type, wms_cap, wms_network, sms_pref;
+#if STATUS_PROBE == 5
+    U32 sms_ready[2];
+#endif
     S32 first_open_error, release_error;
 } Summary;
 
