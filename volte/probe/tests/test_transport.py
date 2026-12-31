@@ -1,6 +1,7 @@
 """0.22 ARM app. Test both simulated endpoints and genuine QCCI enumeration."""
 
 import unittest
+from typing import ClassVar
 
 import test_links as old
 from test_catalog import QMUX
@@ -14,7 +15,7 @@ ST = old.RT + 0x2000
 
 
 class Channels(old.Links):
-    variant = ""
+    variant = "Transport"
 
     @staticmethod
     def record(i):
@@ -74,10 +75,12 @@ class Factory(StockPhone, Channels):
     Stop at device access for client allocation. Simulate send and close.
     """
 
-    variant = ""
+    variant = "Transport"
+
+    versions: ClassVar = {1: (1, 23)}
 
     def __init__(self):
-        self.qmux_driver = Qmux({1: (1, 23)})
+        self.qmux_driver = Qmux(self.versions)
         self.queries = []
         self.links = []
         super().__init__("denied")
@@ -102,7 +105,8 @@ class Factory(StockPhone, Channels):
             result = 123
         else:
             assert pc == self.base + 0x58B4 and self.active is None
-            assert u.reg_read(UC_ARM_REG_R0) == 1
+            self.sid = u.reg_read(UC_ARM_REG_R0)
+            assert self.sid in self.versions
             link = u.reg_read(UC_ARM_REG_R1)
             assert 0 <= link < 4
             self.links.append(link)
@@ -119,7 +123,13 @@ class Factory(StockPhone, Channels):
             assert self.string(a, False) == r"\\.\QMUX\QmuxDevice"
             return 123
         if name == "stock.DeviceIoControl":
-            assert a == 123 and b == QMUX and d == 8 and p[1] == 4 and self.get(c) == 1
+            assert (
+                a == 123
+                and b == QMUX
+                and d == 8
+                and p[1] == 4
+                and self.get(c) in self.versions
+            )
             self.queries.append(self.get(c + 4))
             data, _ = self.qmux_driver.query(b, bytes(self.u.mem_read(c, d)), p[1])
             self.u.mem_write(p[0], data)
@@ -133,8 +143,9 @@ class Factory(StockPhone, Channels):
             self.client = self.get(a)
             # Adapt the simulated send to the existing receive fixture.
             b = 0x7001F8E0
-            self.put(b, 1)
-            return super().transport(name, 1001, b, c, d, p)
+            assert self.get(a + 12) == self.sid
+            self.put(b, self.sid)
+            return super().transport(name, 1000 + self.sid, b, c, d, p)
         assert name == "close"
         self.released.append(self.active)
         self.active = None
@@ -206,6 +217,28 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(t.queries, list(range(6)) * 9)
         self.assertEqual(t.links, [0, 1, 2, 3])
         self.assertEqual(t.waits, [1500] * 8)
+
+    def test_rm892_screen(self):
+        t = Channels()
+        for i in range(1, 5):
+            t.put(old.IT + 8 + 1352 * i + 1152, 0)
+        t.replies[17], t.replies[19] = t.replies[19], t.replies[17]
+        self.assertEqual(
+            self.check(t).splitlines(),
+            [
+                "Cell up/all 2/8",
+                "HW 0  Filter 4",
+                "Stack up/all 1/4",
+                "Default v4/v6 1/0",
+                "QMUX 4  WDS 6",
+                "1.16 L1  Q15",
+                "2.17 L1  Q15",
+                "3.18 L1  Q15",
+                "4.19 L2  OK P1 F4 I0",
+                "L2 up  P slot  F IP  I IM",
+                "Rel OK  Exit 0",
+            ],
+        )
 
     def test_all_down(self):
         t = Channels()

@@ -9,6 +9,10 @@ typedef struct {
 
 void status_get(const Client *api,void *client,Snapshot *s,U32 index);
 
+#if STATUS_PROBE == 23
+void status_flag(const Client *api,void *client,Outcome *o,U32 *value,U32 kind);
+#endif
+
 #if STATUS_PROBE == 19
 typedef struct {
     Snapshot samples[2];

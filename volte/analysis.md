@@ -818,11 +818,47 @@ With synthetic Windows counts matching the phone and **only link 1 connected in 
 
 ### Probe 0.22 design
 
-[Probe 0.22](probe/) keeps the same two WDS reads per fresh client. It uses each original service record, including its opaque bytes. Only a unique non-IPC candidate with the expected transport, instance and service version is eligible. Unexpected pairs are shown as skipped. No client is opened on 5.20 or 6.21. The [four-adapter experiment](#four-broadband-adapters-on-the-rm-892) motivates the limit. The log retains the three public numeric endpoint fields only.
+[Probe 0.22](https://github.com/marsCatXdu/lumia_stuff/tree/7bcecc75cb4f6fbc87619da31e03bc74682cfdf4/volte/probe/) keeps the same two WDS reads per fresh client. It uses each original service record, including its opaque bytes. Only a unique non-IPC candidate with the expected transport, instance and service version is eligible. Unexpected pairs are shown as skipped. No client is opened on 5.20 or 6.21. The [four-adapter experiment](#four-broadband-adapters-on-the-rm-892) motivates the limit. The log retains the three public numeric endpoint fields only.
 
 The Windows check adds counts of the HardwareInterface and FilterInterface flags across the cellular rows. These flags need not partition the rows. [GetIfStackTable](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getifstacktable) supplies direct upper/lower relationships. We count only distinct nonzero ends that are both in the cellular subset and separately count relations with both ends up. The [ARM test](probe/tests/test_channels.py) runs the factory IP Helper copy loop to verify a four-byte header and eight-byte row stride. The tables are read sequentially. A failure to obtain the stack table leaves the WDS reads enabled.
 
-With exactly two cellular rows up, a direct relationship between those rows would support counting the two layers together. Zero such rows would leave their relationship unresolved. Neither outcome maps an interface index to an adapter, profile or IMS bearer. If all four new clients return L1 during working LTE data, changing only the instance is insufficient. The next useful control is the Windows view of the existing connection, without starting a new session. There is no physical 0.22 result yet.
+With exactly two cellular rows up, a direct relationship between those rows would support counting the two layers together. Zero such rows would leave their relationship unresolved. Neither outcome maps an interface index to an adapter, profile or IMS bearer. If all four new clients return L1 during working LTE data, changing only the instance is insufficient. The next useful control is the Windows view of the existing connection, without starting a new session.
+
+### Probe 0.22 on the RM-892
+
+**The phone exposed a live data connection to a fresh WDS client.** Channel 4.19 reported L2, profile P1, IPv4 and IM CN flag 0. The earlier 1.16 result described a different channel. It is no longer necessary to explain that result by assuming the OS hides all active sessions from new clients.
+
+| Read | Observed | Interpretation |
+|---|---|---|
+| Cell up/all, HW, Filter | 2/8, 0, 4 | Two cellular rows were up. Four rows carried the filter flag. No row had the hardware flag. The flags describe Windows interface rows. They cannot count physical devices. |
+| Stack up/all, Default v4/v6 | 1/4, 1/0 | The only two up rows formed a direct upper/lower pair. One up row carried an IPv4 default route. The counts are consistent with a single layered data path. They do not identify the route taken by a given packet. |
+| QMUX, WDS | 4, 6 | All four target pairs passed the check. Entries outside the target set were left alone. |
+| 1.16, 2.17, 3.18 | Each L1 Q15 | Each reported disconnected and out of call. These values apply to the sampled channels. |
+| 4.19 | L2 OK P1 F4 I0 | The [WDS runtime](probe/src/links.c) response named the same slot as the [earlier default and attach checks](#probe-011-on-the-rm-892). This is a snapshot. Neither the association with 4.19 nor the contents of P1 are guaranteed to persist. |
+| Rel, Exit | OK, 0 | All opened clients released and all requested comparisons completed. |
+
+The [screen regression](probe/tests/test_transport.py) reproduces the observed counts and responses from synthetic records. The Windows and WDS reads were sequential. Their agreement gives no direct mapping from a Windows interface identifier to 4.19. The zero IM CN flag is a field on P1. It does not report the phone's IMS registration state or exclude a separate IMS connection.
+
+### Probe 0.23 design
+
+The early [IMS route comparison](#rm-892-handset-results) used IPC and QMUX 1.16. The [directory experiment](probe/tests/test_directory.py) showed a shared version cache. That cache does not tell us whether individual service requests depend on the link. [0.23](probe/) compares the same small set of reads on the current WDS-connected route **A** and a disconnected control **C**. Neither route is assumed to host a separate IMS server.
+
+1. Read WDS status (0x22) on 1.16 through 4.19. Request runtime settings (0x2D) on every connected target only. Require exactly one L2 and three L1 observations before assigning roles. Select 1.16 as the control unless it is connected, in which case select 2.17.
+2. Look up each service independently for each role. Preserve the returned transport, version, instance and opaque address. Reject conflicting, duplicate or incomplete mappings. No fallback to IPC. For each service query A first and C second. Release each client before opening the next.
+3. Repeat the WDS pass and compare all four states, active profile, family, IM CN, PCO and proxy counts. Equal end points do not exclude a brief transition. Missing required fields or changed results weaken the comparison. The app does not check network reachability.
+
+| Service | GETs in hexadecimal | Values retained |
+|---|---|---|
+| WDS 01 | 22, 2D | Link, 3GPP slot, IP family, IM CN, P-CSCF via PCO, counts of proxy IPv4 addresses, IPv6 addresses and names |
+| IMS 12 | 26, 37 | Registration manager test mode and QIPCALL VoLTE flag if supplied |
+| IMSA 21 | 20, 21 | Legacy registration bit, registration status, voice status and voice access technology |
+| WMS 05 | 48 | Messaging transport registration field or an error. This field alone cannot establish voice service. |
+
+The [mask](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/flags.WdsRequestedSettings.html) is 0x19C01. It adds 0x400, 0x800 and 0x1000 to 0x18001. The [factory encoder test](probe/tests/test_idl.py) checks the seven request bytes and the response with IPv4, IPv6 and two name entries. A missing list remains unknown. An empty list counts as zero. The code validates lengths and discards the entries without logging, resolving or contacting them.
+
+In the [ARM experiment](probe/tests/test_active.py) the original client runs through QMUX allocation at 0x58B4. At the Windows call at 0x597A the test captures the service and zero-based link. With 4.19 active, service IDs 18, 33 and 5 requested link 3 and then link 0. The version cache, device handles, allocation replies, sends, modem replies and transport close are simulated. The tests cover a case where only A supplies fields and another where A and C return identical errors. No physical 0.23 result is available yet.
+
+**Decision rule.** Usable fields on A alone would justify repeating the comparison across a naturally changed channel assignment. Identical Q3/Q213 from IMS and Q3/Q3 from IMSA on a stable pair would weaken the wrong-channel explanation. In that case, prioritize the host data activation and modem IMS prerequisites over more channel permutations. A proxy count above zero would warrant checking how the existing data path obtained it. A missing or empty list says little about what a dedicated IMS bearer could receive. No result from these requests proves carrier acceptance, a working voice path or a completed LTE call.
 
 ### Independent cross-check
 

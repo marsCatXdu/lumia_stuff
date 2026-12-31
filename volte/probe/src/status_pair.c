@@ -3,6 +3,7 @@
 
 static Byte reply[MAX_REPLY];
 
+#if STATUS_PROBE != 23
 #if STATUS_PROBE == 18
 static
 #endif
@@ -38,9 +39,11 @@ S32 open_imsa(const Client *api,void **client) {
 }
 #endif
 
+#endif
+
 static U32 le16(const Byte *p) { return p[0]+256u*p[1]; }
 
-static void parse(Outcome *o,Snapshot *s,U32 index,U32 *mode) {
+static void parse(Outcome *o,Snapshot *s,U32 index,U32 *mode,U32 scalar_tag) {
     U32 result=UNKNOWN,error=0,a=UNKNOWN,b=UNKNOWN,seen=0;
     o->state=MALFORMED;
     if (o->bytes>MAX_REPLY) return;
@@ -57,8 +60,8 @@ static void parse(Outcome *o,Snapshot *s,U32 index,U32 *mode) {
             continue;
         }
         if (!s) {
-            /* Only GET registration manager 0x26 requests this flag. */
-            if (mode && tag==0x13) {
+            /* IMS test/VoLTE flags and WMS registration are booleans. */
+            if (mode && tag==scalar_tag) {
                 if (a!=UNKNOWN || n!=1 || *p>1) return;
                 a=*p;
             }
@@ -87,7 +90,7 @@ static void query(const Client *api,void *client,U32 msg,Byte *data,U32 n,
                   Outcome *o,Snapshot *s,U32 index,U32 *mode) {
     o->code=api->request(client,msg,data,n,reply,sizeof(reply),&o->bytes,1000);
     if (o->code) o->state=TRANSPORT;
-    else parse(o,s,index,mode);
+    else parse(o,s,index,mode,msg==0x48 ? 0x10 : 0x13);
     for (U32 i=0;i<sizeof(reply);++i) ((volatile Byte *)reply)[i]=0;
 }
 
@@ -96,6 +99,14 @@ void status_get(const Client *api,void *client,Snapshot *s,U32 index) {
     Byte empty=0;
     query(api,client,index ? 0x21 : 0x20,&empty,0,&s->result[index],s,index,0);
 }
+
+#if STATUS_PROBE == 23
+void status_flag(const Client *api,void *client,Outcome *o,U32 *value,U32 kind) {
+    static const Byte messages[]={0x26,0x37,0x48};
+    Byte empty=0;
+    if (kind<3) query(api,client,messages[kind],&empty,0,o,0,0,value);
+}
+#endif
 
 #if STATUS_PROBE == 19
 void get_manager(const Client *api,void *client,Outcome *o,U32 *mode) {

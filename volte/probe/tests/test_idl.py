@@ -260,6 +260,38 @@ class StockLayouts(unittest.TestCase):
         ]
         self.encode_cases(MBB, MBB_HASH, cases)
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_proxy_settings(self):
+        # Check the complete 0.23 mask and two name records against the
+        # original encoder. Each name length on the wire is two bytes.
+        current = bytearray(8712)
+        for flag in (0x1C0, 0x1DC, 0x1DE, 0x234, 0x20B0, 0x20B8, 0x20C0):
+            current[flag] = 1
+        current[0x1C8], current[0x20B4] = 1, 4
+        current[0x1E0], current[0x238], current[0x20C4] = 1, 2, 1
+        current[0x1E4:0x1E8] = b"ABCD"
+        current[0x23C:0x23F] = b"one"
+        current[0x33D:0x340] = b"two"
+        current[0x20C8:0x20D8] = b"PRIVATE-PROXY-IP"
+        wire = (
+            tlv(2, bytes(4))
+            + tlv(0x1F, b"\0\1")
+            + tlv(0x22, b"\0")
+            + tlv(0x23, b"\1ABCD")
+            + tlv(0x24, b"\2\3\0one\3\0two")
+            + tlv(0x2B, b"\4")
+            + tlv(0x2C, b"\0")
+            + tlv(0x2E, b"\1PRIVATE-PROXY-IP")
+        )
+        self.encode_cases(
+            MBB,
+            MBB_HASH,
+            [
+                (1, 0, 0x2D, word(1) + word(0x19C01), tlv(16, word(0x19C01))),
+                (1, 1, 0x2D, bytes(current), wire),
+            ],
+        )
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

@@ -3,10 +3,16 @@
 #include "probe.h"
 
 enum { FIRST_MBB=16, MBB_COUNT=4 };
+#if STATUS_PROBE == 23
+typedef struct { U32 pco, v4, v6, names; } Proxies;
+#endif
 typedef struct {
     Outcome result[2];
     U32 present, opened, link, profile, family, im;
-#if STATUS_PROBE == 22
+#if STATUS_PROBE == 23
+    Proxies proxy;
+#endif
+#if STATUS_PROBE >= 22
     U32 transport, version;
 #endif
     S32 open_error, release;

@@ -117,7 +117,77 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE >= 21
+#if STATUS_PROBE == 23
+static void pair_label(const Side *p) {
+    number(p->index+1); add(L"."); number(p->index+FIRST_MBB);
+}
+
+static void sample_codes(const Side *p,U32 kind) {
+    if (p->error[kind]) { add(L"E"); error_code(p->error[kind]); }
+    else if (!kind) outcomes(p->ims,2);
+    else if (kind==1) outcomes(p->imsa.result,2);
+    else if (p->sms.state==ACCEPTED) { add(L"R"); number(p->registered); }
+    else outcomes(&p->sms,1);
+}
+
+static void format_status(void) {
+    const Active *s=&app.active;
+    const Links *w=&s->start;
+    if (app.loader_error || app.missing_export) {
+        add(L"Loader "); number(app.loader_error);
+    } else if (!w->listed) {
+        add(L"WDS list "); error_code(w->lookup);
+    } else {
+        add(L"16-19 ");
+        for (U32 i=0;i<MBB_COUNT;++i) {
+            const Link *r=w->channel+i;
+            if (i) add(L"/");
+            if (r->result[0].state==ACCEPTED) number(r->link);
+            else if (r->open_error) { add(L"E"); error_code(r->open_error); }
+            else outcomes(r->result,1);
+        }
+        if (!s->paired) {
+            add(L"\nNo comparison");
+            for (U32 i=0;i<MBB_COUNT;++i) {
+                const Link *r=w->channel+i;
+                if (r->link!=2) continue;
+                add(L"\n"); number(FIRST_MBB+i); add(L" "); outcomes(r->result+1,1);
+                add(L" P"); number(r->profile); add(L" F"); number(r->family);
+            }
+        } else {
+            const Side *a=s->side,*c=a+1;
+            const Link *r=w->channel+a->index;
+            add(L"\nA "); pair_label(a); add(L"  C "); pair_label(c);
+            add(L"\nA "); outcomes(r->result+1,1);
+            add(L" P"); number(r->profile); add(L" F"); number(r->family);
+            add(L" I"); number(r->im); add(L" PCO"); number(r->proxy.pco);
+            add(L"\nProxy 4/6/N "); number(r->proxy.v4); add(L"/");
+            number(r->proxy.v6); add(L"/"); number(r->proxy.names);
+            for (U32 k=0;k<2;++k) {
+                const Side *p=s->side+k;
+                add(k ? L"\nC IMS " : L"\nA IMS "); sample_codes(p,0);
+                add(L" Flag "); number(p->volte);
+            }
+            for (U32 k=0;k<2;++k) {
+                const Side *p=s->side+k;
+                add(k ? L"\nC IMSA " : L"\nA IMSA "); sample_codes(p,1);
+            }
+            add(L"\nA Reg "); number(a->imsa.registered); add(L"/");
+            number(a->imsa.registration); add(L" Voice "); number(a->imsa.voice);
+            add(L"/"); number(a->imsa.rat);
+            add(L"\nWMS A/C "); sample_codes(a,2); add(L"/"); sample_codes(c,2);
+            add(L"\nEnd ");
+            add(s->checked==SAME ? L"same" : s->checked==CHANGED ? L"diff" :
+                s->checked==INCOMPLETE ? L"?" : L"-");
+        }
+    }
+    if (!s->paired) add(L"\n");
+    add(L" Rel ");
+    if (w->release_fail || s->end.release_fail || s->release_fail) add(L"err");
+    else add(w->opened ? L"OK" : L"-");
+    add(L" Exit "); number(app.exit_code);
+}
+#elif STATUS_PROBE >= 21
 static void format_status(void) {
     const Links *s=&app.links;
     const WindowsLinks *w=&s->win;
@@ -886,7 +956,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 22
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 23
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -895,7 +965,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 22
+#if STATUS_PROBE == 23
+    const Wide *caption=L"Active link comparison 0.23";
+    if (!FAIL(rc)) rc=string(L"Check four modem channels and compare IMS and SMS status on active and idle links. "
+        L"Only numeric results and proxy counts are saved locally. "
+        L"No settings changes, calls, messages or connections.",&text);
+#elif STATUS_PROBE == 22
     const Wide *caption=L"Cellular links 0.22";
     if (!FAIL(rc)) rc=string(L"Count Windows cellular interfaces, layers and default routes. "
         L"Read link and profile status on four modem channels. "
@@ -995,7 +1070,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 22
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 23
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1010,7 +1085,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 22
+#if STATUS_PROBE == 23
+        rc=show(dispatcher,L"Lumia QMI Probe 0.23");
+#elif STATUS_PROBE == 22
         rc=show(dispatcher,L"Lumia QMI Probe 0.22");
 #elif STATUS_PROBE == 21
         rc=show(dispatcher,L"Lumia QMI Probe 0.21");

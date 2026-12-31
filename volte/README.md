@@ -2,11 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.20](analysis.md#probe-020-on-the-rm-892) found the same IPv4v6 placeholder on P2 through P5. The [Singapore 925 firmware](analysis.md#four-broadband-adapters-on-the-rm-892) defines four broadband adapters. In ARM emulation the driver selected modem instances 16 through 19. The live profile-to-adapter mapping remains unknown.
+[Probe 0.22](analysis.md#probe-022-on-the-rm-892) found the 925's active IPv4 connection on QMUX 4.19 using profile P1. The other three broadband channels were disconnected. The two active Windows cellular rows formed a direct layer pair.
 
-[Probe 0.21](analysis.md#probe-021-on-the-rm-892) saw two cellular rows up and one with an IPv4 default route. Its endpoint filter missed three targets in an ARM replay of the 925 client. Only instance 16 was queried on the phone.
-
-[Probe 0.22](probe/) checks the four transport and instance pairs separately and counts direct relationships between Windows cellular layers. It leaves connections and profiles untouched.
+[Probe 0.23](probe/) compares IMS and messaging status on the connected channel and an idle control. It counts IMS proxy entries on the existing data session. The app makes no connection or profile changes.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

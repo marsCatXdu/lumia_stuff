@@ -7,7 +7,27 @@ static Byte reply[MAX_REPLY];
 
 static U32 le16(const Byte *p) { return p[0] | ((U32)p[1]<<8); }
 
+#if STATUS_PROBE == 23
+/* WDS 0x2D tag 0x24. The RM-892 codec uses a byte count and a
+ * little-endian 16-bit length per entry. Never copy the names. */
+static int valid_names(const Byte *p,U32 n) {
+    if (!n || *p>15) return 0;
+    U32 pos=1;
+    for (U32 j=0;j<*p;++j) {
+        if (n-pos<2) return 0;
+        U32 size=le16(p+pos);
+        pos+=2;
+        if (size>256 || size>n-pos) return 0;
+        pos+=size;
+    }
+    return pos==n;
+}
+#endif
+
 static void decode(Link *r,U32 step,U32 size) {
+#if STATUS_PROBE == 23
+    Proxies proxy={UNKNOWN,UNKNOWN,UNKNOWN,UNKNOWN};
+#endif
     Outcome *o=&r->result[step];
     U32 seen[8]={0}, result=UNKNOWN, error=0;
     U32 link=UNKNOWN, profile=UNKNOWN, family=UNKNOWN, im=UNKNOWN;
@@ -31,6 +51,19 @@ static void decode(Link *r,U32 step,U32 size) {
             if (n!=2) return;
             /* Only 3GPP indices have the meaning used in probe 0.20. */
             if (!p[0] && p[1] && p[1]!=255) profile=p[1];
+#if STATUS_PROBE == 23
+        } else if (step && tag==0x22) {
+            if (n!=1 || *p>1) return;
+            proxy.pco=*p;
+        } else if (step && (tag==0x23 || tag==0x2e)) {
+            U32 width=tag==0x23 ? 4 : 16;
+            if (!n || *p>20 || n!=1+*p*width) return;
+            if (tag==0x23) proxy.v4=*p;
+            else proxy.v6=*p;
+        } else if (step && tag==0x24) {
+            if (!valid_names(p,n)) return;
+            proxy.names=*p;
+#endif
         } else if (step && tag==0x2b) {
             if (n!=1) return;
             if (*p==4 || *p==6) family=*p;
@@ -46,12 +79,20 @@ static void decode(Link *r,U32 step,U32 size) {
     if (result || error || (!step && link==UNKNOWN)) return;
     if (!step) r->link=link;
     else { r->profile=profile; r->family=family; r->im=im; }
+#if STATUS_PROBE == 23
+    if (step) r->proxy=proxy;
+#endif
     o->state=ACCEPTED;
 }
 
 static int read_one(const Client *api,void *h,Log log,Link *r,U32 step) {
+#if STATUS_PROBE == 23
+    /* 0x19c01 adds P-CSCF via PCO, address lists and name list. */
+    Byte selector[]={0x10,4,0,1,0x9c,1,0};
+#else
     /* WDS 0x2D mask 0x18001. Profile ID, IP family and IM CN only. */
     Byte selector[]={0x10,4,0,1,0x80,1,0};
+#endif
     U32 size=0;
     Outcome *o=r->result+step;
     S32 rc=api->request(h,step ? 0x2d : 0x22,selector,step ? sizeof(selector) : 0,
@@ -74,10 +115,16 @@ U32 read_links(const Client *api,Log log,Links *s) {
     s->listed=n;
     for (U32 j=0;j<n;++j) {
         U32 i=(U32)ep[j].instance-FIRST_MBB;
-#if STATUS_PROBE == 22
+#if STATUS_PROBE >= 22
         event(log,"transport",ep[j].transport);
         event(log,"version",ep[j].version);
         event(log,"candidate",ep[j].instance);
+#if STATUS_PROBE == 23
+        /* Do not assign a role if a selected transport also appears
+         * under a conflicting instance. IPC records have no QMUX slot. */
+        if (ep[j].transport && ep[j].transport<=MBB_COUNT &&
+            i!=ep[j].transport-1u) return 1;
+#endif
         if (!ep[j].transport || i>=MBB_COUNT) continue;
         s->channel[i].transport=ep[j].transport;
         s->channel[i].version=ep[j].version;
@@ -88,7 +135,7 @@ U32 read_links(const Client *api,Log log,Links *s) {
         ++s->channel[i].present;
         where[i]=j;
     }
-#if STATUS_PROBE == 22
+#if STATUS_PROBE >= 22
     for (U32 i=0;i<MBB_COUNT;++i) {
         const Link *r=s->channel+i;
         if (r->present==1 && r->transport==i+1 && r->version==wds.major) ++s->matched;
@@ -100,7 +147,7 @@ U32 read_links(const Client *api,Log log,Links *s) {
         event(log,"instance",(S32)(i+FIRST_MBB));
         event(log,"matches",(S32)r->present);
         if (r->present!=1) { failed=1; continue; }
-#if STATUS_PROBE == 22
+#if STATUS_PROBE >= 22
         /* RM-892 QCCI indexes its transport array by the first byte.
          * Each QMUX slot has a different context. Keep the original
          * record intact and reject unexpected or ambiguous mappings. */
@@ -117,7 +164,13 @@ U32 read_links(const Client *api,Log log,Links *s) {
         ++s->opened;
         r->opened=1;
         r->link=r->profile=r->family=r->im=UNKNOWN;
+#if STATUS_PROBE == 23
+        r->proxy.pco=r->proxy.v4=r->proxy.v6=r->proxy.names=UNKNOWN;
+        int complete=read_one(api,h,log,r,0);
+        if (complete && r->link==2) complete=read_one(api,h,log,r,1);
+#else
         int complete=read_one(api,h,log,r,0) && read_one(api,h,log,r,1);
+#endif
         r->release=api->release(h);
         event(log,"release",r->release);
         if (r->link!=UNKNOWN) event(log,"status",(S32)r->link);
@@ -125,6 +178,12 @@ U32 read_links(const Client *api,Log log,Links *s) {
             event(log,"profile",(S32)r->profile);
             event(log,"family",(S32)r->family);
             event(log,"im_cn",(S32)r->im);
+#if STATUS_PROBE == 23
+            event(log,"pco",(S32)r->proxy.pco);
+            event(log,"proxy4",(S32)r->proxy.v4);
+            event(log,"proxy6",(S32)r->proxy.v6);
+            event(log,"proxy_names",(S32)r->proxy.names);
+#endif
         }
         if (r->release) { s->release_fail=i+FIRST_MBB; return 1; }
         if (!complete) return 1;
