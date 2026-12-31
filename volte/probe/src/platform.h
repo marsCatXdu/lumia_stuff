@@ -35,15 +35,23 @@ typedef struct {
 #endif
 #if STATUS_PROBE == 8
 #include "host.h"
-#elif STATUS_PROBE == 9 || STATUS_PROBE == 10
+#elif STATUS_PROBE >= 9 && STATUS_PROBE <= 11
 #include "routes.h"
+#if STATUS_PROBE == 10 || STATUS_PROBE == 11
+#include "wds.h"
+#endif
 #if STATUS_PROBE == 10
 #include "profiles.h"
+#elif STATUS_PROBE == 11
+#include "roles.h"
 #endif
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 10
+#if STATUS_PROBE == 11
+    Roles roles;
+    NameCheck names;
+#elif STATUS_PROBE == 10
     Profiles profiles;
     NameCheck names;
 #elif STATUS_PROBE == 9

@@ -3,7 +3,6 @@
  * No profile write, client binding, activation or IMS command. */
 #include "platform.h"
 
-static const Service wds={4,1,1,MAX_REPLY,{0}};
 static Byte reply[MAX_REPLY];
 static U32 le16(const Byte *b) { return b[0] | ((U32)b[1] << 8); }
 
@@ -126,32 +125,13 @@ static void read_one(const Client *api,void *h,Log log,Profiles *s,U32 index) {
     }
 }
 
+static U32 batch(const Client *api,void *h,Log log,void *data) {
+    Profiles *s=(Profiles *)data;
+    for (U32 j=0;j<=2;++j) read_one(api,h,log,s,j);
+    return s->list.state!=ACCEPTED || s->slot[0].result.state!=ACCEPTED ||
+           s->slot[1].result.state!=ACCEPTED;
+}
+
 U32 read_profiles(const Client *api,Log log,Profiles *s) {
-    Endpoint endpoints[MAX_ENDPOINTS];
-    U32 n=MAX_ENDPOINTS,found=0;
-    s->lookup=api->list(&wds,endpoints,&n,&found);
-    event(log,"wds_lookup",s->lookup);
-    if (s->lookup || !n || n>MAX_ENDPOINTS || n>found) return 12;
-    for (U32 i=0;i<n;++i) {
-        void *h=0;
-        S32 rc=api->open(endpoints+i,&wds,0,0,0,&h);
-        if (rc || !h) {
-            s->open_error=rc ? rc : -1;
-            event(log,"open_failed",s->open_error);
-            continue;
-        }
-        s->opened=1;
-        s->transport=endpoints[i].transport;
-        s->instance=endpoints[i].instance;
-        event(log,"transport",(S32)s->transport);
-        event(log,"instance",(S32)s->instance);
-        for (U32 j=0;j<=2;++j) read_one(api,h,log,s,j);
-        s->release_error=api->release(h);
-        event(log,"release",s->release_error);
-        if (s->release_error || s->list.state!=ACCEPTED ||
-            s->slot[0].result.state!=ACCEPTED || s->slot[1].result.state!=ACCEPTED)
-            return 1;
-        return 0;
-    }
-    return 13;
+    return read_wds(api,log,&s->channel,batch,s);
 }

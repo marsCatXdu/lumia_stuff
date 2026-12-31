@@ -20,9 +20,12 @@ typedef struct {
     U32 (*requirements)(Handle,const U32 *,U32);
     U32 (*first)(Handle,const Wide *,U32,Handle *);
     U32 (*close)(Handle);
-#if STATUS_PROBE == 9 || STATUS_PROBE == 10
+#if STATUS_PROBE >= 9 && STATUS_PROBE <= 11
     U32 (*details)(Handle,void *,U32 *,U32);
     U32 (*named)(const Wide *,void *,U32 *);
+#endif
+#if STATUS_PROBE == 11
+    U32 (*config)(const Wide *,void *,U32 *);
 #endif
 } Manager;
 
@@ -45,9 +48,12 @@ static U32 load_manager(Manager *api) {
     RESOLVE(requirements,CmSetRequirements);
     RESOLVE(first,CmGetFirstCandidateConnection);
     RESOLVE(close,CmCloseSession);
-#if STATUS_PROBE == 9 || STATUS_PROBE == 10
+#if STATUS_PROBE >= 9 && STATUS_PROBE <= 11
     RESOLVE(details,CmGetConnectionDetailsByHandleWithDetailsLevel);
     RESOLVE(named,CmGetConnectionDetailsByName);
+#endif
+#if STATUS_PROBE == 11
+    RESOLVE(config,CmGetConnectionConfig);
 #endif
 #undef RESOLVE
     return 0;

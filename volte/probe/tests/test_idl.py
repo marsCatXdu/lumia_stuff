@@ -214,6 +214,33 @@ class StockLayouts(unittest.TestCase):
         cases.append((1, 1, 0x2B, bytes(failure), FAIL))
         self.encode_cases(MBB, MBB_HASH, cases)
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_roles_layouts(self):
+        from test_profiles import OK
+
+        # 3GPP defaults and LTE attach use different PDP enumerations.
+        default = bytearray(1984)
+        default[60], default[64] = 1, 3
+        default[84:88] = b"\1ims"
+        attach = bytearray(172)
+        attach[8:12] = b"\1ims"
+        attach[160:172] = struct.pack("<IIBBxx", 1, 2, 1, 1)
+        cases = [
+            (1, 0, 0x49, bytes(8), tlv(1, bytes(2))),
+            (1, 1, 0x49, bytes([2]) + bytes(19), tlv(1, b"\2") + OK),
+            (1, 0, 0x2C, bytes(4), tlv(1, b"\0")),
+            (1, 1, 0x2C, bytes(default), OK + tlv(0x11, b"\3") + tlv(0x14, b"ims")),
+            (1, 0, 0x85, b"", b""),
+            (
+                1,
+                1,
+                0x85,
+                bytes(attach),
+                OK + tlv(0x10, b"ims") + tlv(0x11, b"\2") + tlv(0x12, b"\1"),
+            ),
+        ]
+        self.encode_cases(MBB, MBB_HASH, cases)
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)
@@ -235,6 +262,12 @@ class StockLayouts(unittest.TestCase):
             key = ("reqs", "resps")[direction]
             index = next(i for m, i, _ in obj[key] if m == mid)
             self.assertEqual(static_size(buf, base, offset, index), len(data))
+            if not data:
+                # No typed request structure to serialize. Check the
+                # declared wire size here and the real raw frame in test_roles.
+                self.assertIn((mid, index, 0), obj[key])
+                self.assertEqual(expected, b"")
+                continue
             for reg, val in zip(REGS, [base + offset, direction, mid, src]):
                 cpu.reg_write(reg, val)
             cpu.reg_write(UC_ARM_REG_SP, sp)

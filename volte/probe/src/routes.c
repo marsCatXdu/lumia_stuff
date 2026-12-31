@@ -1,4 +1,4 @@
-/* RM-892 WP8.1. No connection acquisition, profile configuration or modem I/O. */
+/* RM-892 WP8.1. Local CM reads only. No acquisition or configuration writes. */
 #include "manager.h"
 
 WIN U32 RegGetValueW(Handle,const Wide *,const Wide *,U32,U32 *,void *,U32 *);
@@ -152,7 +152,65 @@ U32 compare_routes(Log log, Routes *out) {
     return failed;
 }
 
-#elif STATUS_PROBE == 10
+#elif STATUS_PROBE == 10 || STATUS_PROBE == 11
+#if STATUS_PROBE == 11
+/* The version-4 CM record wraps a version-2 cellular block. Read only its
+ * APN and OEM connection ID. Unrecognized layouts must fail closed. */
+typedef struct {
+    U32 version;
+    Byte common[0x150];
+    U32 length, cellular_version;
+    Byte reserved[8];
+    Wide apn[64];
+    Byte unused[0x3fc-0x1e4], oem[16], tail[12];
+} Config;
+_Static_assert(sizeof(Config)==0x418,"RM-892 configuration size");
+_Static_assert(__builtin_offsetof(Config,apn)==0x164,"APN field");
+_Static_assert(__builtin_offsetof(Config,oem)==0x3fc,"OEM ID field");
+
+static U32 oem_class(const Byte *p) {
+    static const Byte ids[3][16]={
+        {0x1d,0xc9,0x76,0x94,0x8f,0x60,0xb6,0x47,0x85,0x6a,0x1d,0x90,0xc1,0xbe,0xd3,0x33},
+        {0xa0,0x4d,0x61,0x6f,0xaf,0xbe,0x3b,0x49,0xbf,0xbf,0x44,0x5c,0x78,0x2a,0xae,0xa0},
+        {0x5c,0x3d,0xd8,0xa4,0x90,0x00,0x85,0x4e,0x99,0x99,0x4e,0xc0,0xbf,0xf2,0x31,0x17}
+    };
+    static const Byte zero[16]={0};
+    if (same_type(p,zero)) return NO_OEM;
+    for (U32 i=0;i<3;++i) if (same_type(p,ids[i])) return i+1;
+    return OEM_OTHER;
+}
+
+static void read_config(Manager *api,const Wide *name,Log log,NameCheck *c) {
+    Config record;
+    clear(&record,sizeof(record));
+    U32 size=sizeof(record);
+    record.version=4;
+    U32 rc=api->config(name,&record,&size);
+    event(log,"cm_config_rc",(S32)rc);
+    Selection *r=&c->config;
+    if (rc) { r->tag=L"D"; r->error=rc; }
+    else if (size!=sizeof(record) || record.version!=4 ||
+             record.length!=0x2c0 || record.cellular_version!=2) {
+        r->tag=L"V"; r->error=13;
+    } else {
+        c->oem=oem_class(record.oem);
+        Byte ascii[64];
+        U32 n=0;
+        while (n<64 && record.apn[n] && record.apn[n]<=127) {
+            ascii[n]=(Byte)record.apn[n];
+            ++n;
+        }
+        /* At 63 characters a longer APN may already be truncated. */
+        c->apn=(n>=63 || record.apn[n]) ? UNUSABLE_APN : match_apn(ascii,n,0);
+        clear(ascii,sizeof(ascii));
+        r->group=1;
+    }
+    clear(&record,sizeof(record));
+    event(log,"cm_oem",(S32)c->oem);
+    event(log,"cm_apn_group",(S32)c->apn);
+}
+#endif
+
 /* The selector is a policy input. Use the returned cellular name as the
  * positive control for direct lookup. Compare it only in local memory. */
 U32 check_names(Log log, NameCheck *out) {
@@ -171,11 +229,19 @@ U32 check_names(Log log, NameCheck *out) {
             log("returned_name");
             describe(&api,&s,log,0,s.keys[out->net.group-1].name,&out->own);
         }
+#if STATUS_PROBE == 11
+        if (out->net.group && out->net.group==out->own.group)
+            read_config(&api,s.keys[out->net.group-1].name,log,out);
+#else
         log("dummy");
         describe(&api,&s,log,0,names[1],&out->dummy);
+#endif
     }
     clear(&s,sizeof(s));
     api.deinit();
+#if STATUS_PROBE == 11
+    if (!out->config.group || out->apn==UNUSABLE_APN) return 1;
+#endif
     return out->close || !out->net.group || out->net.group!=out->own.group;
 }
 #endif

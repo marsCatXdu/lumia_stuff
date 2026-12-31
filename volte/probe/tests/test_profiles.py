@@ -22,7 +22,7 @@ P2 = (
 
 
 class Comparison(Routes):
-    variant = ""
+    variant = "Profiles"
 
     def __init__(self, case="ok", app=True):
         super().__init__(case, app)
@@ -89,7 +89,7 @@ class Comparison(Routes):
 
 
 class StockComparison(StockPhone, Comparison):
-    variant = ""
+    variant = "Profiles"
 
     def dispatch(self, name, a, b, c, d, p):
         if name == "GetProcAddress" and a == 73:
@@ -147,6 +147,35 @@ class ProfileTests(unittest.TestCase):
         for word in ("PRIVATE", "91919", "probe.invalid", "iMs", "e-ideas"):
             self.assertNotIn(word, t.msg + log + "".join(t.debug))
         return t.msg
+
+    def test_rm892_screen(self):
+        # Reproduce the observed classes. The APNs and profile list here
+        # are synthetic, since neither was displayed by the device.
+        t = Comparison("multiple")
+        t.data[0] = tlv(1, b"\2\0\1\0\0\2\0") + OK
+        for index, ip in ((1, 0), (2, 3)):
+            t.data[index] = (
+                OK
+                + tlv(0x14, b"PRIVATE")
+                + tlv(0x11, bytes([ip]))
+                + b"".join(tlv(tag, b"\0") for tag in (0x1F, 0x21, 0x22, 0x2F))
+            )
+        self.assertEqual(
+            self.check(t).splitlines(),
+            [
+                "WDS 1.16   List OK",
+                "Listed P1/P2 1/1",
+                "P1 OK   APN=ims no",
+                "PDP v4   Disabled 0",
+                "PCO/DHCP/IM 0/0/0",
+                "P2 OK   APN=ims no",
+                "PDP v4v6   Disabled 0",
+                "PCO/DHCP/IM 0/0/0",
+                "CM Net/own C1/C1",
+                "Dummy D13003",
+                "Release 0   Exit 0",
+            ],
+        )
 
     def test_screen(self):
         t = Comparison()

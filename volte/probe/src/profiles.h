@@ -9,8 +9,8 @@ typedef struct {
 typedef struct {
     Outcome list;
     Profile slot[2];
-    U32 listed[2], opened, transport, instance;
-    S32 lookup, open_error, release_error;
+    U32 listed[2];
+    Wds channel;
 } Profiles;
 
 void init_profiles(Profiles *);

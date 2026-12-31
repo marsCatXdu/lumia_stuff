@@ -17,6 +17,10 @@ U32 compare_routes(Log log, Routes *out);
 
 typedef struct {
     Selection net, own, dummy;
+#if STATUS_PROBE == 11
+    Selection config;
+    U32 apn, oem;
+#endif
     U32 load_error, init, close;
 } NameCheck;
 U32 check_names(Log log, NameCheck *out);

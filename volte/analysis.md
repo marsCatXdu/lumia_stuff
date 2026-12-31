@@ -329,7 +329,7 @@ On the Singapore 925 image the test runs the read branch at 0x32E4 in `qcmbb8960
 
 ### Testing the two modem slots
 
-[Probe 0.10](probe/) requests the 3GPP profile list and the settings for **only slots 1 and 2**. It uses one WDS client. No slot depends on the list query succeeding. The app does not read slot 3, try other indices or modify a profile.
+[Probe 0.10](https://github.com/marsCatXdu/lumia_stuff/tree/86a4551b25d5278cb4d63454a88441ffb4d83893/volte/probe) requests the 3GPP profile list and the settings for **only slots 1 and 2**. It uses one WDS client. No slot depends on the list query succeeding. The app does not read slot 3, try other indices or modify a profile.
 
 | WDS request | Message | Request body in hex | Data retained from a successful read |
 |---|---|---|---|
@@ -341,12 +341,48 @@ The [S4 encoder tests](probe/tests/test_idl.py) check these bytes against the dr
 
 As a separate control, the app looks up the first cellular Internet candidate by its own returned name, then tries the dummy name. The expected discriminating result is `C1/C1` with `D13003` for the dummy. This would establish that a real entry can be found by name in the app's context. It would not identify C1 with modem slot 1. All three numbers in C1, P1 and P2 have meaning only within their own tests.
 
+### Probe 0.10 on the RM-892
+
+Both profiles are populated. The Windows positive control also worked. The results below are from the WP8.1 device screen. The [regression test](probe/tests/test_profiles.py) reproduces the display with invented input values. It cannot recover the underlying APNs, labels, or total number of profiles.
+
+| Check | Observed | Interpretation |
+|---|---|---|
+| WDS 1.16 | List OK, P1/P2 1/1, both reads OK | Both indices are present and readable on this endpoint. The pair of ones records membership only. |
+| P1 | APN=ims no, v4, disabled 0, PCO/DHCP/IM 0/0/0 | A nonempty APN other than the exact string `ims`, ignoring case. The disabled flag is clear. |
+| P2 | APN=ims no, v4v6, disabled 0, PCO/DHCP/IM 0/0/0 | Also populated. The dual-stack setting agrees with the 1520 examples. The exact APN does not. |
+| CM Net/own, Dummy | C1/C1, D13003 | The real candidate name resolved back to the same cellular key. The invented name failed. This supports the distinction between candidate selection and direct lookup in 0.9. |
+| Release, Exit | 0, 0 | The client released and the checks completed. IMS registration remains unknown. |
+
+This rules out the simple explanation that the mapped slot is missing. The two negative APN tests cannot tell whether the names match each other. A qualified name starting with `ims.` would also yield `no`. The three zero flags describe saved P-CSCF and IM CN options. They do not describe the active bearer. **Leave P2 intact.** Its role on the phone remains unresolved.
+
+### Comparing stored settings, LTE attach and Windows
+
+[Probe 0.11](probe/) checks how much the two profiles overlap with the phone's data configuration. The [WDS batch](probe/src/roles.c) uses a single client and sends these five independent requests in order. The app never uses a returned index to fetch another profile.
+
+| Read | Message | Request body in hex | Interpretation |
+|---|---|---|---|
+| P1, P2 | 0x2B twice | `01 02 00 00 01`, then `01 02 00 00 02` | Full APN comparison and saved PDP type |
+| Default | 0x2C | `01 01 00 00` | 3GPP default settings. The value may differ from a numbered slot. |
+| Attach | 0x85 | Empty | LTE attach APN, IP type and over-the-air attach flag. This is independent of the probe client's packet-data link. |
+| Default slot | 0x49 | `01 02 00 00 00` | Configured default profile number for 3GPP, embedded family. Only this row directly returns an index. |
+
+The [S4 layout checks](probe/tests/test_idl.py) use the pinned driver tables and Qualcomm encoder for structures with payloads. The attach request has zero declared bytes. The [raw-client test](probe/tests/test_roles.py) checks the actual five outgoing frames with the stock client and a simulated transport. For TLV 0x11, attach uses 0/1/2 for IPv4/IPv6/dual, while profile settings use 0/1/2/3 for IPv4/PPP/IPv6/dual. See the [default settings descriptors](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.c#L2586-L2639), [default family](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L7880-L7946) and [LTE attach fields](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L9950-L9974).
+
+On Windows the probe repeats the positive control. It requests a configuration only after the first cellular candidate is found again by its returned name and type, and the session closes successfully. The [configuration tests](probe/tests/test_config.py) run the following code from the pinned Singapore RM-892 image in separate ARM emulators with synthetic input.
+
+| Component and RVA | Observed behavior in the VM |
+|---|---|
+| CmCspWwan.dll 0x201D4 | Writes a version 2 cellular record of 0x2C0 bytes. The APN begins at +0x0C, with room for 64 UTF-16 units. The OEM ID begins at +0x2A4. Names with the same 63-unit prefix can collapse to the same returned value. |
+| CmService.dll 0xCC00 | Copies the common record and reports the provider length at +0x154. Provider data starts at +0x158. Combined size is 0x418, APN offset +0x164 and OEM ID offset +0x3FC. |
+| CmNet.dll 0x5D1C | Passes the name, caller buffer and length through the configuration getter. The modeled RPC boundary returns either the combined record or an error. |
+
+Object lookup, dispatch and RPC are modeled. The VM cannot establish device permissions or the installed provider version. The [phone reader](probe/src/routes.c) accepts only the tested size and versions, rejects potentially shortened names for comparison and classifies the OEM ID against the three public template IDs. It discards the full record after the check. A failed getter leaves the WDS results intact.
+
 ### Next decision
 
-* If P2 contains `ims`, inspect the Windows policy and service path that would use it before considering any profile changes. Stored settings alone cannot establish activation.
-* If P1 succeeds and P2 is absent from the list with extended code 5 on its settings request, investigate missing provisioning for the mapped slot. The [reference enum](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L3666) labels 5 as an invalid profile number.
-* If P2 has a different APN, treat it as potentially in use. A literal comparison misses operator-specific or qualified APNs. Never assume the slot is disposable.
-* If both settings queries fail or the list disagrees with the reads, keep service access, timing and firmware variation open as explanations.
+* If `Default slot` reports P2, treat it as the configured embedded default. If P2 shares an APN group with Attach, Default or Net, investigate data use before considering any provisioning change. Multiple slots can share an APN.
+* If P2 differs from all three, use the APN hint to guide inspection of the carrier templates. A different APN could still be used for MMS, Ut or another service. Even an exact IMS match would require a separate registration test.
+* If the Windows ID and APN point in different directions, check the installed configuration and profile mapping. The OEM ID belongs to a Windows candidate, and an APN match is only string equality. Neither identifies an active bearer.
 
 Evidence of a modem-originated DCM or RTP request is still needed for the host-service hypothesis. No network action or provisioning change follows from these diagnostics.
 

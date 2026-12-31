@@ -118,6 +118,7 @@ class MappingTests(unittest.TestCase):
                 if r["sample"] == "1520sg"
             }
         self.assertEqual(sorted(entries.values()), ["525-01", "525-03", "525-05"])
+        hints = {"data": set(), "mms": set(), "ut": set()}
         with libarchive.memory_reader(raw) as archive:
             for item in archive:
                 if item.pathname not in entries:
@@ -142,6 +143,8 @@ class MappingTests(unittest.TestCase):
                             }
                         }
                         apn = fields.get("GPRSInfoAccessPointName", "")
+                        if "_m$(__MVID)" in name and apn:
+                            hints["mms"].add(apn.lower())
                         if apn == "ims":
                             role = "ims"
                         elif apn.lower() in ("stm-ut", "xcap", "shxcap"):
@@ -150,6 +153,8 @@ class MappingTests(unittest.TestCase):
                             role = "data"
                         else:
                             continue
+                        if role in hints:
+                            hints[role].add(apn.lower())
                         self.assertNotIn(role, ids)
                         ids[role] = uuid.UUID(fields["OemConnectionId"])
                         if role == "ims":
@@ -160,6 +165,9 @@ class MappingTests(unittest.TestCase):
                             self.assertNotIn(name, ("IMS-ims-v4", "IMS-ims-v6"))
                     self.assertEqual(ids, {"data": INTERNET, "ims": IMS, "ut": UT})
         self.assertFalse(entries)
+        self.assertEqual(hints["data"], {"e-ideas", "shwap", "sunsurf"})
+        self.assertEqual(hints["mms"], {"e-ideas", "miworld", "shmms"})
+        self.assertEqual(hints["ut"], {"stm-ut", "xcap", "shxcap"})
 
     @unittest.skipUnless(NET.is_file(), "Prepare RM-892 CmNet.dll")
     def test_result_code(self):
