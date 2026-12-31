@@ -55,7 +55,7 @@ static void open_log(const Wide *folder) {
     run->file_error = file == BAD ? GetLastError() : 0;
 }
 
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 14)
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 15)
 static int load(Client *client) {
     Wide path[PATH_CAP];
     U32 n = GetSystemDirectoryW(path, PATH_CAP);
@@ -105,14 +105,24 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 13 || STATUS_PROBE == 14
-#if STATUS_PROBE == 14
+#if STATUS_PROBE >= 13 && STATUS_PROBE <= 15
+#if STATUS_PROBE == 15
+    write_line("LumiaQmiProbe 0.15 | WP8.1 ARM | 925 SG files and VOICE | decimal");
+#elif STATUS_PROBE == 14
     write_line("LumiaQmiProbe 0.14 | WP8.1 ARM | application types and IMS | decimal");
 #else
     write_line("LumiaQmiProbe 0.13 | WP8.1 ARM | RIL and QMI reads | decimal");
 #endif
     Client api;
     run->exit_code=read_radio(write_line,&run->radio);
+#if STATUS_PROBE == 15
+    const Card *apps=&run->radio.reads[CARD_INFO].apps;
+    event(write_line,"apps",(S32)apps->total);
+    event(write_line,"mf",(S32)apps->mf);
+    event(write_line,"usim",(S32)apps->usim);
+    event(write_line,"isim",(S32)apps->isim);
+    run->exit_code|=compare_driver(write_line,&run->radio);
+#endif
     if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;
     else if (direct_reads(&api,write_line,&run->radio)) run->exit_code=1;
 #elif STATUS_PROBE == 11 || STATUS_PROBE == 12

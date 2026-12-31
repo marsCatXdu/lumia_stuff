@@ -477,11 +477,11 @@ The RM-892 GetIMSStatus command at RVA 0x225BC calls 0x227F4 before the WMS help
 | 1520, inject 0x80004005 at lookup helper 0xD7CA0 | IMSA 0x21, Q3 | 0x81000001 |
 | 1520, same lookup failure with synthetic full cellular voice | IMSA 0x21, then IMS settings 0x28 | Mask 2, no valid application handle |
 
-The 1520 takes the failure branch at 0x2AEAC and still queries IMSA. It uses simulated settings replies. Neither experiment authenticates to a network. **A missing ISIM is one reproducible explanation of the Windows error.** The error is generic, and the phone has yet to report its application types. The earlier Q3 and Q213 replies are independent problems. [GSMA IR.92](https://www.gsma.com/newsroom/wp-content/uploads/IR.92-v9.0-1.pdf#page=12) specifies a USIM path when no ISIM is present. This does not establish that this firmware implements it or that a particular carrier will accept the phone.
+The 1520 takes the failure branch at 0x2AEAC and still queries IMSA. It uses simulated settings replies. Neither experiment authenticates to a network. **A missing ISIM is one reproducible explanation of the Windows error.** The error is generic. The [0.14 result](#probe-014-on-the-rm-892) below checks the application types. The earlier Q3 and Q213 replies are independent problems. [GSMA IR.92](https://www.gsma.com/newsroom/wp-content/uploads/IR.92-v9.0-1.pdf#page=12) specifies a USIM path when no ISIM is present. This does not establish that this firmware implements it or that a particular carrier will accept the phone.
 
-### Probe 0.14 and the next decision
+### Probe 0.14 design
 
-[Probe 0.14](probe/) compares the application types exposed by Windows and the modem for slot zero. It also reads Windows IMS status and the two candidate service paths. All requests use existing read interfaces. No card file is opened and no authentication, call or registration is requested.
+[Probe 0.14](https://github.com/marsCatXdu/lumia_stuff/tree/807d93a9e001cadccedc2c6d627ba58645133e5a/volte/probe) compares the application types exposed by Windows and the modem for slot zero. It also reads Windows IMS status and the two candidate service paths. All requests use existing read interfaces. No card file is opened and no authentication, call or registration is requested.
 
 | Source | Validation |
 |---|---|
@@ -489,9 +489,48 @@ The 1520 takes the failure branch at 0x2AEAC and still queries IMSA. It uses sim
 | Modem | UIM service 0x0B GET 0x2F takes an empty body. The 925's IDL describes a 1,308-byte decoded reply. The app checks the [legacy card status](https://chromium.googlesource.com/chromiumos/third_party/libqmi/+/refs/tags/1.34.0/data/qmi-service-uim.json) at 0x10 and checks slot validity at 0x12 when present. Type [2 is USIM and 5 is ISIM](https://distributions.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.UimCardApplicationType.html). State 7 indicates readiness. |
 | Status | WMS 0x48 gives the messaging control. IMSA 0x20 and 0x21 query registration and service status directly, independent of the Windows ISIM check. A failed or missing field is unknown. |
 
-Use USIM presence as a control. If both interfaces clearly report USIM and no ISIM, that supports the 925 lookup explanation. If only the modem sees ISIM, investigate how Windows builds its UIM application list. If both see ISIM and 0x80004005 persists, trace other failure paths in the installed driver. These are separate snapshots, so availability can change between requests.
+### Probe 0.14 on the RM-892
 
-The engineering priority is a usable source of IMS voice and registration status. A 1520-style reporting adapter could avoid the local ISIM prerequisite, but it would still depend on working modem responses. A successful status read would leave bearer setup, registration, call control and media unverified. Preserve P1 and P2.
+The handset reported a ready USIM, no ISIM on either path, Windows IMS status 0x80004005 and no service mask. Windows counted two applications and UIM counted one. The question mark in the second readiness position is expected when there is no ISIM record. WMS 0x48 still returned Q52 on 1.16. Both direct IMSA reads returned Q3 on 0.0. Those reads do not depend on the Windows ISIM lookup. No registration or voice status is available. This result gives no evidence of a carrier rejection.
+
+The [application list test](probe/tests/test_app_list.py) explains the count difference. It decodes a synthetic UIM reply using the 925 SG client and driver tables. It then runs the factory `AddAppsToCard` routine at RVA 0xD8BE8 with the first slot. The test supplies references, memory, handles and successful per-app setup. It records the type at +0x14 at the insertion helper and models the growing list length. It stops after the loop.
+
+| Modem types | Windows types at insertion |
+|---|---|
+| None | MF |
+| USIM | MF, USIM |
+| USIM, ISIM | MF, USIM, ISIM |
+
+In the single-USIM case, the driver calls 0x9C160 at 0xD8DE2 before processing the modem entries. It creates a record of type 2 for the card's master file (MF). The loop then supplies type 5 for USIM. The test checks the names for types 2, 5 and 7 against the driver itself at 0xEB7D0. It passes the captured types through the card serializer and status lookup with the synthetic replies above. The compiled 0.14 app reproduces all eleven lines. The original screenshot did not expose MF explicitly, so 0.15 now reports it.
+
+**The local lookup failure fits the phone.** Bypassing this one check would still leave the separate Q52 and Q3 results. There is no basis here for a SIM swap or another APN edit. Keep P1 and P2 unchanged.
+
+### How do the drivers classify the same IP call?
+
+The [call test](probe/tests/test_call_type.py) exercises both factory QCCI decoders with their own radio library tables. It uses synthetic VOICE v2 all-call-status indications (0x2E, TLV 0x01) and get-all-call-info responses (0x2F, TLV 0x10). Each input contains one seven-byte record after its count. Both decoders preserve the fields and expand the entry to 28 bytes. The test passes the decoded entry to the stock call object constructor and `UpdateCallInfo` in each image.
+
+| Synthetic conversation | Raw type / mode in both objects | 925 SG Windows type | 1520 GB Windows type |
+|---|---|---|---|
+| Ordinary voice on GSM | 0 / 2 | 1, voice | 1, voice |
+| Ordinary voice with LTE mode as a control | 0 / 4 | 1, voice | 1, voice |
+| IP voice on LTE | 2 / 4 | 1, voice | 8, IMS |
+| IP voice on WLAN | 2 / 7 | 1, voice | 8, IMS |
+
+The 925 constructor (0xE5650) initializes the Windows record at object +0x14 with type 1 at +0x2C. Update at 0x9692C saves mode at +0xCD0 and type at +0xCF8, leaving the Windows type at 1 in these runs. The 1520 constructor (0x12367C) initializes the Windows record at +0x18. Update at 0xC3F20 calls 0x124FB4 and sets the type at +0x30 to 8 for IP voice. Both records carry the type-valid bit. See the [VOICE definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/voice_service_v02.h), [wire layout](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/voice_service_v02.c) and [Windows call types](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/rilapitypes/ne-rilapitypes-rilcalltype).
+
+These are local object updates with simulated allocation and synchronization. The VM does not demonstrate that the modem can produce such a record, that earlier indication handling accepts it, that a final Windows notification survives, or that audio works. In particular, type 8 alone cannot distinguish LTE from WLAN.
+
+### Windows driver version selection
+
+The [interface test](probe/tests/test_interface.py) runs `GetDriverVersionClass::Execute` with a synthetic driver object and initialized version bounds. With a requested range of 3–23, the 925 SG routine at 0x1D724 selects 11 and the 1520 GB routine at 0x247F8 selects 23. With a range of 21–23 the 925 takes the error branch and the 1520 selects 23. With exactly 21 the 1520 also takes the error branch. The [later SDK](https://github.com/tpn/winsdk-10/blob/9b69fd26ac0c7d0b83d378dba01080e93349c2ed/Include/10.0.16299.0/um/rilapitypes.h) calls level 21 `WPB_VOLTE_DRIVER_VERSION`. This is a compatibility clue. It does not prove a particular OS component enforces that level or that changing the number would implement its interface.
+
+Both commands store the selection into the driver object at +8. The handset probe avoids that negotiation. The separate `RIL_Version` export is a different interface.
+
+### Probe 0.15 and the next decision
+
+[Probe 0.15](probe/) compares the three system files with the exact 925 SG replay inputs and checks the Windows MF flag. It also implements an independent [call reader](probe/src/calls.c). The mobile app requests only the current VOICE list. It counts a connected IP voice call on LTE only for an individual record with state 3, type 2 and mode 4. A valid empty list, an omitted list and a failed request are different outcomes. Run idle. There is no reason to place a test call for this step.
+
+A matching WMRil file would anchor the driver experiments to the file on this phone. If it differs, compare builds before relying on these offsets. An idle success would verify query access only. The first actual evidence of call handling would require a live call record. Working IMS registration, bearer setup and media remain independent requirements. A status adapter cannot create them.
 
 Evidence of a modem-originated DCM or RTP request is still needed for the host-service hypothesis. No network action or provisioning change follows from these diagnostics.
 

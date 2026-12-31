@@ -7,6 +7,19 @@ from test_arm import tlv, word
 from test_radio import EQUIPMENT, OK, STATUS, Phone13, Stock13, error, ims
 from test_stock import DLL
 
+SCREEN = [
+    "RIL OK  Radio OK",
+    "Card OK   Apps 2",
+    "Win USIM 1   ISIM 0",
+    "IMS E80004005  Mask ?",
+    "UIM 1.16  OK  Apps 1",
+    "QMI USIM 1   ISIM 0",
+    "Ready U/I 1/?",
+    "WMS 1.16  48 Q52",
+    "IMSA 0.0  Q3/Q3",
+    "Reg ?/?   Voice ?/?",
+    "Close OK   Exit 1",
+]
 CARD = "RIL_GetCardInfo"
 PLAN = [(11, 0x2F), (5, 0x48), (33, 0x20), (33, 0x21)]
 REG = OK + tlv(0x10, b"\1") + tlv(0x12, word(2))
@@ -40,7 +53,7 @@ def modem(kinds=(2, 5), state=7, aid=b"PRIVATE"):
 
 
 class Phone14(Phone13):
-    variant = ""
+    variant = "Card"
     settings = CARD
     gets = ((EQUIPMENT, 0), (CARD, 0), (STATUS, 0))
     raw = PLAN
@@ -52,7 +65,7 @@ class Phone14(Phone13):
 
 
 class Stock14(Stock13, Phone14):
-    variant = ""
+    variant = "Card"
 
 
 class CardTests(unittest.TestCase):
@@ -81,26 +94,14 @@ class CardTests(unittest.TestCase):
 
     def test_screen(self):
         t = Phone14("rm892")
-        t.replies[1] = (1, windows((5,)))
+        t.replies[1] = (1, windows((2, 5)))
         t.replies[2] = error(0x80004005)
         t.direct = [modem((2,))] + [
             tlv(2, struct.pack("<HH", 1, code)) for code in (52, 3, 3)
         ]
         self.assertEqual(
             self.check(t, 1).splitlines(),
-            [
-                "RIL OK  Radio OK",
-                "Card OK   Apps 1",
-                "Win USIM 1   ISIM 0",
-                "IMS E80004005  Mask ?",
-                "UIM 0.0  OK  Apps 1",
-                "QMI USIM 1   ISIM 0",
-                "Ready U/I 1/?",
-                "WMS 1.16  48 Q52",
-                "IMSA 0.0  Q3/Q3",
-                "Reg ?/?   Voice ?/?",
-                "Close OK   Exit 1",
-            ],
+            SCREEN,
         )
         self.check(Phone14(app=False))
 

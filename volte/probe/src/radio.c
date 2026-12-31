@@ -7,12 +7,14 @@ typedef struct {
     U32 (*init)(U32,Result,Notify,U32 *,U32,void *,Wide *,Handle *);
     U32 (*close)(Handle);
     U32 (*equipment)(Handle,void *);
-#if STATUS_PROBE == 14
+#if STATUS_PROBE >= 14
     U32 (*card)(Handle,void *,U32);
 #else
     U32 (*dm)(Handle,void *,U32,U32);
 #endif
+#if STATUS_PROBE != 15
     U32 (*status)(Handle,void *,U32);
+#endif
 } Api;
 
 /* One shot per process. Distinct lifetime-stable contexts, including the
@@ -50,12 +52,14 @@ static void result(Handle h,U32 code,void *context,const Byte *p,U32 n,void *use
     } else if (code==1 && p && n>=4) {
         if (s->kind==EQUIPMENT) {
             out->state=SUCCESS; /* Liveness only. Discard the entire payload. */
+#if STATUS_PROBE != 15
         } else if (s->kind==IMS_STATUS) {
             if ((n==24 || n==536 || n==540) && le32(p)==n) {
                 if (le32(p+4)&4) out->value=le32(p+16);
                 out->state=SUCCESS;
             }
-#if STATUS_PROBE == 14
+#endif
+#if STATUS_PROBE >= 14
         } else if (s->kind==CARD_INFO && windows_card(&out->apps,p,n)) {
             out->state=SUCCESS;
 #else
@@ -81,8 +85,10 @@ static void read_one(const Api *a,Handle h,U32 index,U32 kind,Readback *out,U32 
     __atomic_store_n(&s->phase,WAITING,__ATOMIC_RELEASE);
     U32 rc;
     if (kind==EQUIPMENT) rc=a->equipment(h,s);
+#if STATUS_PROBE != 15
     else if (kind==IMS_STATUS) rc=a->status(h,s,0);
-#if STATUS_PROBE == 14
+#endif
+#if STATUS_PROBE >= 14
     else rc=a->card(h,s,0);
 #else
     else {
@@ -103,11 +109,12 @@ static void read_one(const Api *a,Handle h,U32 index,U32 kind,Readback *out,U32 
     if (__atomic_load_n(&s->phase,__ATOMIC_ACQUIRE)==DONE) {
         out->state=s->reply.state; out->code=s->reply.code;
         out->value=s->reply.value; out->bytes=s->reply.bytes;
-#if STATUS_PROBE == 14
+#if STATUS_PROBE >= 14
         if (kind==CARD_INFO && out->state==SUCCESS) {
             out->apps.total=s->reply.apps.total;
             out->apps.usim=s->reply.apps.usim;
             out->apps.isim=s->reply.apps.isim;
+            out->apps.mf=s->reply.apps.mf;
         }
 #endif
     } else {
@@ -127,10 +134,14 @@ U32 read_radio(Log log,Radio *r) {
     Wide path[PATH_CAP];
     static const Wide name[]=L"\\rilProxy.dll";
     static Wide caller[]=L"LumiaQmiProbe";
-#if STATUS_PROBE == 14
+#if STATUS_PROBE >= 14
     unknown_card(&r->reads[CARD_INFO].apps);
+#if STATUS_PROBE == 15
+    r->calls=r->speaking=r->ip=r->lte=r->ip_lte=r->connected=UNKNOWN;
+#else
     unknown_card(&r->modem);
     r->registered=r->reg_state=r->voice=r->rat=UNKNOWN;
+#endif
 #else
     r->raw_switch=UNKNOWN;
 #endif
@@ -148,12 +159,14 @@ U32 read_radio(Log log,Radio *r) {
     RESOLVE(init,RIL_Initialize);
     RESOLVE(close,RIL_Deinitialize);
     RESOLVE(equipment,RIL_GetEquipmentState);
-#if STATUS_PROBE == 14
+#if STATUS_PROBE >= 14
     RESOLVE(card,RIL_GetCardInfo);
 #else
     RESOLVE(dm,RIL_GetDMProfileConfigInfo);
 #endif
+#if STATUS_PROBE != 15
     RESOLVE(status,RIL_GetIMSStatus);
+#endif
 #undef RESOLVE
     U32 rc=a.init(1,result,ignore,0,0,&cookie,caller,&h);
     r->start.code=rc;
@@ -185,7 +198,7 @@ U32 read_radio(Log log,Radio *r) {
     r->close.code=a.close(h);
     r->close.state=r->close.code ? INIT_ERR : SUCCESS;
     event(log,"radio_close",(S32)r->close.code);
-    return failed || r->close.code || r->reads[IMS_STATUS].state!=SUCCESS;
+    return failed || r->close.code || r->reads[RIL_COUNT-1].state!=SUCCESS;
 }
 
 static Byte reply[MAX_REPLY];
@@ -241,7 +254,9 @@ static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
             Byte empty=0;
             o->code=api->request(h,ids[j],&empty,0,reply,MAX_REPLY,&o->bytes,TIMEOUT_MS);
             if (o->code) o->state=TRANSPORT;
-#if STATUS_PROBE == 14
+#if STATUS_PROBE == 15
+            else call_reply(r,o,reply);
+#elif STATUS_PROBE == 14
             else card_reply(r,o,svc->id,ids[j],reply);
 #else
             else decode(o,ids[j],&r->raw_switch);
@@ -258,7 +273,20 @@ static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
     }
     return 1;
 }
-#if STATUS_PROBE == 14
+#if STATUS_PROBE == 15
+U32 direct_reads(const Client *api,Log log,Radio *r) {
+    static const Service voice={4,2,9,MAX_REPLY,{0}};
+    static const Byte all[]={0x2f};
+    U32 bad=batch(api,log,&r->voice,&voice,all,1,r);
+    event(log,"calls",(S32)r->calls);
+    event(log,"talk",(S32)r->speaking);
+    event(log,"ip",(S32)r->ip);
+    event(log,"lte",(S32)r->lte);
+    event(log,"ip_lte",(S32)r->ip_lte);
+    event(log,"talk_ip_lte",(S32)r->connected);
+    return bad;
+}
+#elif STATUS_PROBE == 14
 static void log_card(Log log,const Card *s) {
     event(log,"apps",(S32)s->total);
     event(log,"usim",(S32)s->usim);

@@ -6,7 +6,7 @@ static U32 get16(const Byte *p) { return p[0] | ((U32)p[1]<<8); }
 static U32 get32(const Byte *p) { return get16(p) | (get16(p+2)<<16); }
 
 void unknown_card(Card *s) {
-    s->total=s->usim=s->isim=s->usim_ready=s->isim_ready=UNKNOWN;
+    s->total=s->usim=s->isim=s->usim_ready=s->isim_ready=s->mf=UNKNOWN;
 }
 
 /* Type flags count known applications. With an unclassified entry, an
@@ -22,19 +22,22 @@ int windows_card(Card *s,const Byte *p,U32 n) {
     if (n<28 || get32(p)!=n || (get32(p+4)&12)!=12) return 0;
     U32 total=get32(p+24);
     if (total>9 || n!=28+324*total) return 0;
-    U32 usim=0,isim=0,other=0;
+    U32 usim=0,isim=0,other=0,mf=0;
     for (U32 i=0;i<total;++i) {
         const Byte *q=p+28+324*i;
         if (get32(q)!=324 || !(get32(q+4)&2)) return 0;
         U32 kind=get32(q+12);
+        if (kind==2) ++mf;
         if (kind==5) ++usim;
         if (kind==7) ++isim;
         if (kind<2 || kind>7) ++other;
     }
     counts(s,total,usim,isim,other);
+    s->mf=mf ? 1 : (other || !total ? UNKNOWN : 0);
     return 1;
 }
 
+#if STATUS_PROBE == 14
 static U32 readiness(U32 old,U32 state) {
     if (old==1 || state==7) return 1;
     return !state || state>7 ? UNKNOWN : old;
@@ -111,3 +114,4 @@ void card_reply(Radio *r,Outcome *o,U32 sid,U32 msg,const Byte *p) {
     }
     o->state=ACCEPTED;
 }
+#endif

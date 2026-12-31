@@ -2,7 +2,7 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.13 on the Lumia 925](analysis.md#probe-013-on-the-rm-892) confirmed that Windows rejected the IMS voice setting as unsupported. A separate IMS status error can be reproduced in the [factory driver](analysis.md#why-did-windows-return-0x80004005-for-ims-status) when its card list lacks an ISIM application. [Probe 0.14](probe/) checks the Windows and modem views separately. Actual IMS registration remains unknown.
+[Probe 0.14 on the Lumia 925](analysis.md#probe-014-on-the-rm-892) found a ready USIM and no ISIM. The 925 factory driver reproduces the Windows IMS error and both application counts. In a [synthetic call test](analysis.md#how-do-the-drivers-classify-the-same-ip-call), the 925 preserved the IP call type internally while its Windows record remained ordinary voice. The 1520 reported IMS. [Probe 0.15](probe/) compares the installed files and reads the modem's call list directly. IMS registration and VoLTE remain unverified.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

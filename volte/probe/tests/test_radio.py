@@ -80,7 +80,11 @@ class Phone13(Phone):
                 "RIL_Deinitialize",
             }
             self.resolved.append(fn)
-            return 0 if self.case == "missing" and fn == STATUS else self.trap(fn)
+            return (
+                0
+                if self.case == "missing" and fn == self.gets[-1][0]
+                else self.trap(fn)
+            )
         if name == "RIL_Initialize":
             assert a == 1 and b and c and not d and p[0] == 0 and p[1]
             assert self.string(p[2]) == "LumiaQmiProbe"
@@ -159,7 +163,7 @@ class Phone13(Phone):
         if (
             name == "qmi_client_get_service_list"
             and self.case == "rm892"
-            and self.get(a + 8) == 5
+            and self.get(a + 8) in (5, 9, 11)
         ):
             self.put(b, 0x100101)
         return rc
