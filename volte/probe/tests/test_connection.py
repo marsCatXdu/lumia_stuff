@@ -294,6 +294,44 @@ class ConnectionTests(unittest.TestCase):
                 {0x14: b"ims", 0x19: bytes([family])},
             )
 
+    def test_embedded_start(self):
+        # The stock builder exercised here has a non-default origin flag.
+        # Compare that field only. The trial retains its own 3GPP profile.
+        from test_embedded import embedded_start
+        from test_session import start
+
+        stock = fields(Model("ims", 3).start(6, True))
+        self.assertEqual(
+            stock,
+            {
+                0x16: b"\0",
+                0x19: b"\6",
+                0x30: b"\1",
+                0x31: b"\6",
+                0x32: b"\1",
+                0x35: b"\1",
+            },
+        )
+        self.assertNotIn(0x35, fields(start(6)))
+        self.assertEqual(embedded_start(6), start(6) + tlv(0x35, stock[0x35]))
+
+    def test_call_type_depends_on_adapter_state(self):
+        # Exercise the store at 0x489C2 in isolation, seeding the destination
+        # with a nonzero sentinel. No assumption about later OS writes.
+        m = Model("ims", 3)
+        u = m.u
+        u.mem_write(ADAPTER + 0x9148, word(2))
+        u.reg_write(UC_ARM_REG_SP, SP)
+        u.mem_write(SP + 8, word(ADAPTER))
+        u.emu_start(m.base + 0x48981, m.base + 0x489C6, count=30)
+        self.assertEqual(u.reg_read(UC_ARM_REG_PC), m.base + 0x489C6)
+        self.assertEqual(get(u, ADAPTER + 0x9148), 0)
+        initialized = fields(m.start(6, True))
+        self.assertEqual(initialized[0x35], b"\1")
+        other = Model("ims", 3)
+        other.u.mem_write(ADAPTER + 0x9148, word(2))
+        self.assertEqual(fields(other.start(6, True)), {**initialized, 0x35: b"\0"})
+
     def test_start_uses_selected_index(self):
         for ip in (4, 6):
             for slot in (1, 2):

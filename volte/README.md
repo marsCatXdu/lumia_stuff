@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.23](analysis.md#probe-023-on-the-rm-892) found the same IMS errors on the active Internet channel and an idle control. The phone reported no IPv4 proxy addresses or proxy names on P1. IMS registration is still unknown.
+[Probe 0.24](analysis.md#probe-024-on-the-rm-892) created and verified an IMS profile on the Lumia 925 RM-892. The modem returned an unspecified failure (Q14, 2/204) on connection start. The temporary profile was removed and browsing worked before and after. Carrier acceptance and IMS registration remain unknown.
 
-**[Probe 0.24](probe/) is an opt-in live experiment for the WP8.1 Lumia 925 RM-892.** It requests a temporary modem profile, attempts one IPv6 connection to `ims`, checks for proxy information and attempts cleanup. It has passed [offline tests](analysis.md#probe-024-design) only. Data disruption, charges and incomplete cleanup are possible. It does not register for IMS or enable VoLTE.
+**[Probe 0.25](probe/) is an opt-in live test for WP8.1.** It adds the embedded data call type found in a [factory driver experiment](analysis.md#probe-025-design) to one IPv6 Start request. This version has only been tested offline. It can interrupt data service, incur charges or leave a temporary profile or connection behind. It does not enable VoLTE.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

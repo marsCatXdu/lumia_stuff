@@ -11,7 +11,7 @@ typedef struct {
     U32 present, opened, link, profile, family, im;
 #if STATUS_PROBE >= 23
     Proxies proxy;
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
     U32 apn_ims, address;
 #endif
 #endif
@@ -22,7 +22,7 @@ typedef struct {
 } Link;
 typedef struct {
     U32 if_error, route_error, total, up, v4, v6;
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
     /* Local comparison only. Never logged. */
     U32 route_index, route_low, route_high;
 #endif
@@ -37,7 +37,7 @@ typedef struct {
     S32 lookup;
 } Links;
 
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
 int session_link(const Client *api,void *h,Log log,Link *r,U32 runtime);
 #endif
 U32 read_windows_links(Log log,WindowsLinks *w);

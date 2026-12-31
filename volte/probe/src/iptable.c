@@ -95,7 +95,7 @@ static U32 snapshot(WindowsLinks *w) {
             if (p->DestinationPrefix.Prefix.si_family==AF_INET) has4=1;
             if (p->DestinationPrefix.Prefix.si_family==AF_INET6) has6=1;
         }
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
         if (has4) {
             w->route_index=r->InterfaceIndex;
             w->route_low=(U32)r->InterfaceLuid.Value;

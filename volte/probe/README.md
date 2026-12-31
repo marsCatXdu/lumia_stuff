@@ -1,19 +1,23 @@
-# Lumia QMI Probe 0.24
+# Lumia QMI Probe 0.25
 
 **Live test for a spare Lumia 925 RM-892 on Windows Phone 8.1.** After **Start**, the app can create a modem profile and request one secondary IPv6 connection to the `ims` APN. It checks for IMS proxy information, tries to stop the new connection and tries to remove the profile. **Mobile data may drop or incur charges. A profile or connection can survive a failed or interrupted run.** This unsigned ARM build has been tested in emulation only.
 
-The [last handset result](../analysis.md#probe-023-on-the-rm-892) left IMS registration unknown. The [new experiment](../analysis.md#probe-024-design) tests whether the modem can supply a separate data connection and P-CSCF information. The APN and IP family are hypotheses. A working VoLTE SIM on another handset cannot establish the settings required on this phone. The app has no SIP client, voice calling or VoLTE switch.
+The [0.24 handset test](../analysis.md#probe-024-on-the-rm-892) created and removed P6, but Start returned Q14 with internal reason 204. [0.25](../analysis.md#probe-025-design) adds a single field to Start to identify the connection as an embedded application on the handset. It keeps the same channel, APN and IP family. The carrier settings remain unverified. The app has no SIP client, voice calling or VoLTE switch.
 
 ## Run once
 
-1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.23 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.23 installed and note the error.
+1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.24 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.24 installed and note the error.
 2. Keep all SIM and APN settings unchanged. On home LTE, with Wi-Fi off, no active call and no dependent data sessions, load a fresh web page over cellular. Skip the test if roaming, if data is unreliable or if the risks are unacceptable.
-3. Launch 0.24. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
+3. Launch 0.25. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
 4. Capture the result screen, then check that a new page still loads over cellular. The screen and whether browsing still works are sufficient. No carrier, phone, SIM, APN, address or raw log details are needed.
 
 **If you see Exit 4, CHECK CLEANUP, a missing final screen, or loss of service, do not repeat the test or delete any profiles by hand.** Save the screen if possible. If data fails to recover after the app finishes, restart the test phone and recheck ordinary data. A restart cannot verify removal.
 
 ## Read the result
+
+`E1` means the request used the embedded data call type. The time on the Start row is the duration of the synchronous modem request in milliseconds. It does not tell us whether the carrier received it.
+
+`Limit` shows the 3GPP backoff check before profile creation and, after a definite Start failure with the link down, a second check. A 1 means at least one returned entry has a flag or timer set. It can be for any APN. The app stops before creation if the first value is 1. Zero means no flag or timer was set in the returned list. A dash means skipped. An omitted list (`?`) or unsupported query (`Q71` or `Q94`) leaves the limit unknown and still permits one attempt. Any other error on the first read blocks creation. **Do not retry on a reported limit.**
 
 | Exit | Meaning |
 |---|---|
@@ -49,7 +53,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.24 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport and Active are regression targets for 0.3 through 0.23.
+Only 0.25 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active and Trial are regression targets for 0.3 through 0.24.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -76,3 +80,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.23 tests](tests/test_active.py) verify both channel roles at the original QCCI allocation boundary with synthetic modem replies. They cover moving connections, missing or conflicting endpoint records, multiple connected links, changed snapshots, malformed proxy lists and privacy. [Encoder tests](tests/test_idl.py) check the runtime mask and proxy layouts.
 
 [0.24 tests](tests/test_session.py) run the ARM app with modeled modem state and Windows interfaces. They cover cancellation, changed conditions, profile ownership, success, rejection, lost replies, failures during cleanup and the absence of sensitive fields in output. Optional tests exercise the original RM-892 QCCI and QMUX code with simulated device I/O. The [encoder tests](tests/test_idl.py) check the new wire fixtures independently.
+
+[0.25 tests](tests/test_embedded.py) repeat the 0.24 scenarios with the embedded call type and add backoff checks, diagnostic failures, timer wrap and a simulated internal 204 response. The [driver tests](tests/test_connection.py) check the branch selecting the call type. The [encoder tests](tests/test_idl.py) independently verify the new request and response layouts.

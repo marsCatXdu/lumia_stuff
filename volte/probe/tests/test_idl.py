@@ -349,6 +349,37 @@ class StockLayouts(unittest.TestCase):
             ],
         )
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_embedded_layouts(self):
+        from test_embedded import GPP, embedded_start, limits, record
+        from test_session import UNKNOWN_CAUSE
+
+        # Obtain wire bytes independently from the factory ARM codec.
+        dial = bytearray(484)
+        dial[0x20:0x24] = b"\1ims"
+        dial[0x1C4], dial[0x1C8] = 1, 6
+        dial[0x1CE:0x1D0] = b"\1\6"
+        dial[0x1DC], dial[0x1E0] = 1, 1
+        cause = struct.pack("<8I", 0, 1, 14, 1, 1, 1, 2, 204)
+        data = bytearray(1360)
+        data[8] = 1
+        cases = [
+            (1, 0, 0x20, bytes(dial), embedded_start(6)),
+            (1, 1, 0x20, cause, tlv(1, bytes(4)) + UNKNOWN_CAUSE),
+            (1, 0, 0x6C, word(0), GPP),
+            (1, 1, 0x6C, bytes(data), limits()),
+        ]
+        data[12] = 2
+        data[16] = 1
+        data[20:24] = word(205)
+        data[28], data[32:35] = 3, b"ims"
+        data[0xB9] = 1
+        data[0xC0:0xC4] = word(1000)
+        data[0xC4], data[0xC8:0xCB] = 3, b"foo"
+        wire = limits(record(b"ims", v4=1, t4=205), record(b"foo", v6=1, t6=1000))
+        cases.append((1, 1, 0x6C, bytes(data), wire))
+        self.encode_cases(MBB, MBB_HASH, cases)
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

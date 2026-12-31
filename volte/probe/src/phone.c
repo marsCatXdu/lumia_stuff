@@ -117,7 +117,13 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
+#if STATUS_PROBE == 25
+static void show_limit(const Throttle *v) {
+    if (v->result.state==ACCEPTED) number(v->limited);
+    else outcomes(&v->result,1);
+}
+#endif
 static void session_result(const Outcome *r) {
     outcomes(r,1);
     if (r->has_detail) { add(L" X"); number(r->detail); }
@@ -127,7 +133,11 @@ static void format_status(void) {
     const Session *s=&app.session;
     const Link *r=&s->live;
     if (s->issue || s->pending) add(L"CHECK CLEANUP");
+#if STATUS_PROBE == 25
+    else if (s->attempted) add(L"IMS v6 E1 1.16");
+#else
     else if (s->attempted) add(L"IMS v6 1.16");
+#endif
     else add(L"No start");
     add(L"  Exit "); number(app.exit_code);
     if (!s->gate) {
@@ -139,6 +149,12 @@ static void format_status(void) {
     if (!s->attempted && s->last.state>=TRANSPORT && s->last.state!=ACCEPTED) {
         add(L" "); session_result(&s->last);
     }
+#if STATUS_PROBE == 25
+    if (s->limits[0].result.state) {
+        add(s->attempted ? L"  Limit " : L"\nLimit "); show_limit(s->limits);
+        add(L"/"); show_limit(s->limits+1);
+    }
+#endif
     if (s->create.state) {
         add(L"\nTemp "); session_result(&s->create);
         if (s->slot) {
@@ -147,6 +163,9 @@ static void format_status(void) {
     }
     if (s->attempted) {
         add(L"\nStart "); session_result(&s->start);
+#if STATUS_PROBE == 25
+        add(L"  "); number(s->elapsed); add(L"ms");
+#endif
         if (s->start.state==REJECTED) {
             add(L"\nReason "); number(s->simple); add(L"  ");
             number(s->domain); add(L"/");
@@ -1018,7 +1037,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 24
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 25
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -1027,8 +1046,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
+#if STATUS_PROBE == 25
+    const Wide *caption=L"Live IMS test 0.25";
+#else
     const Wide *caption=L"Live IMS test 0.24";
+#endif
     if (!FAIL(rc)) rc=string(L"RM-892 test phone, home LTE only. Start creates a temporary modem profile, "
         L"requests one ims IPv6 connection, then tries to close it and remove the profile. "
         L"Data may drop or cost money. Cleanup can fail. Keep open and unlocked until results.",&text);
@@ -1137,7 +1160,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 24
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 25
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1152,7 +1175,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 24
+#if STATUS_PROBE == 25
+        rc=show(dispatcher,L"Lumia QMI Probe 0.25");
+#elif STATUS_PROBE == 24
         rc=show(dispatcher,L"Lumia QMI Probe 0.24");
 #elif STATUS_PROBE == 23
         rc=show(dispatcher,L"Lumia QMI Probe 0.23");

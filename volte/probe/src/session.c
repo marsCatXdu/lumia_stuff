@@ -159,6 +159,19 @@ static void after_start(Job *j) {
     if (stopped && s->down) s->pending=0;
 }
 
+#if STATUS_PROBE == 25
+/* Diagnostic only. No command clears a timer. Treat unsupported queries
+ * and omitted optional data as unknown, never as proof of no backoff. */
+static int limits(Job *j,U32 post) {
+    Throttle *v=&j->s->limits[post];
+    int ok=request(j,THROTTLE);
+    v->result=j->a.result; v->limited=j->a.limited;
+    event(j->log,post ? "limit_after" : "limit_before",(S32)v->limited);
+    if (ok) return v->limited!=1;
+    return v->result.state==REJECTED && (v->result.code==71 || v->result.code==94);
+}
+#endif
+
 static void run_once(Job *j) {
     Session *s=j->s;
     s->gate=L"IPv6 client";
@@ -167,6 +180,10 @@ static void run_once(Job *j) {
     if (!down(j,1)) return;
     s->gate=L"slots";
     if (!request(j,INVENTORY) || !j->a.list) { s->last=j->a.result; return; }
+#if STATUS_PROBE == 25
+    s->gate=L"backoff";
+    if (!limits(j,0)) return;
+#endif
     s->gate=L"create";
     int created=request(j,CREATE_TEMP);
     s->create=j->a.result;
@@ -201,6 +218,10 @@ static void run_once(Job *j) {
     s->pending=1;
     int started=request(j,START_IMS);
     s->start=j->a.result;
+#if STATUS_PROBE == 25
+    s->elapsed=j->a.elapsed;
+    event(j->log,"start_ms",(S32)s->elapsed);
+#endif
     if (started) after_start(j);
     else if (s->start.state==REJECTED) {
         s->simple=j->a.simple; s->domain=j->a.domain; s->verbose=j->a.verbose;
@@ -208,7 +229,14 @@ static void run_once(Job *j) {
         event(j->log,"domain",(S32)s->domain);
         event(j->log,"verbose",(S32)s->verbose);
         s->down=down(j,1);
-        if (s->down) s->pending=0;
+        if (s->down) {
+            s->pending=0;
+#if STATUS_PROBE == 25
+            /* Only after definite rejection and verified down. Never hold
+             * an active handle while collecting extra diagnostics. */
+            limits(j,1);
+#endif
+        }
     }
     /* A timeout or ambiguous reply might still complete later. Never
      * guess a handle, repeat Start, or delete a possibly active profile. */
@@ -237,7 +265,7 @@ U32 try_session(const Client *api,Log log,Session *s,U32 tick) {
     j->api=api; j->log=log; j->s=s;
     s->simple=s->domain=s->verbose=UNKNOWN;
     Byte *p=j->ticket.label;
-    p[0]='L'; p[1]='Q'; p[2]='2'; p[3]='4'; p[4]='-';
+    p[0]='L'; p[1]='Q'; p[2]='2'; p[3]='0'+STATUS_PROBE%10; p[4]='-';
     for (U32 k=0;k<8;++k) p[5+k]="0123456789abcdef"[(tick>>(28-4*k))&15];
 
     s->gate=L"LTE/home";

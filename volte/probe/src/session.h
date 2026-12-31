@@ -2,10 +2,10 @@
 #define LUMIA_SESSION_H
 #include "links.h"
 
-/* Only the foreground 0.24 trial links these commands. Each has one
+/* Only foreground trials link these commands. Each has one
  * fixed purpose. In particular there is no profile modification command. */
 enum Operation { HOME, IDLE, V6_CLIENT, INVENTORY, CREATE_TEMP, VERIFY_TEMP,
-                 START_IMS, STOP_OWN, REMOVE_TEMP };
+                 START_IMS, STOP_OWN, REMOVE_TEMP, THROTTLE };
 enum { LABEL_SIZE=13 };
 typedef struct {
     U32 slot, handle;
@@ -15,7 +15,16 @@ typedef struct {
     Outcome result;
     U32 slot, handle, owned, flags, home, idle, list;
     U32 simple, domain, verbose;
+#if STATUS_PROBE == 25
+    U32 limited, elapsed;
+#endif
 } Answer;
+#if STATUS_PROBE == 25
+typedef struct {
+    Outcome result;
+    U32 limited;
+} Throttle;
+#endif
 typedef struct {
     Links before, after;
     Link live;
@@ -24,6 +33,10 @@ typedef struct {
     const U16 *gate;
     U32 slot, verified, opened, issue, pending, released, down, restored;
     U32 attempted, base, route, simple, domain, verbose;
+#if STATUS_PROBE == 25
+    Throttle limits[2];
+    U32 elapsed;
+#endif
 } Session;
 
 void session_request(const Client *api,void *h,Log log,enum Operation op,

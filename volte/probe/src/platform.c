@@ -105,8 +105,12 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
+#if STATUS_PROBE == 25
+    write_line("LumiaQmiProbe 0.25 | WP8.1 ARM | embedded IMS PDN trial | decimal");
+#else
     write_line("LumiaQmiProbe 0.24 | WP8.1 ARM | IMS PDN trial | decimal");
+#endif
     Client api;
     if (file==BAD || run->file_error || run->used_temp) run->exit_code=15;
     else if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;

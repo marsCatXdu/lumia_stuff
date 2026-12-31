@@ -62,7 +62,7 @@ def live(i):
 
 
 class Scenario:
-    variant = ""
+    variant = "Trial"
     budget = 16_000_000
     versions = VERSIONS
 
@@ -296,7 +296,18 @@ class Original(Scenario, Factory):
         return self.answer(self.current, sid, self.live_clients[self.current][1], msg)
 
 
+# Reconstruct only the fields shown on the handset, with a synthetic frame.
+UNKNOWN_CAUSE = error(14) + tlv(16, b"\1\0") + tlv(17, struct.pack("<Hh", 2, 204))
+
+
 class SessionTests(unittest.TestCase):
+    sim = Sim
+    factory = Original
+    label = LABEL
+    heading = "IMS v6 1.16  Exit 0"
+    gate = "Gate OK"
+    started = "Start OK  L2  OK"
+
     def check(self, t, rc=0):
         log = t.execute()
         self.assertEqual(t.exit, rc, t.msg)
@@ -308,7 +319,7 @@ class SessionTests(unittest.TestCase):
         t.clean()
         for secret in (
             "PRIVATE",
-            LABEL.decode(),
+            self.label.decode(),
             str(int.from_bytes(HANDLE, "little")),
         ):
             self.assertNotIn(secret, t.msg + log + "".join(t.debug))
@@ -323,10 +334,10 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(
             s.splitlines(),
             [
-                "IMS v6 1.16  Exit 0",
-                "Gate OK",
+                self.heading,
+                self.gate,
                 "Temp OK P6 Verified 1",
-                "Start OK  L2  OK",
+                self.started,
                 "IMS 1 P6 F6 IP1",
                 "PCO 1  IM 1",
                 "Proxy 4/6/N 0/1/0",
@@ -340,13 +351,13 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(t.removed)
 
     def test_success(self):
-        self.success(Sim())
+        self.success(self.sim())
 
     @unittest.skipUnless(
         DLL.is_file() and Q_PATH.is_file(), "Prepare original 925 QCCI and QMUX"
     )
     def test_factory(self):
-        t = Original()
+        t = self.factory()
         self.success(t)
         self.assertEqual(t.waits.count(45000), 1)
         self.assertEqual(t.waits.count(15000), 1)
@@ -355,20 +366,41 @@ class SessionTests(unittest.TestCase):
         DLL.is_file() and Q_PATH.is_file(), "Prepare original 925 QCCI and QMUX"
     )
     def test_factory_failures(self):
-        t = Original()
+        t = self.factory()
         t.scenario[1, 16, 0x20] = tlv(1, bytes(4)) + ERROR
         self.assertIn("Reason 2  6/27", self.check(t, 2))
         self.assertEqual(t.actions(), [39, 32, 41])
-        t = Original()
+        t = self.factory()
         t.case = "lost-start"
         self.assertIn("CHECK CLEANUP", self.check(t, 4))
         self.assertEqual(t.actions(), [39, 32])
         self.assertTrue(t.temp and t.connected)
         self.assertEqual(t.waits.count(45000), 1)
 
+    def test_024_handset_rejection(self):
+        t = self.sim()
+        t.scenario[1, 16, 0x20] = UNKNOWN_CAUSE
+        s = self.check(t, 2)
+        self.assertEqual(t.actions(), [39, 32, 41])
+        self.assertTrue(t.removed)
+        self.assertEqual(
+            s.splitlines(),
+            [
+                self.heading.replace("Exit 0", "Exit 2"),
+                self.gate if t.variant else "Gate OK  Limit 0/0",
+                "Temp OK P6 Verified 1",
+                "Start Q14" if t.variant else "Start Q14  37ms",
+                "Reason 1  2/204",
+                "Stop -  Down 1",
+                "Drop OK  List 1",
+                "P1 OK Route OK",
+                "Rel OK",
+            ],
+        )
+
     def test_user_cancel(self):
         for case in ("back", "cancel", "null", "stranger", "ui-error"):
-            t = Sim(case)
+            t = self.sim(case)
             self.assertEqual(t.execute(), "")
             self.assertFalse(t.trace or t.loaded or t.opened or t.tables)
 
@@ -381,7 +413,7 @@ class SessionTests(unittest.TestCase):
             "no-ip",
             "no-routes",
         ):
-            t = Sim(case)
+            t = self.sim(case)
             self.assertIn("No start", self.check(t, 1))
             self.assertFalse(t.actions())
         for key, raw in [
@@ -403,17 +435,17 @@ class SessionTests(unittest.TestCase):
             ((1, 16, 0x2A), OK + tlv(1, b"\1\0\1\6ab")),
         ]:
             with self.subTest(key=key):
-                t = Sim()
+                t = self.sim()
                 t.scenario[key] = raw
                 self.assertIn("No start", self.check(t, 1))
                 self.assertFalse(t.actions())
         for case, rc in (("no-file", 15), ("denied", 10), ("export", 11)):
-            t = Sim(case)
+            t = self.sim(case)
             self.check(t, rc)
             self.assertFalse(t.trace)
 
     def test_profile_creation(self):
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x27] = error(82) + tlv(0xE0, b"\5\0")
         self.assertIn("Temp Q82 X5", self.check(t, 1))
         self.assertEqual(t.actions(), [39])
@@ -428,11 +460,11 @@ class SessionTests(unittest.TestCase):
             OK + tlv(1, b"\1\6"),
             error(3) + slot(6),
         ):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x27] = reply
             self.assertIn("CHECK CLEANUP", self.check(t, 4))
             self.assertEqual(t.actions(), [39])
-        t = Sim()
+        t = self.sim()
         t.slot = 17
         self.assertIn("P17 Verified 1", self.check(t))
         self.assertEqual(t.actions(), [39, 32, 33, 41])
@@ -445,20 +477,20 @@ class SessionTests(unittest.TestCase):
             OK + PROFILE + tlv(16, LABEL),
             error(3),
         ):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x2B] = bad
             self.assertIn("CHECK CLEANUP", self.check(t, 4))
             self.assertEqual(t.actions(), [39])
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x2B] = OK + PROFILE.replace(tlv(31, b"\1"), tlv(31, b"\0"))
         self.assertIn("Gate flags", self.check(t, 1))
         self.assertEqual(t.actions(), [39, 41])
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x2B, 3] = OK + PROFILE.replace(b"ims", b"foo")
         self.assertIn("CHECK CLEANUP", self.check(t, 4))
         self.assertEqual(t.actions(), [39, 32, 33])
         self.assertTrue(t.temp)
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x2A, 4] = profile_list([1, 2, 3, 4, 5, 6, 7])
         self.check(t, 4)
         self.assertEqual(t.actions(), [39, 32, 33])
@@ -472,25 +504,25 @@ class SessionTests(unittest.TestCase):
             ((1, 16, 0x22, 4), UP, 1),
             ((1, 16, 0x2B, 2), error(3), 1),
         ]:
-            t = Sim()
+            t = self.sim()
             t.scenario[key] = value
             self.assertIn("No start", self.check(t, rc))
             self.assertEqual(t.actions(), [39, 41])
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x22, 3] = UP
         t.scenario[1, 16, 0x22, 4] = UP
         self.assertIn("CHECK CLEANUP", self.check(t, 4))
         self.assertEqual(t.actions(), [39])
 
     def test_call_failed(self):
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x20] = ERROR
         s = self.check(t, 2)
         self.assertIn("Start Q14", s)
         self.assertIn("Reason 2  6/27", s)
         self.assertEqual(t.actions(), [39, 32, 41])
         self.assertNotIn("Stop OK", s)
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x20] = error(14) + tlv(17, struct.pack("<Hh", 3, -4))
         self.assertIn("Reason ?  3/-4", self.check(t, 2))
 
@@ -505,7 +537,7 @@ class SessionTests(unittest.TestCase):
             OK + STOP + b"\1",
             ERROR + STOP,
         ):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x20] = reply
             s = self.check(t, 4)
             self.assertIn("CHECK CLEANUP", s)
@@ -525,34 +557,34 @@ class SessionTests(unittest.TestCase):
             live(6).replace(b"PRIVATE-PROXY-IP", bytes(16)),
             live(6).replace(tlv(37, b"PRIVATE-ADDRESS!" + b"\x40"), tlv(37, bytes(17))),
         ):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x2D] = reply
             self.assertIn("Stop OK  Down 1", self.check(t, 3))
             self.assertEqual(t.actions(), [39, 32, 33, 41])
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x22, 5] = error(3)
         self.check(t, 3)
         self.assertEqual(t.actions(), [39, 32, 33, 41])
 
     def test_teardown(self):
         for k in (7, 8):  # rechecks on the trial and default 1.16 clients
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x22, k] = UP
             self.assertIn("CHECK CLEANUP", self.check(t, 4))
             self.assertEqual(t.actions(), [39, 32, 33])
             self.assertTrue(t.temp)
         for failure in (None, error(3), OK + OK):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x21] = failure
             self.assertIn("CHECK CLEANUP", self.check(t, 4))
             self.assertEqual(t.actions(), [39, 32, 33])
             self.assertTrue(t.temp and t.connected)
-        t = Sim()
+        t = self.sim()
         for k in range(6, 10):
             t.scenario[1, 16, 0x22, k] = UP
         self.assertIn("Stop OK  Down 0", self.check(t, 4))
         self.assertEqual(t.actions(), [39, 32, 33])
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x22, 6] = UP
         self.assertIn("Down 1", self.check(t))
         for key, value in [
@@ -560,18 +592,18 @@ class SessionTests(unittest.TestCase):
             ((1, 16, 0x29), error(3)),
             ((1, 16, 0x2A, 5), profile_list([1, 2, 3, 4, 5, 6])),
         ]:
-            t = Sim()
+            t = self.sim()
             t.scenario[key] = value
             self.assertIn("CHECK CLEANUP", self.check(t, 4))
             self.assertEqual(t.actions(), [39, 32, 33, 41])
 
     def test_primary(self):
         for case in ("open-error", "route-change", "bad-release"):
-            t = Sim(case)
+            t = self.sim(case)
             self.assertIn("Do not retry", self.check(t, 4))
             self.assertEqual(t.actions(), [39, 32, 33, 41])
         for k in (3, 4):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 19, 0x22, k] = DOWN
             self.assertIn("P1 check", self.check(t, 4))
             self.assertEqual(t.actions(), [39, 32, 33, 41])

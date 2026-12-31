@@ -33,7 +33,7 @@ typedef struct {
 #if STATUS_PROBE == 7 || STATUS_PROBE == 8 || STATUS_PROBE == 17 || STATUS_PROBE == 18
 #include "catalog.h"
 #endif
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
 #include "session.h"
 #elif STATUS_PROBE == 23
 #include "active.h"
@@ -68,7 +68,7 @@ typedef struct {
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 24
+#if STATUS_PROBE >= 24
     Session session;
 #elif STATUS_PROBE == 23
     Active active;
