@@ -292,6 +292,63 @@ class StockLayouts(unittest.TestCase):
             ],
         )
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_session_layouts(self):
+        # These structures go through the original ARM encoder. Compare its
+        # wire output to the fixtures checked on the executing trial app.
+        from test_session import (
+            CREATE,
+            ERROR,
+            HANDLE,
+            LABEL,
+            OK,
+            PROFILE,
+            RUNTIME,
+            STOP,
+            V6,
+            slot,
+            start,
+        )
+
+        new = bytearray(1976)
+        new[4] = 1
+        new[5:18] = LABEL
+        new[0x38], new[0x3C] = 1, 3
+        new[0x50:0x54] = b"\1ims"
+        new[0x29C:0x29E] = new[0x2A6:0x2A8] = b"\1\1"
+        new[0x3E8] = 1  # persistence valid, requested value zero
+        get = bytearray(1984)
+        get[8 : 8 + 0x3E4] = new[4 : 4 + 0x3E4]
+        dial = bytearray(484)
+        dial[0x20:0x24] = b"\1ims"
+        dial[0x1C4], dial[0x1C8] = 1, 6
+        dial[0x1CE:0x1D0] = b"\1\6"
+        index = word(0) + word(6)
+        failure = struct.pack("<8I", 0, 1, 14, 1, 2, 1, 6, 27)
+        current = bytearray(8712)
+        ip = b"PRIVATE-ADDRESS!\x40"
+        current[0x114C:0x115E] = b"\1" + ip
+        self.encode_cases(
+            MBB,
+            MBB_HASH,
+            [
+                (1, 0, 0x27, bytes(new), CREATE),
+                (1, 1, 0x27, index + bytes(16), slot(6) + OK),
+                (1, 0, 0x2B, index, slot(6)),
+                (1, 1, 0x2B, bytes(get), OK + PROFILE),
+                (1, 0, 0x29, index, slot(6)),
+                (1, 1, 0x29, bytes(16), OK),
+                (1, 0, 0x4D, word(6), V6),
+                (1, 0, 0x20, bytes(dial), start(6)),
+                (1, 1, 0x20, HANDLE + bytes(28), STOP + OK),
+                (1, 1, 0x20, failure, tlv(1, bytes(4)) + ERROR),
+                (1, 0, 0x21, HANDLE + bytes(4), STOP),
+                (1, 1, 0x21, bytes(8), OK),
+                (1, 0, 0x2D, word(1) + word(0x19D09), RUNTIME),
+                (1, 1, 0x2D, bytes(current), OK + tlv(0x25, ip)),
+            ],
+        )
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

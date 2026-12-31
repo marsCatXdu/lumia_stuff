@@ -476,7 +476,7 @@ class Phone:
         self.u.reg_write(UC_ARM_REG_LR, STOP | 1)
         for r, v in zip(REGS, args):
             self.u.reg_write(r, v)
-        self.u.emu_start(entry, STOP, count=3000000)
+        self.u.emu_start(entry, STOP, count=getattr(self, "budget", 3000000))
         return self.u.reg_read(UC_ARM_REG_R0)
 
     def execute(self):
@@ -696,7 +696,7 @@ class Tests(unittest.TestCase):
                     ],
                 )
             manifest = ET.fromstring(z.read("AppxManifest.xml"))
-            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.23.0.0")
+            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.24.0.0")
             self.assertEqual(
                 z.read("LumiaQmiProbeApp.exe"),
                 (BUILD / "LumiaQmiProbeApp.exe").read_bytes(),

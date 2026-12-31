@@ -117,7 +117,69 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 23
+#if STATUS_PROBE == 24
+static void session_result(const Outcome *r) {
+    outcomes(r,1);
+    if (r->has_detail) { add(L" X"); number(r->detail); }
+}
+
+static void format_status(void) {
+    const Session *s=&app.session;
+    const Link *r=&s->live;
+    if (s->issue || s->pending) add(L"CHECK CLEANUP");
+    else if (s->attempted) add(L"IMS v6 1.16");
+    else add(L"No start");
+    add(L"  Exit "); number(app.exit_code);
+    if (!s->gate) {
+        if (app.exit_code==15) add(L"\nLocal log error");
+        else { add(L"\nLoader "); number(app.loader_error); }
+        return;
+    }
+    add(L"\nGate "); add(s->gate);
+    if (!s->attempted && s->last.state>=TRANSPORT && s->last.state!=ACCEPTED) {
+        add(L" "); session_result(&s->last);
+    }
+    if (s->create.state) {
+        add(L"\nTemp "); session_result(&s->create);
+        if (s->slot) {
+            add(L" P"); number(s->slot); add(L" Verified "); number(s->verified);
+        }
+    }
+    if (s->attempted) {
+        add(L"\nStart "); session_result(&s->start);
+        if (s->start.state==REJECTED) {
+            add(L"\nReason "); number(s->simple); add(L"  ");
+            number(s->domain); add(L"/");
+            if (s->verbose==UNKNOWN) add(L"?");
+            else error_code((S32)(short)s->verbose);
+        }
+        if (s->start.state==ACCEPTED) {
+            add(L"  L");
+            if (r->result[0].state==ACCEPTED) number(r->link);
+            else outcomes(r->result,1);
+            add(L"  "); outcomes(r->result+1,1);
+            add(L"\nIMS "); number(r->apn_ims); add(L" P"); number(r->profile);
+            add(L" F"); number(r->family); add(L" IP"); number(r->address);
+            add(L"\nPCO "); number(r->proxy.pco); add(L"  IM "); number(r->im);
+            add(L"\nProxy 4/6/N "); number(r->proxy.v4); add(L"/");
+            number(r->proxy.v6); add(L"/"); number(r->proxy.names);
+        }
+        add(L"\nStop "); outcomes(&s->stop,1); add(L"  Down "); number(s->down);
+    }
+    if (s->slot || s->issue) {
+        add(L"\nDrop "); session_result(&s->remove);
+        add(L"  List "); number(s->restored);
+    }
+    if (s->create.state) {
+        add(L"\nP1 "); add(s->base ? L"OK" : L"check");
+        add(L" Route "); add(s->route ? L"OK" : L"check");
+    }
+    add(L"\nRel ");
+    add(s->before.release_fail || s->after.release_fail || s->released!=s->opened ?
+        L"err" : (s->opened ? L"OK" : L"-"));
+    if (app.exit_code==4) add(L"  Do not retry");
+}
+#elif STATUS_PROBE == 23
 static void pair_label(const Side *p) {
     number(p->index+1); add(L"."); number(p->index+FIRST_MBB);
 }
@@ -956,7 +1018,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 23
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 24
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -965,7 +1027,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 23
+#if STATUS_PROBE == 24
+    const Wide *caption=L"Live IMS test 0.24";
+    if (!FAIL(rc)) rc=string(L"RM-892 test phone, home LTE only. Start creates a temporary modem profile, "
+        L"requests one ims IPv6 connection, then tries to close it and remove the profile. "
+        L"Data may drop or cost money. Cleanup can fail. Keep open and unlocked until results.",&text);
+#elif STATUS_PROBE == 23
     const Wide *caption=L"Active link comparison 0.23";
     if (!FAIL(rc)) rc=string(L"Check four modem channels and compare IMS and SMS status on active and idle links. "
         L"Only numeric results and proxy counts are saved locally. "
@@ -1070,7 +1137,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 23
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 24
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1085,7 +1152,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 23
+#if STATUS_PROBE == 24
+        rc=show(dispatcher,L"Lumia QMI Probe 0.24");
+#elif STATUS_PROBE == 23
         rc=show(dispatcher,L"Lumia QMI Probe 0.23");
 #elif STATUS_PROBE == 22
         rc=show(dispatcher,L"Lumia QMI Probe 0.22");

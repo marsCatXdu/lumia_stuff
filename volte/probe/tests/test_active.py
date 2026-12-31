@@ -18,7 +18,7 @@ VERSIONS = {1: (1, 23), 18: (1, 0), 33: (1, 0), 5: (1, 10)}
 
 
 class Trial:
-    variant = ""
+    variant = "Active"
     versions = VERSIONS
 
     def __init__(self, *args):

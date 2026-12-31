@@ -4,7 +4,7 @@
 
 [Probe 0.23](analysis.md#probe-023-on-the-rm-892) found the same IMS errors on the active Internet channel and an idle control. The phone reported no IPv4 proxy addresses or proxy names on P1. IMS registration is still unknown.
 
-The [next milestone](analysis.md#next-milestone-on-wp81) is an isolated IMS connection with proxy discovery and verified cleanup. The [current probe](probe/) only reads existing state.
+**[Probe 0.24](probe/) is an opt-in live experiment for the WP8.1 Lumia 925 RM-892.** It requests a temporary modem profile, attempts one IPv6 connection to `ims`, checks for proxy information and attempts cleanup. It has passed [offline tests](analysis.md#probe-024-design) only. Data disruption, charges and incomplete cleanup are possible. It does not register for IMS or enable VoLTE.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

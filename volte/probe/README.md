@@ -1,39 +1,38 @@
-# Lumia QMI Probe 0.23
+# Lumia QMI Probe 0.24
 
-**Read-only comparison for WP8.1 Lumia 925 RM-892.** [0.22](../analysis.md#probe-022-on-the-rm-892) found P1 connected on 4.19. This version finds the active channel again, checks for IMS proxy information and compares IMS and messaging status with an idle channel. It cannot enable VoLTE.
+**Live test for a spare Lumia 925 RM-892 on Windows Phone 8.1.** After **Start**, the app can create a modem profile and request one secondary IPv6 connection to the `ims` APN. It checks for IMS proxy information, tries to stop the new connection and tries to remove the profile. **Mobile data may drop or incur charges. A profile or connection can survive a failed or interrupted run.** This unsigned ARM build has been tested in emulation only.
 
-The unsigned ARM app ran on the RM-892. See the [0.23 result](../analysis.md#probe-023-on-the-rm-892) and [next milestone](../analysis.md#next-milestone-on-wp81). It never starts, stops or binds a session, changes settings, subscribes to events, registers with a network, sends a message or places a call.
+The [last handset result](../analysis.md#probe-023-on-the-rm-892) left IMS registration unknown. The [new experiment](../analysis.md#probe-024-design) tests whether the modem can supply a separate data connection and P-CSCF information. The APN and IP family are hypotheses. A working VoLTE SIM on another handset cannot establish the settings required on this phone. The app has no SIP client, voice calling or VoLTE switch.
 
 ## Run once
 
-1. Close 0.22 and leave it installed. Extract the ZIP on the PC. Keep the APPX intact. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, leave 0.22 installed and note the error.
-2. Keep the same SIM and APNs. With Wi-Fi off and no active call, load a fresh page over LTE. Switch directly to 0.23 and tap **Start** once. Keep the app open. Back or Cancel exits before any checks.
-3. Capture the full result screen. Mention if the page did not load. A quick return is normal. No other logs or identifiers are needed.
+1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.23 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.23 installed and note the error.
+2. Keep all SIM and APN settings unchanged. On home LTE, with Wi-Fi off, no active call and no dependent data sessions, load a fresh web page over cellular. Skip the test if roaming, if data is unreliable or if the risks are unacceptable.
+3. Launch 0.24. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
+4. Capture the result screen, then check that a new page still loads over cellular. The screen and whether browsing still works are sufficient. No carrier, phone, SIM, APN, address or raw log details are needed.
+
+**If you see Exit 4, CHECK CLEANUP, a missing final screen, or loss of service, do not repeat the test or delete any profiles by hand.** Save the screen if possible. If data fails to recover after the app finishes, restart the test phone and recheck ordinary data. A restart cannot verify removal.
 
 ## Read the result
 
-| Row | Meaning |
+| Exit | Meaning |
 |---|---|
-| 16-19 | Initial WDS states in order. 1 disconnected, 2 connected, 3 suspended, 4 authenticating. The app skips the comparison unless one is connected and the other three are disconnected. |
-| A and C | Active and idle control channels, printed as transport.instance. For the 0.22 layout these would be 4.19 and 1.16. |
-| A, P, F, I, PCO | First active runtime reply, profile slot, IP family, IM CN and P-CSCF via PCO flag. |
-| Proxy 4/6/N | Counts of IMS proxy IPv4, IPv6 and name entries. A question mark means unavailable. Zero means an empty list was returned. |
-| A/C IMS | Registration manager and QIPCALL settings replies, then the VoLTE flag if returned. |
-| A/C IMSA | Registration and service status replies. |
-| A Reg, Voice | Legacy registration bit and registration status, then voice service status and access technology. |
-| WMS A/C | Messaging transport registration field on each route, shown as R followed by its value if available. |
-| End | `same` if the two WDS snapshots agree, `diff` for a detected change, `?` if incomplete and `-` if skipped. |
-| Rel, Exit | Release result and overall completion code. Explicit QMI errors can appear with Exit 0. |
+| 0 | The modem reported the expected new profile, APN, IPv6 address, IMS flags and at least one IPv6 proxy entry. Stop, disconnect, profile removal, the original slot list and sampled data checks passed. Proxy reachability and IMS registration remain untested. |
+| 1 | No connection start. See `Gate` and `Temp`. A profile may already have been created and removed. |
+| 2 | The Start request returned an explicit QMI failure. `Reason` gives the reported basic cause and verbose type/value if present. A local refusal is possible. |
+| 3 | Start returned a handle, but one or more runtime checks failed or a required field was absent. Teardown passed. |
+| 4 | Session state, cleanup, client release or ordinary data checks are uncertain. Stop testing. |
+| 10, 11, 15 | Library load, export lookup or local log setup failed before the attempt. |
 
-`Q` is a QMI rejection. `T` is a transport error. `bad` indicates a malformed reply. `E` is a lookup or open error. Exit 1 indicates an incomplete comparison or a change between checks. Exit 10 or 11 indicates a QCCI library problem, 12 an unavailable initial WDS list, and 15 a log creation problem after otherwise complete checks.
+`Gate` shows the last condition tested. `Temp` gives the create result and new slot. `Verified` reports the first readback of profile settings. `L2` means the trial link reported connected. `IMS 1` means the runtime APN matched `ims`. P is the slot, F the address family, IP the presence of a nonzero IPv6 address. PCO and IM are the P-CSCF via PCO and IM CN flags. `Proxy 4/6/N` gives counts of IPv4, IPv6 and name entries. A question mark means unavailable, zero means a reported zero, and a dash means skipped. Q denotes a QMI failure, X an extended profile error, T a transport error and `bad` an invalid reply.
 
-The comparison is sequential. Matching WDS snapshots cannot rule out a transient change or establish that the IMS services use separate backends. The proxy information describes only the sampled session. See [interpretation and limitations](../analysis.md#probe-023-design).
+`Stop` uses only the returned session handle. `Down` checks disconnection. `Drop` reports deletion of the verified new profile and `List` checks the original five indices. On a definite Start rejection there is no handle to stop. `P1` and `Route` summarize sampled WDS and Windows cellular default interface checks. `Rel` covers client release. These snapshots cannot prove uninterrupted browsing or routing to the IMS proxy.
 
 ## Scope and privacy
 
-[The WDS reader](src/links.c) requests link status and selected runtime fields. [The comparison](src/active.c) reads IMS 26/37, IMSA 20/21 and WMS 48 in hexadecimal. Each opened client is released before the next one. A transport error, malformed response or failed release stops the comparison. Explicit QMI rejections allow the next read.
+The [session code](src/session.c) and [wire format](src/session_fields.c) restrict the test to one attempt per process. It requests nonpersistent storage, never requests modification or deletion of P1–P5 and never sends a global stop. The modem may ignore a requested setting. The app cannot guarantee cleanup after suspension, timeouts or lost replies.
 
-The app keeps only numeric results and diagnostic labels in its local log. It discards proxy names, proxy addresses and other raw fields, clears the reply buffer after each request and never contacts a proxy. Nothing is uploaded.
+Only status, counts and numeric diagnostics are displayed or saved locally. The app does not log profile names, addresses, proxy names, interface IDs, call handles or raw replies. There is no upload. A live connection request interacts with the modem and may reach the mobile network. The app sends no traffic to an IMS proxy.
 
 ## Build and test
 
@@ -50,7 +49,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.23 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links and Transport are regression targets for 0.3 through 0.22.
+Only 0.24 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport and Active are regression targets for 0.3 through 0.23.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -75,3 +74,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.22 tests](tests/test_transport.py) compare both releases with the original client lookup and QMUX version handler in separate ARM VMs. They observe the selected link before simulating client allocation and modem replies. They also check shuffled records, routing errors, Windows layer counts, access failures and client cleanup. The [IP Helper test](tests/test_channels.py) checks the layout of the factory interface stack table.
 
 [0.23 tests](tests/test_active.py) verify both channel roles at the original QCCI allocation boundary with synthetic modem replies. They cover moving connections, missing or conflicting endpoint records, multiple connected links, changed snapshots, malformed proxy lists and privacy. [Encoder tests](tests/test_idl.py) check the runtime mask and proxy layouts.
+
+[0.24 tests](tests/test_session.py) run the ARM app with modeled modem state and Windows interfaces. They cover cancellation, changed conditions, profile ownership, success, rejection, lost replies, failures during cleanup and the absence of sensitive fields in output. Optional tests exercise the original RM-892 QCCI and QMUX code with simulated device I/O. The [encoder tests](tests/test_idl.py) check the new wire fixtures independently.

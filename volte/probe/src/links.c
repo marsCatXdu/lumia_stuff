@@ -7,7 +7,7 @@ static Byte reply[MAX_REPLY];
 
 static U32 le16(const Byte *p) { return p[0] | ((U32)p[1]<<8); }
 
-#if STATUS_PROBE == 23
+#if STATUS_PROBE >= 23
 /* WDS 0x2D tag 0x24. The RM-892 codec uses a byte count and a
  * little-endian 16-bit length per entry. Never copy the names. */
 static int valid_names(const Byte *p,U32 n) {
@@ -25,8 +25,11 @@ static int valid_names(const Byte *p,U32 n) {
 #endif
 
 static void decode(Link *r,U32 step,U32 size) {
-#if STATUS_PROBE == 23
+#if STATUS_PROBE >= 23
     Proxies proxy={UNKNOWN,UNKNOWN,UNKNOWN,UNKNOWN};
+#if STATUS_PROBE == 24
+    U32 apn=UNKNOWN,addr=UNKNOWN;
+#endif
 #endif
     Outcome *o=&r->result[step];
     U32 seen[8]={0}, result=UNKNOWN, error=0;
@@ -47,17 +50,35 @@ static void decode(Link *r,U32 step,U32 size) {
         } else if (!step && tag==1) {
             if (n!=1 || *p<1 || *p>4) return;
             link=*p;
+#if STATUS_PROBE == 24
+        } else if (step && tag==0x14) {
+            if (n>150) return;
+            apn=n==3 && (p[0]|32)=='i' && (p[1]|32)=='m' && (p[2]|32)=='s';
+        } else if (step && tag==0x25) {
+            if (n!=17 || p[16]>128) return;
+            U32 any=0;
+            for (U32 k=0;k<16;++k) any|=p[k];
+            addr=any!=0;
+#endif
         } else if (step && tag==0x1f) {
             if (n!=2) return;
             /* Only 3GPP indices have the meaning used in probe 0.20. */
             if (!p[0] && p[1] && p[1]!=255) profile=p[1];
-#if STATUS_PROBE == 23
+#if STATUS_PROBE >= 23
         } else if (step && tag==0x22) {
             if (n!=1 || *p>1) return;
             proxy.pco=*p;
         } else if (step && (tag==0x23 || tag==0x2e)) {
             U32 width=tag==0x23 ? 4 : 16;
             if (!n || *p>20 || n!=1+*p*width) return;
+#if STATUS_PROBE == 24
+            /* An all-zero placeholder is not a proxy candidate. */
+            if (tag==0x2e) for (U32 i=0;i<*p;++i) {
+                U32 any=0;
+                for (U32 k=0;k<16;++k) any|=p[1+16*i+k];
+                if (!any) return;
+            }
+#endif
             if (tag==0x23) proxy.v4=*p;
             else proxy.v6=*p;
         } else if (step && tag==0x24) {
@@ -79,19 +100,26 @@ static void decode(Link *r,U32 step,U32 size) {
     if (result || error || (!step && link==UNKNOWN)) return;
     if (!step) r->link=link;
     else { r->profile=profile; r->family=family; r->im=im; }
-#if STATUS_PROBE == 23
+#if STATUS_PROBE >= 23
     if (step) r->proxy=proxy;
+#if STATUS_PROBE == 24
+    if (step) { r->apn_ims=apn; r->address=addr; }
+#endif
 #endif
     o->state=ACCEPTED;
 }
 
 static int read_one(const Client *api,void *h,Log log,Link *r,U32 step) {
-#if STATUS_PROBE == 23
+#if STATUS_PROBE >= 23
     /* 0x19c01 adds P-CSCF via PCO, address lists and name list. */
     Byte selector[]={0x10,4,0,1,0x9c,1,0};
 #else
     /* WDS 0x2D mask 0x18001. Profile ID, IP family and IM CN only. */
     Byte selector[]={0x10,4,0,1,0x80,1,0};
+#endif
+#if STATUS_PROBE == 24
+    /* Only the trial client requests APN equality and address presence. */
+    if (step==2) { selector[3]=0x09; selector[4]=0x9d; step=1; }
 #endif
     U32 size=0;
     Outcome *o=r->result+step;
@@ -106,6 +134,17 @@ static int read_one(const Client *api,void *h,Log log,Link *r,U32 step) {
     return o->state==ACCEPTED || o->state==REJECTED;
 }
 
+#if STATUS_PROBE == 24
+int session_link(const Client *api,void *h,Log log,Link *r,U32 runtime) {
+    r->link=r->profile=r->family=r->im=r->apn_ims=r->address=UNKNOWN;
+    r->proxy.pco=r->proxy.v4=r->proxy.v6=r->proxy.names=UNKNOWN;
+    if (!read_one(api,h,log,r,0) || r->result[0].state!=ACCEPTED) return 0;
+    if (runtime && r->link==2)
+        return read_one(api,h,log,r,runtime) && r->result[1].state==ACCEPTED;
+    return 1;
+}
+#endif
+
 U32 read_links(const Client *api,Log log,Links *s) {
     Endpoint ep[MAX_ENDPOINTS];
     U32 n=MAX_ENDPOINTS,found=0,where[MBB_COUNT]={0};
@@ -119,7 +158,7 @@ U32 read_links(const Client *api,Log log,Links *s) {
         event(log,"transport",ep[j].transport);
         event(log,"version",ep[j].version);
         event(log,"candidate",ep[j].instance);
-#if STATUS_PROBE == 23
+#if STATUS_PROBE >= 23
         /* Do not assign a role if a selected transport also appears
          * under a conflicting instance. IPC records have no QMUX slot. */
         if (ep[j].transport && ep[j].transport<=MBB_COUNT &&
@@ -164,7 +203,7 @@ U32 read_links(const Client *api,Log log,Links *s) {
         ++s->opened;
         r->opened=1;
         r->link=r->profile=r->family=r->im=UNKNOWN;
-#if STATUS_PROBE == 23
+#if STATUS_PROBE >= 23
         r->proxy.pco=r->proxy.v4=r->proxy.v6=r->proxy.names=UNKNOWN;
         int complete=read_one(api,h,log,r,0);
         if (complete && r->link==2) complete=read_one(api,h,log,r,1);
@@ -178,7 +217,7 @@ U32 read_links(const Client *api,Log log,Links *s) {
             event(log,"profile",(S32)r->profile);
             event(log,"family",(S32)r->family);
             event(log,"im_cn",(S32)r->im);
-#if STATUS_PROBE == 23
+#if STATUS_PROBE >= 23
             event(log,"pco",(S32)r->proxy.pco);
             event(log,"proxy4",(S32)r->proxy.v4);
             event(log,"proxy6",(S32)r->proxy.v6);
