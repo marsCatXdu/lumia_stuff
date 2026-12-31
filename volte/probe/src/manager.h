@@ -2,7 +2,7 @@
 #define LUMIA_MANAGER_H
 #include "platform.h"
 
-/* Fixed selectors and temporary session criteria used in both builds. */
+/* Fixed selectors and temporary session criteria shared across builds. */
 static const Wide *const names[]={
     L"Internet",L"IMS-probe.invalid-v4",L"IMS-ims-v4",L"IMS-ims-v6"
 };
@@ -20,7 +20,7 @@ typedef struct {
     U32 (*requirements)(Handle,const U32 *,U32);
     U32 (*first)(Handle,const Wide *,U32,Handle *);
     U32 (*close)(Handle);
-#if STATUS_PROBE == 9
+#if STATUS_PROBE == 9 || STATUS_PROBE == 10
     U32 (*details)(Handle,void *,U32 *,U32);
     U32 (*named)(const Wide *,void *,U32 *);
 #endif
@@ -45,7 +45,7 @@ static U32 load_manager(Manager *api) {
     RESOLVE(requirements,CmSetRequirements);
     RESOLVE(first,CmGetFirstCandidateConnection);
     RESOLVE(close,CmCloseSession);
-#if STATUS_PROBE == 9
+#if STATUS_PROBE == 9 || STATUS_PROBE == 10
     RESOLVE(details,CmGetConnectionDetailsByHandleWithDetailsLevel);
     RESOLVE(named,CmGetConnectionDetailsByName);
 #endif

@@ -135,7 +135,8 @@
         91912
       ]
     ],
-    "sha256": "be61946ca6fceac8c39380b7ac8538afa2b99a3bf2534d738f50bde8498eb3ec"
+    "sha256": "be61946ca6fceac8c39380b7ac8538afa2b99a3bf2534d738f50bde8498eb3ec",
+    "probe_only": true
   },
   "925sg/CmOemUtil.dll": {
     "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
@@ -146,7 +147,8 @@
         28672
       ]
     ],
-    "sha256": "e8660fcd6b106db94560f5238b88276f4a7deb5ef681af3a88c6576eeb95900d"
+    "sha256": "e8660fcd6b106db94560f5238b88276f4a7deb5ef681af3a88c6576eeb95900d",
+    "probe_only": true
   },
   "925sg/CspIms.dll": {
     "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
@@ -157,6 +159,31 @@
         45056
       ]
     ],
-    "sha256": "313bff4870e55ceff0bb830d1c456da2ce9bf78d3113eeb5e527e6a81096d495"
+    "sha256": "313bff4870e55ceff0bb830d1c456da2ce9bf78d3113eeb5e527e6a81096d495",
+    "probe_only": true
+  },
+  "1520sg/ProvisionDataCriticalSettings.cab": {
+    "url": "https://api.lumiadb.com/RM-937/RM937_02540.00019.15235.40020_RETAIL_prod_signed_206_026CF4_000-SG.ffu",
+    "file": "RM937_02540.00019.15235.40020_RETAIL_prod_signed_206_026CF4_000-SG.ffu",
+    "ranges": [
+      [
+        83034112,
+        588390
+      ]
+    ],
+    "sha256": "07f8e4f585be1a0d75fb6906ec2ff82bb050cca95bbfeb8aff74818ea63c00ee",
+    "probe_only": true
+  },
+  "1520sg/qcmbb8974.sys": {
+    "url": "https://api.lumiadb.com/RM-937/RM937_02540.00019.15235.40020_RETAIL_prod_signed_206_026CF4_000-SG.ffu",
+    "file": "RM937_02540.00019.15235.40020_RETAIL_prod_signed_206_026CF4_000-SG.ffu",
+    "ranges": [
+      [
+        942161920,
+        416768
+      ]
+    ],
+    "sha256": "fab276ecb9b77e1d24554aff5244cdf05996f7dfddc2f3489491dd8fba2ba8bd",
+    "probe_only": true
   }
 }

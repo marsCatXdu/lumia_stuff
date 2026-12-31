@@ -48,7 +48,7 @@ def main():
         help="Read the specified ranges via curl over HTTPS",
     )
     group.add_argument(
-        "--source", type=Path, help="Use two local FFUs and one local DLL instead"
+        "--source", type=Path, help="Use the local FFUs and DLLs listed in inputs.json"
     )
     args = parser.parse_args()
     items = json.loads(Path(__file__).with_name("inputs.json").read_text())

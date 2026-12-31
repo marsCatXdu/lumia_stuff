@@ -25,7 +25,7 @@ def record(name, kind):
 
 
 class Routes(Phone):
-    variant = ""
+    variant = "Routes"
 
     def __init__(self, case="ok", app=True):
         super().__init__(case, app)
@@ -56,7 +56,7 @@ class Routes(Phone):
                 self.u.mem_write(buffer, record(ALT, CELL))
                 return 0
             self.u.mem_write(buffer, record("PRIVATE_FAILURE", WIFI))
-            return 13012
+            return 13003 if self.case == "phone09" else 13012
         assert h == self.handles[-1] and self.session and level in (0, 1)
         self.uses.append((n, level))
         if self.case == "detail" or self.case == "basic" and level == 1:
@@ -97,7 +97,7 @@ class Routes(Phone):
             self.settings.append(key)
             if self.case == "flag-denied":
                 return 5
-            if self.case == "flag-absent":
+            if self.case in ("flag-absent", "phone09"):
                 return 2
             self.put(p[0], 1 if self.case == "flag-type" else 4)
             self.put(
@@ -186,6 +186,25 @@ class RouteTests(unittest.TestCase):
         ]:
             self.assertNotIn(field, p.msg + log + "".join(p.debug))
         return p.msg
+
+    def test_rm892_screen(self):
+        p = Routes("phone09")
+        self.assertEqual(
+            self.checked(p).splitlines(),
+            [
+                "CM OK    Exit 0",
+                "First / Direct",
+                "Net   C1 / D13003",
+                "Dummy   C1 / D13003",
+                "IMS v4   C1 / D13003",
+                "IMS v6   C1 / D13003",
+                "Net again   C1",
+                "C cell   W WiFi   O other",
+                "Same # = same entry key",
+                "Default toggle  absent",
+                "Default status  absent",
+            ],
+        )
 
     def test_equal_names_different_handles(self):
         for app in (True, False):

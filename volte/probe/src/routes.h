@@ -14,4 +14,10 @@ typedef struct {
 } Routes;
 
 U32 compare_routes(Log log, Routes *out);
+
+typedef struct {
+    Selection net, own, dummy;
+    U32 load_error, init, close;
+} NameCheck;
+U32 check_names(Log log, NameCheck *out);
 #endif

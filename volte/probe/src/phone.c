@@ -73,7 +73,26 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE == 8 || STATUS_PROBE == 9
+#if STATUS_PROBE < 7 || STATUS_PROBE == 10
+static void error_code(S32 rc) {
+    if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
+    else number((U32)rc);
+}
+static void outcomes(const Outcome *pair, U32 count) {
+    for (U32 j=0; j<count; ++j) {
+        if (j) add(L"/");
+        switch (pair[j].state) {
+        case SKIPPED: add(L"-"); break;
+        case TRANSPORT: add(L"T"); error_code(pair[j].code); break;
+        case MALFORMED: add(L"bad"); break;
+        case REJECTED: add(L"Q"); error_code(pair[j].code); break;
+        case ACCEPTED: add(L"OK"); break;
+        }
+    }
+}
+
+#endif
+#if STATUS_PROBE == 8 || STATUS_PROBE == 9 || STATUS_PROBE == 10
 static void status_code(const Wide *kind, U32 code) {
     if (!code) add(L"OK");
     else {
@@ -83,7 +102,7 @@ static void status_code(const Wide *kind, U32 code) {
     }
 }
 #endif
-#if STATUS_PROBE == 9
+#if STATUS_PROBE == 9 || STATUS_PROBE == 10
 static void show_record(const Selection *r) {
     if (r->tag) { status_code(r->tag,r->error); return; }
     if (!r->group) { add(L"-"); return; }
@@ -91,6 +110,51 @@ static void show_record(const Selection *r) {
     add(label); number(r->group);
     if (r->basic) add(L"*");
 }
+#endif
+#if STATUS_PROBE == 10
+static void show_result(const Outcome *o) {
+    outcomes(o,1);
+    if (o->has_detail) { add(L" X"); number(o->detail); }
+}
+static void show_profile(const Profile *p,U32 index) {
+    static const Wide *const labels[]={L"?",L"empty",L"no",L"yes"};
+    static const Wide *const protocols[]={L"v4",L"PPP",L"v6",L"v4v6"};
+    add(L"\nP"); number(index); add(L" "); show_result(&p->result);
+    if (p->result.state!=ACCEPTED) return;
+    add(L"   APN=ims "); add(labels[p->apn]);
+    add(L"\nPDP "); add(p->pdp<4 ? protocols[p->pdp] : L"?");
+    add(L"   Disabled "); number(p->disabled);
+    add(L"\nPCO/DHCP/IM "); number(p->pco); add(L"/"); number(p->dhcp);
+    add(L"/"); number(p->im);
+}
+static void format_status(void) {
+    const Profiles *s=&app.profiles;
+    const NameCheck *c=&app.names;
+    add(L"WDS ");
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(app.missing_export ? L"export " : L"load "); number(app.loader_error);
+    } else if (s->opened) {
+        number(s->transport); add(L"."); number(s->instance);
+    } else if (s->open_error) { add(L"open "); error_code(s->open_error); }
+    else if (s->lookup) { add(L"lookup "); error_code(s->lookup); }
+    else add(L"no endpoint");
+    add(L"   List "); show_result(&s->list);
+    add(L"\nListed P1/P2 "); number(s->listed[0]); add(L"/"); number(s->listed[1]);
+    show_profile(&s->slot[0],1);
+    show_profile(&s->slot[1],2);
+    add(L"\nCM ");
+    if (c->load_error) status_code(L"E",c->load_error);
+    else if (!c->init) add(L"init failed");
+    else {
+        add(L"Net/own "); show_record(&c->net); add(L"/"); show_record(&c->own);
+        if (c->close) { add(L"\nClose "); status_code(L"X",c->close); }
+        else { add(L"\nDummy "); show_record(&c->dummy); }
+    }
+    add(L"\nRelease ");
+    if (s->opened) error_code(s->release_error); else add(L"-");
+    add(L"   Exit "); number(app.exit_code);
+}
+#elif STATUS_PROBE == 9
 static void show_setting(const Setting *s) {
     if (s->error==2 || s->error==3) add(L"absent");
     else if (s->error) status_code(L"E",s->error);
@@ -176,23 +240,6 @@ static void format_status(void) {
     }
 }
 #else
-static void error_code(S32 rc) {
-    if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
-    else number((U32)rc);
-}
-static void outcomes(const Outcome *pair, U32 count) {
-    for (U32 j=0; j<count; ++j) {
-        if (j) add(L"/");
-        switch (pair[j].state) {
-        case SKIPPED: add(L"-"); break;
-        case TRANSPORT: add(L"T"); error_code(pair[j].code); break;
-        case MALFORMED: add(L"bad"); break;
-        case REJECTED: add(L"Q"); error_code(pair[j].code); break;
-        case ACCEPTED: add(L"OK"); break;
-        }
-    }
-}
-
 static void endpoint(const ServiceReport *report,U32 index) {
     if (report->opened <= index) { add(L"-"); return; }
     number(report->routes[index].transport);
@@ -464,7 +511,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 9
+#if STATUS_PROBE == 10
+        rc=show(dispatcher,L"Lumia QMI Probe 0.10");
+#elif STATUS_PROBE == 9
         rc=show(dispatcher,L"Lumia QMI Probe 0.9");
 #elif STATUS_PROBE == 8
         rc=show(dispatcher,L"Lumia QMI Probe 0.8");

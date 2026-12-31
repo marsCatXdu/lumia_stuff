@@ -278,7 +278,7 @@ This extends the previous codec and callback checks to the transport boundary. T
 
 The RM-892 factory helper supplies a 1,000-byte version-4 buffer and requests detail level 1 at 0x12F4. It compares the 16-byte field at offset 0x318 against the cellular type GUID, then uses the UTF-16 name at offset 4. The [ARM tests](probe/tests/test_selection.py) exercise the helper on cellular, noncellular and failed responses and stop before reading a profile. They also execute the RM-892 `CmNet.dll` exports for both detail levels and for direct name lookup up to a simulated RPC call. A synthetic server returns a record or a nonzero result. The server's actual permissions, routing and record contents remain unknown.
 
-[Probe 0.9](probe/) compares exact name and type pairs for the first candidate and for a direct lookup of the same string as a connection name. A selector can match a policy without naming the selected connection. See Microsoft's [CMPolicy terminology](https://learn.microsoft.com/en-us/windows/client-management/mdm/cmpolicy-csp) for the distinction. The later Windows documentation is only a reference for terminology and type GUIDs. The layouts and entry points come from the WP8.1 binaries.
+[Probe 0.9](https://github.com/marsCatXdu/lumia_stuff/tree/874d2348f2711172c6fe4d0af333c3768a6d4ab7/volte/probe) compares exact name and type pairs for the first candidate and for a direct lookup of the same string as a connection name. A selector can match a policy without naming the selected connection. See Microsoft's [CMPolicy terminology](https://learn.microsoft.com/en-us/windows/client-management/mdm/cmpolicy-csp) for the distinction. The later Windows documentation is only a reference for terminology and type GUIDs. The layouts and entry points come from the WP8.1 binaries.
 
 There is an important difference in timing. The factory helper acquires the connection and an NDIS reference before it reads details. The app skips both operations. A details error on the handset could reflect this difference. The app cannot prove activation or infer the APN from a name and type.
 
@@ -293,11 +293,62 @@ The Singapore 925 image includes `CspIms.dll`. The [isolated test](probe/tests/t
 
 Returning either success or 0x80004005 from the simulated cellular interface gives the same writes for each operation. The handler propagates the failure. A visible switch cannot establish that the cellular operation succeeded, and status 0 cannot distinguish these two operations. Neither value is present under the default key in the examined Singapore factory SOFTWARE hive. The installed firmware revision and effective per-SIM settings are unknown. Probe 0.9 reads only these two default values and never invokes the operation handler.
 
+### Probe 0.9 on the RM-892
+
+**All five first selections returned the same cellular name and type.** The first and last Internet controls agreed. The [ARM regression](probe/tests/test_routes.py) reconstructs the eleven result lines with synthetic handles and names.
+
+| Selector | First candidate | Direct lookup |
+|---|---|---|
+| Internet | C1 | D13003 |
+| IMS-probe.invalid-v4 | C1 | D13003 |
+| IMS-ims-v4 | C1 | D13003 |
+| IMS-ims-v6 | C1 | D13003 |
+| Internet again | C1 | Skipped by design |
+
+Connection Manager initialized and the run returned 0. Both default CellUX values were absent, consistent with the Singapore factory hive. The phone's effective per-SIM policy remains unknown.
+
+The [result-code test](probe/tests/test_mapping.py) joins the event value map in the pinned `CmNet.dll` to its message table. **13003 means `CMRE_INVALID_CONNECTION`**. It is distinct from `CMRE_NO_CONNECTIONS` and `CMRE_CONNECTION_DOES_NOT_EXIST`. Each of the four literal strings failed as a direct connection name. None provided a positive control for that API.
+
+This supports a common first candidate, possibly a fallback, for this app and its requirements. The test neither enumerates later candidates nor impersonates a system service. It cannot rule out a separate carrier profile. In particular, the strings used by the Mi 4 service as policy inputs differ from the carrier-specific names below.
+
+### Which modem profile corresponds to the IMS ID?
+
+The [SG postpaid templates](results/singapore.csv) for the RM-937 Lumia 1520 give a stronger lead than a guessed name. In the pinned `ProvisionDataCriticalSettings.cab`, entries 6296 (Singtel), 6317 (M1) and 6338 (StarHub) each contain an enabled, non-always-on IPv4v6 connection with APN `ims`. The display labels differ but all three use the same `OemConnectionId` for that entry. These are comparison samples. They do not identify the test SIM or establish what a current operator requires.
+
+| Entry in these templates | OEM connection ID | 1520 table index value | 925 3GPP profile request |
+|---|---|---|---|
+| Always-on data | `9476C91D-608F-47B6-856A-1D90C1BED333` | 1 | 1 |
+| IMS | `6F614DA0-BEAF-493B-BFBF-445C782AAEA0` | 2 | 2 |
+| Ut / XCAP | `A4D83D5C-0090-4E85-9999-4EC0BFF23117` | 3 | 3 |
+
+The [offline test](probe/tests/test_mapping.py) verifies the cabinet entries and runs the Singapore 1520 broadband driver's table initializer at 0x1AF7C. Its three relevant records start at offsets 0x140, 0x460 and 0x488 from the table at 0x65848. It verifies the stored values only on this image. The values are profile selectors, independent of the positions of the rows in the table.
+
+On the Singapore 925 image the test runs the read branch at 0x32E4 in `qcmbb8960.sys` with a synthetic adapter and one OEM ID at a time. It executes the original table initializer at 0x31098 and 28-entry search at 0x31768. The path at 0x3624 uses the record fields at +0x10 and +0x14. The routine at 0x25040 prepares message 0x2B. The VM models allocation and stops at 0x7448 before submission. The three rows yield profile type 0 (3GPP) and indices 1, 2 and 3 respectively. An all-zero GUID fails lookup before a request is created.
+
+**The stock S4 driver knows how to map this IMS ID to profile 2.** That fact is independent of whether Windows has provisioned the ID, the modem has a usable profile there, or the modem has a working IMS stack. The SG 920 and 1020 drivers have the same hash as the SG 925 driver, but the handset experiment is limited to the RM-892. The device's installed firmware revision is still unverified.
+
+### Testing the two modem slots
+
+[Probe 0.10](probe/) requests the 3GPP profile list and the settings for **only slots 1 and 2**. It uses one WDS client. No slot depends on the list query succeeding. The app does not read slot 3, try other indices or modify a profile.
+
+| WDS request | Message | Request body in hex | Data retained from a successful read |
+|---|---|---|---|
+| Get Profile List, 3GPP | 0x2A | `10 01 00 00` | Presence of indices 1 and 2 |
+| Get Profile Settings, data control | 0x2B | `01 02 00 00 01` | APN comparison, PDP type, disabled flag, P-CSCF via PCO or DHCP, IM CN flag |
+| Get Profile Settings, IMS candidate | 0x2B | `01 02 00 00 02` | Same fields |
+
+The [S4 encoder tests](probe/tests/test_idl.py) check these bytes against the driver's service definitions, including the list, a successful settings record and a profile error. The [app test](probe/tests/test_profiles.py) verifies the three frames through the factory 925 QCCI client using a synthetic transport. Field names follow the [WDS definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.c#L2145-L2390). Profile settings TLV 0x22 is the IM CN flag. The earlier runtime-settings request 0x2D has a different layout.
+
+As a separate control, the app looks up the first cellular Internet candidate by its own returned name, then tries the dummy name. The expected discriminating result is `C1/C1` with `D13003` for the dummy. This would establish that a real entry can be found by name in the app's context. It would not identify C1 with modem slot 1. All three numbers in C1, P1 and P2 have meaning only within their own tests.
+
 ### Next decision
 
-Compare the two Internet controls first. A changing control or a Wi-Fi candidate makes the cellular comparison less useful. With stable controls, identical first entries across all four names would support a shared selection path for this run. An IMS-specific cellular entry distinct from both controls would justify checking which policy selects it. If only a direct lookup succeeds, that alone says nothing about selection. An error in either column is inconclusive.
+* If P2 contains `ims`, inspect the Windows policy and service path that would use it before considering any profile changes. Stored settings alone cannot establish activation.
+* If P1 succeeds and P2 is absent from the list with extended code 5 on its settings request, investigate missing provisioning for the mapped slot. The [reference enum](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L3666) labels 5 as an invalid profile number.
+* If P2 has a different APN, treat it as potentially in use. A literal comparison misses operator-specific or qualified APNs. Never assume the slot is disposable.
+* If both settings queries fail or the list disagrees with the reads, keep service access, timing and firmware variation open as explanations.
 
-In parallel, evidence of a modem-originated DCM or RTP request is still needed to validate the host-service hypothesis. Successful name insertion and synthetic message exchange in emulation cannot supply that evidence. No network action or provisioning change follows from this test.
+Evidence of a modem-originated DCM or RTP request is still needed for the host-service hypothesis. No network action or provisioning change follows from these diagnostics.
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
 

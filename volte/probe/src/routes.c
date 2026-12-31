@@ -109,6 +109,7 @@ static void first(Manager *api, Scratch *s, Log log, const Wide *name, Selection
     event(log,"close",(S32)*close);
 }
 
+#if STATUS_PROBE == 9
 /* Default UX values only. Never enumerate subscriber-specific keys. */
 static void setting(Log log, const Wide *label, Setting *out) {
     static const Wide key[]=L"Software\\Microsoft\\Cellular\\MVSettings\\IMSISpecific\\Default\\CellUX";
@@ -150,3 +151,31 @@ U32 compare_routes(Log log, Routes *out) {
     api.deinit();
     return failed;
 }
+
+#elif STATUS_PROBE == 10
+/* The selector is a policy input. Use the returned cellular name as the
+ * positive control for direct lookup. Compare it only in local memory. */
+U32 check_names(Log log, NameCheck *out) {
+    Manager api;
+    out->load_error=load_manager(&api);
+    event(log,"cm_load_error",(S32)out->load_error);
+    if (out->load_error) return 1;
+    out->init=api.init()!=0;
+    event(log,"cm_init",(S32)out->init);
+    if (!out->init) return 1;
+    Scratch s;
+    clear(&s,sizeof(s));
+    first(&api,&s,log,names[0],&out->net,&out->close);
+    if (!out->close) {
+        if (out->net.group && out->net.kind=='C') {
+            log("returned_name");
+            describe(&api,&s,log,0,s.keys[out->net.group-1].name,&out->own);
+        }
+        log("dummy");
+        describe(&api,&s,log,0,names[1],&out->dummy);
+    }
+    clear(&s,sizeof(s));
+    api.deinit();
+    return out->close || !out->net.group || out->net.group!=out->own.group;
+}
+#endif

@@ -185,6 +185,35 @@ class StockLayouts(unittest.TestCase):
         ]
         self.encode_cases(MBB, MBB_HASH, cases)
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_profile_layouts(self):
+        # Validate both directions with the S4 table and encoder. Only
+        # synthetic profile labels, flags and access point names are used.
+        from test_profiles import FAIL, OK, P2, REQUESTS
+
+        cases = [
+            (1, 0, msg, struct.pack("<II", int(i == 0), i), payload)
+            for i, (msg, payload) in enumerate(REQUESTS)
+        ]
+        names = bytearray(14300)
+        names[:4] = word(2)
+        names[8:10] = b"\1x"
+        names[64:66] = b"\2y"
+        cases.append((1, 1, 0x2A, bytes(names), tlv(1, b"\2\0\1\1x\0\2\1y") + OK))
+        settings = bytearray(1984)
+        settings[60] = 1
+        settings[64] = 3
+        settings[84:88] = b"\1iMs"
+        settings[672:674] = b"\1\1"
+        settings[680:684] = b"\1\0\1\1"
+        settings[984:986] = b"\1\0"
+        cases.append((1, 1, 0x2B, bytes(settings), P2))
+        failure = bytearray(1984)
+        failure[:8] = struct.pack("<II", 1, 81)
+        failure[1974:1980] = struct.pack("<HI", 1, 5)
+        cases.append((1, 1, 0x2B, bytes(failure), FAIL))
+        self.encode_cases(MBB, MBB_HASH, cases)
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

@@ -136,7 +136,7 @@ class StockPhone(Phone):
             return 1000 + c
         if name == "send":
             sid = a - 1000
-            assert self.get(b) == sid and d in (7, 11, 14, 15)
+            assert self.get(b) == sid and d in (7, 11, 12, 14, 15)
             flag, txn, msg, length = struct.unpack("<BHHH", self.u.mem_read(c, 7))
             expected = self.expected(sid, msg)
             assert flag == 0 and length == len(expected) and d == 7 + length

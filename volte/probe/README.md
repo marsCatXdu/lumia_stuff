@@ -1,41 +1,39 @@
-# Lumia QMI Probe 0.9 for Windows Phone 8.1
+# Lumia QMI Probe 0.10 for Windows Phone 8.1
 
-[Version 0.8 on the RM-892](../analysis.md#probe-08-on-the-rm-892) got a handle for every name, even the dummy. This build checks whether the first selected entries differ. It also tests a direct lookup of each string as a Windows connection name.
+[Version 0.9](../analysis.md#probe-09-on-the-rm-892) selected the same Windows cellular entry for all four names. An [offline test of the stock 925 driver](../analysis.md#which-modem-profile-corresponds-to-the-ims-id) linked the IMS connection ID in three Singapore Lumia 1520 templates to 3GPP profile 2. This build tests whether the modem already has such a profile. Profile 1 is the data control.
 
-**This unsigned development build does not enable VoLTE.** It uses read-only queries against Windows configuration and creates a local report. It never acquires a connection, edits a profile, invokes IMS provisioning, opens the modem driver, registers a service or places a call. The new build has been tested in ARM emulation only.
+**This unsigned development build does not enable VoLTE.** It performs read-only diagnostics and writes a local report. It never edits a profile, starts a data session, registers a service, places a call or changes a Windows setting. Version 0.10 has been tested only in emulation.
 
 ## Run
 
-1. Close 0.8 and leave it installed. Extract the ZIP on the PC. Keep the APPX intact. Connect the unlocked phone over USB.
-2. Choose **Update** in the deployment tool used for 0.8 and select `LumiaQmiProbe.appx`. With the WP8.1 SDK installed, [update.cmd](update.cmd) can do this through AppDeployCmd. If the update fails, keep 0.8 installed and record the error.
-3. Turn Wi-Fi off. Leave mobile data on and wait for the usual LTE connection. Launch **Lumia QMI Probe** once. Capture the single results dialog. No call, APN edit, log extraction or additional software is needed.
+1. Close 0.9 and leave it installed. Extract the ZIP on the PC. Keep the APPX intact. Connect the unlocked phone over USB.
+2. Choose **Update** in the deployment tool that installed 0.9 and select `LumiaQmiProbe.appx`. [update.cmd](update.cmd) is optional and requires the WP8.1 SDK. If the update fails, keep 0.9 installed and record the error.
+3. Turn Wi-Fi off, leave mobile data on and wait for normal LTE service. Launch **Lumia QMI Probe** once. Capture the single result dialog. No call, APN edit or log export is needed.
 
 ## Read the screen
 
-**First** is the first candidate Windows selects for each fixed string. **Direct** asks whether the same string resolves as a Windows connection name. Either lookup can succeed independently. An error in Direct does not invalidate First.
-
-| Item | Meaning |
+| Row | Meaning |
 |---|---|
-| Net, Net again | Two first-candidate lookups for `Internet` at opposite ends of the run. Check that they agree before comparing rows. |
-| Dummy | Invented selector `IMS-probe.invalid-v4`. |
-| IMS v4, IMS v6 | `IMS-ims-v4` and `IMS-ims-v6`, the [Mi 4 selectors](../analysis.md#what-happens-after-the-mi-4-servers-accept-a-request) for the test APN `ims`. |
-| C1, W2, O3 | Cellular, Wi-Fi or other connection type. Numbers identify exact connection name and type pairs within this run. They have no meaning across runs. |
-| * | Detail level 1 returned an error. The level 0 retry supplied the entry. |
-| Default toggle, Default status | Default `ShowVoLTEToggle` and `VoLTEStatus` only. A missing path or value shows `absent`. Values beyond 0 or 1 show `other`. These are [inconclusive for registration](../analysis.md#what-the-volte-settings-mean). |
-| E, R, F, D, X | Windows, requirements, first candidate, details or session close error followed by a decimal code. `E5` indicates denied access. A close failure stops further queries. |
-| H13, V13, dash | Invalid handle, incompatible details record, or skipped lookup. |
+| WDS, List | Wireless Data Service transport and instance, then the result of listing 3GPP profiles. |
+| Listed P1/P2 | Whether indices 1 and 2 appeared in the list. 1 means listed, 0 means absent from this response, ? means unknown. |
+| P1, P2 | Each settings read runs independently of the list result. `APN=ims` checks a case-insensitive, exact match. `empty` is a present zero-length field, `?` is unknown. A longer or operator-specific APN gives `no`. |
+| PDP, Disabled | Saved protocol type and APN disabled flag. 1 means disabled. 0 does not imply that the profile is active. |
+| PCO/DHCP/IM | Stored flags for P-CSCF discovery through PCO or DHCP, then the IM CN flag. These do not report an assigned address or IMS registration. |
+| CM Net/own | First Internet candidate and a direct lookup of the exact cellular name Windows returned. C1/C1 means the returned name and type match. C means cellular, W Wi-Fi, O other, and an asterisk means the basic detail level was used. Only a cellular name is looked up again. |
+| Dummy | Direct lookup of the invented name. `D13003` means invalid connection and is expected here. |
+| Release, Exit | WDS client release and overall status. A dash means skipped. |
 
-If the **First** column reads `C1` throughout, all candidates have the same cellular name and type, including the dummy. This is consistent with fallback. A different number on an IMS row warrants checking the matching policy. Neither result proves a particular APN, active bearer or VoLTE capability.
+`OK` means a successful command. `Q` is a modem service error, `X` on a QMI row is its extended profile error, `T` is a transport error and `bad` means an unusable response. Values are decimal. A profile missing from the list and rejected with extended code 5 would support an invalid profile number. A generic failure alone cannot settle that question.
 
-Exit 0 means all five first selections returned usable details and the sessions closed. Direct lookups and default settings can independently be unavailable. Exit 1 means incomplete first checks. Exit 15 means the report could not be opened after otherwise successful checks.
+For Windows rows, `D` is the details result, `E` a Windows error, `R` the requirements result, `F` a candidate error and `Close X` a session close error. `H13` and `V13` flag invalid handles and records.
+
+Exit 0 requires a matching Windows cellular control, session cleanup, three successful WDS reads and a successful release. It does not require the dummy to fail or a particular APN value. Exit 1 means partial results. Codes 10–13 indicate QCCI load, export, discovery and client-open failures respectively. Exit 15 indicates a report error after otherwise successful checks.
 
 ## Implementation and privacy
 
-[The worker](src/routes.c) resolves eight functions in the system copy of `CmNet.dll`. Each selection starts a fresh session with the [stock 925 helper's criteria](../analysis.md#testing-the-windows-prerequisites). The app asks for details **before** acquiring anything. The factory helper does so after acquisition. The service may reject this earlier request.
+[The Windows control](src/routes.c) uses the 0.9 selection criteria. It clears the temporary name and type records. It never requests the connection configuration or enumerates SIM-specific settings.
 
-The comparison requires version 4, a returned length between 808 and 1,000 bytes, a nonempty name terminated within 64 UTF-16 units, and a nonzero type GUID. It rejects long names instead of matching prefixes. The temporary records and comparison keys are cleared. The app reads only two DWORDs in the default CellUX key. It never enumerates per-subscriber settings or requests connection configuration.
-
-The screen, local report and debugger output omit connection names, handles, GUIDs, credentials, SIM identifiers and raw records. The app stores numeric results in a new `LumiaQmiProbe-xxxxxxxx.txt` in LocalState, with a temporary-folder fallback. Older reports are left in place. Nothing is uploaded.
+[The WDS code](src/profiles.c) uses a single client and [three fixed GET requests](../analysis.md#testing-the-two-modem-slots), each with a two-second QCCI timeout. It skips profile labels and all unrelated fields, including possible account fields. The app clears its reply buffer after each request, even on errors. It never logs raw replies, APN strings, connection names, usernames, credentials, subscriber identifiers or reusable hashes. Numeric results go to the debugger and a new `LumiaQmiProbe-xxxxxxxx.txt` report in LocalState with a temporary-folder fallback. Nothing is uploaded.
 
 ## Build and test
 
@@ -52,6 +50,6 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. Both programs and the APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.9 is packaged. The standalone utility runs on ARM. Legacy, Status, Controls, Events, Catalog and Host are regression targets for 0.3 through 0.8.
+Only 0.10 is packaged. The separate standalone executable runs on ARM. Legacy, Status, Controls, Events, Catalog, Host and Routes are regression targets for 0.3 through 0.9.
 
-[App tests](tests/test_routes.py) simulate reused handles, different handles for the same entry, failed lookups, changed controls, invalid records and default settings errors. [Factory helper tests](tests/test_selection.py) check the record layout and calls into Connection Manager. Separate [provisioning](tests/test_provision.py) and [host transport](tests/test_callbacks.py) experiments run in isolated VMs. The app and source distribution exclude all factory binaries and handset reports.
+For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [The app tests](tests/test_profiles.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.

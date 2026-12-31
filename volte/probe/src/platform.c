@@ -55,7 +55,7 @@ static void open_log(const Wide *folder) {
     run->file_error = file == BAD ? GetLastError() : 0;
 }
 
-#if STATUS_PROBE < 7
+#if STATUS_PROBE < 7 || STATUS_PROBE == 10
 static int load(Client *client) {
     Wide path[PATH_CAP];
     U32 n = GetSystemDirectoryW(path, PATH_CAP);
@@ -105,7 +105,17 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 9
+#if STATUS_PROBE == 10
+    write_line("LumiaQmiProbe 0.10 | WP8.1 ARM | WDS GETs and CM control | decimal");
+    U32 cm_failed=check_names(write_line,&run->names);
+    Client api;
+    init_profiles(&run->profiles);
+    if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;
+    else {
+        run->exit_code=read_profiles(&api,write_line,&run->profiles);
+        if (cm_failed && !run->exit_code) run->exit_code=1;
+    }
+#elif STATUS_PROBE == 9
     write_line("LumiaQmiProbe 0.9 | WP8.1 ARM | local connection selection | decimal");
     run->exit_code = compare_routes(write_line, &run->routes);
 #elif STATUS_PROBE == 8
