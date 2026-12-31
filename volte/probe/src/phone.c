@@ -73,7 +73,7 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18 || STATUS_PROBE == 19 || STATUS_PROBE == 20 || STATUS_PROBE == 21
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18 || STATUS_PROBE == 19 || STATUS_PROBE == 20 || STATUS_PROBE >= 21
 static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
@@ -117,7 +117,7 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 21
+#if STATUS_PROBE >= 21
 static void format_status(void) {
     const Links *s=&app.links;
     const WindowsLinks *w=&s->win;
@@ -125,6 +125,12 @@ static void format_status(void) {
     if (w->if_error) { add(L"E"); number(w->if_error); }
     else {
         number(w->up); add(L"/"); number(w->total);
+#if STATUS_PROBE == 22
+        add(L"\nHW "); number(w->hardware); add(L"  Filter "); number(w->filter);
+        add(L"\nStack up/all ");
+        if (w->stack_error) { add(L"E"); number(w->stack_error); }
+        else { number(w->both_up); add(L"/"); number(w->pairs); }
+#endif
         add(L"\nDefault v4/v6 ");
         if (w->route_error) { add(L"E"); number(w->route_error); }
         else { number(w->v4); add(L"/"); number(w->v6); }
@@ -138,9 +144,18 @@ static void format_status(void) {
         add(L"\nQMUX "); number(s->matched); add(L"  WDS "); number(s->listed);
         for (U32 i=0;i<MBB_COUNT;++i) {
             const Link *r=s->channel+i;
-            add(L"\n"); number(FIRST_MBB+i); add(L" ");
+            add(L"\n");
+#if STATUS_PROBE == 22
+            if (r->present==1) { number(r->transport); add(L"."); }
+#endif
+            number(FIRST_MBB+i); add(L" ");
             if (!r->present) add(L"absent");
             else if (r->present>1) add(L"duplicate");
+#if STATUS_PROBE == 22
+            else if (r->transport!=i+1 || r->version!=1) {
+                add(L"skip v"); number(r->version);
+            }
+#endif
             else if (r->open_error) { add(L"Open "); error_code(r->open_error); }
             else if (!r->opened) add(L"-");
             else {
@@ -871,7 +886,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 21
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 22
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -880,7 +895,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 21
+#if STATUS_PROBE == 22
+    const Wide *caption=L"Cellular links 0.22";
+    if (!FAIL(rc)) rc=string(L"Count Windows cellular interfaces, layers and default routes. "
+        L"Read link and profile status on four modem channels. "
+        L"No connection or settings changes. Only numeric results are saved locally.",&text);
+#elif STATUS_PROBE == 21
     const Wide *caption=L"Cellular links 0.21";
     if (!FAIL(rc)) rc=string(L"Count Windows cellular interfaces and default routes. "
         L"Read link and profile status on four modem channels. "
@@ -975,7 +995,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 21
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 22
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -990,7 +1010,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 21
+#if STATUS_PROBE == 22
+        rc=show(dispatcher,L"Lumia QMI Probe 0.22");
+#elif STATUS_PROBE == 21
         rc=show(dispatcher,L"Lumia QMI Probe 0.21");
 #elif STATUS_PROBE == 20
         rc=show(dispatcher,L"Lumia QMI Probe 0.20");

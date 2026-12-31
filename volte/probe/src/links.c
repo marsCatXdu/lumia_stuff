@@ -74,17 +74,38 @@ U32 read_links(const Client *api,Log log,Links *s) {
     s->listed=n;
     for (U32 j=0;j<n;++j) {
         U32 i=(U32)ep[j].instance-FIRST_MBB;
+#if STATUS_PROBE == 22
+        event(log,"transport",ep[j].transport);
+        event(log,"version",ep[j].version);
+        event(log,"candidate",ep[j].instance);
+        if (!ep[j].transport || i>=MBB_COUNT) continue;
+        s->channel[i].transport=ep[j].transport;
+        s->channel[i].version=ep[j].version;
+#else
         if (ep[j].transport!=1 || i>=MBB_COUNT) continue;
         if (!s->channel[i].present) ++s->matched;
+#endif
         ++s->channel[i].present;
         where[i]=j;
     }
+#if STATUS_PROBE == 22
+    for (U32 i=0;i<MBB_COUNT;++i) {
+        const Link *r=s->channel+i;
+        if (r->present==1 && r->transport==i+1 && r->version==wds.major) ++s->matched;
+    }
+#endif
     int failed=0;
     for (U32 i=0;i<MBB_COUNT;++i) {
         Link *r=s->channel+i;
         event(log,"instance",(S32)(i+FIRST_MBB));
         event(log,"matches",(S32)r->present);
         if (r->present!=1) { failed=1; continue; }
+#if STATUS_PROBE == 22
+        /* RM-892 QCCI indexes its transport array by the first byte.
+         * Each QMUX slot has a different context. Keep the original
+         * record intact and reject unexpected or ambiguous mappings. */
+        if (r->transport!=i+1 || r->version!=wds.major) { failed=1; continue; }
+#endif
         void *h=0;
         S32 rc=api->open(ep+where[i],&wds,0,0,0,&h);
         if (rc || !h) {

@@ -786,12 +786,43 @@ Together with the [nonpersistent creation path](#how-the-rm-892-chooses-a-data-p
 
 ### Probe 0.21 design
 
-[0.4](#probe-04-with-working-mobile-data) reported a disconnected WDS client on working mobile data. The screen showed the WMS instance, while the WDS instance was absent from the screen. The [0.21 app](probe/) tests whether a different instance exposes an active session to a fresh client. An independent Windows snapshot gives a control if all four WDS clients report disconnected.
+[0.4](#probe-04-with-working-mobile-data) reported a disconnected WDS client on working mobile data. The screen showed the WMS instance, while the WDS instance was absent from the screen. The [0.21 app](https://github.com/marsCatXdu/lumia_stuff/tree/f9a11e2cbde2198d753021d8abbc0b440ddba611/volte/probe/) tests whether a different instance exposes an active session to a fresh client. An independent Windows snapshot gives a control if all four WDS clients report disconnected.
 
 * [Windows](probe/src/iptable.c) uses [GetIfTable2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getiftable2) and [GetIpForwardTable2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getipforwardtable2). It counts [cellular types 243 and 244](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_row2) and those operationally up. For each IP family it counts up cellular interfaces with at least one non-loopback, unexpired /0 route, matching both interface index and LUID. It never selects a route or saves interface identifiers. These tables are separate snapshots. A default route does not prove traffic, preference over another route or reachability.
-* [WDS](probe/src/links.c) accepts only unambiguous transport 1 entries for instances 16 through 19. Each fresh client requests [packet service status](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L2051-L2081) and runtime settings with [mask 0x18001](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L194-L210). It checks only the 3GPP profile index, IP family and IM CN flag. The [factory encoder](probe/tests/test_idl.py) confirms the request and reply layouts. There is no binding, IP family selection or connection request.
+* [WDS](https://github.com/marsCatXdu/lumia_stuff/tree/f9a11e2cbde2198d753021d8abbc0b440ddba611/volte/probe/src/links.c) accepted only unambiguous transport 1 entries for instances 16 through 19. Each fresh client requests [packet service status](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L2051-L2081) and runtime settings with [mask 0x18001](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L194-L210). It checks only the 3GPP profile index, IP family and IM CN flag. The [factory encoder](probe/tests/test_idl.py) confirms the request and reply layouts. There is no binding, IP family selection or connection request.
 
-An L2 response with P1 would identify an instance reporting the previously observed default profile. If all four report L1 despite an up cellular interface with a default route and a freshly loaded page, changing the instance alone was insufficient. Per-client visibility, IP family and timing would remain possible reasons. If Windows reports no interfaces or access errors, that control is inconclusive. No result here establishes IMS registration. The [ARM tests](probe/tests/test_links.py) include a synthetic second-instance-only connection, original QCCI transport dispatch, missing and duplicate instances, failed reads and client cleanup. There is no physical 0.21 result yet.
+An L2 response with P1 would identify an instance reporting the previously observed default profile. If all four report L1 despite an up cellular interface with a default route and a freshly loaded page, changing the instance alone was insufficient. Per-client visibility, IP family and timing would remain possible reasons. If Windows reports no interfaces or access errors, that control is inconclusive. No result here establishes IMS registration. The [ARM tests](probe/tests/test_links.py) include a synthetic second-instance-only connection, original QCCI transport dispatch, missing and duplicate instances, failed reads and client cleanup.
+
+### Probe 0.21 on the RM-892
+
+The phone showed two of eight cellular interface rows up. One up row had an IPv4 default route and none had an IPv6 default route. This does not establish two data sessions, identify the route carrying browser traffic or confirm that a page loaded during this run.
+
+**Only instance 16 was queried.** QCCI returned six WDS entries. The old filter selected one. Its packet status was L1 (disconnected) and its runtime request returned [Q15, out of call](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/error.ProtocolError.html). Release succeeded. Exit 1 reflects incomplete coverage. The three `absent` rows were generated locally and provide no evidence that the other instances were unavailable.
+
+The [0.21 test](probe/tests/test_links.py) installed a single simulated QMUX transport and returned six different instance numbers through it. That repeated the app's assumption. To isolate the error we ran the Singapore 925 client and QMUX directory handler in separate ARM VMs. The [new regression](probe/tests/test_transport.py) uses these steps.
+
+1. Run process attach in `qccium8960.dll`. The table at RVA 0xA584 has one IPC entry and six QMUX entries. The latter share functions and have **different contexts** holding instances 16 through 21.
+2. Run QCCI service lookup (0x2934, QMUX lookup 0x6A4C). Route version queries to the pinned `qcqmux8960.sys` handler with a synthetic WDS 1.23 cache and deny the simulated IPC open. The transport byte indexes the table. Each WDS record returned version byte 1.
+3. Run client initialization (0x1B74) and QMUX open (0x687C). Observe the link passed at 0x58B4 after the code subtracts 16 from the selected context's instance. Simulate the device handle, client allocation, send, replies and transport close. No modem executes in these tests.
+
+| Transport | Instance | Link passed to allocation in 0.22 | Selected by 0.21 |
+|---|---|---|---|
+| 1 | 16 | 0 | Yes |
+| 2 | 17 | 1 | No |
+| 3 | 18 | 2 | No |
+| 4 | 19 | 3 | No |
+| 5 | 20 | Outside tested adapter set | No |
+| 6 | 21 | Outside tested adapter set | No |
+
+With synthetic Windows counts matching the phone and **only link 1 connected in the simulation**, 0.21 reproduced the full reported screen. With identical inputs 0.22 reached links 0 through 3 and reported the simulated L2 on 2.17. The phone's six individual endpoint records, actual stack relationships and active link remain unobserved.
+
+### Probe 0.22 design
+
+[Probe 0.22](probe/) keeps the same two WDS reads per fresh client. It uses each original service record, including its opaque bytes. Only a unique non-IPC candidate with the expected transport, instance and service version is eligible. Unexpected pairs are shown as skipped. No client is opened on 5.20 or 6.21. The [four-adapter experiment](#four-broadband-adapters-on-the-rm-892) motivates the limit. The log retains the three public numeric endpoint fields only.
+
+The Windows check adds counts of the HardwareInterface and FilterInterface flags across the cellular rows. These flags need not partition the rows. [GetIfStackTable](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getifstacktable) supplies direct upper/lower relationships. We count only distinct nonzero ends that are both in the cellular subset and separately count relations with both ends up. The [ARM test](probe/tests/test_channels.py) runs the factory IP Helper copy loop to verify a four-byte header and eight-byte row stride. The tables are read sequentially. A failure to obtain the stack table leaves the WDS reads enabled.
+
+With exactly two cellular rows up, a direct relationship between those rows would support counting the two layers together. Zero such rows would leave their relationship unresolved. Neither outcome maps an interface index to an adapter, profile or IMS bearer. If all four new clients return L1 during working LTE data, changing only the instance is insufficient. The next useful control is the Windows view of the existing connection, without starting a new session. There is no physical 0.22 result yet.
 
 ### Independent cross-check
 

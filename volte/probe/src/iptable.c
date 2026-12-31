@@ -16,6 +16,42 @@ _Static_assert(sizeof(MIB_IPFORWARD_ROW2)==104 && offsetof(MIB_IPFORWARD_TABLE2,
     offsetof(MIB_IPFORWARD_ROW2,DestinationPrefix.PrefixLength)==40,
     "WP8.1 route layout");
 
+#if STATUS_PROBE == 22
+_Static_assert(offsetof(MIB_IF_ROW2,InterfaceIndex)==8 &&
+    offsetof(MIB_IF_ROW2,InterfaceAndOperStatusFlags)==1152 &&
+    sizeof(MIB_IFSTACK_ROW)==8 && offsetof(MIB_IFSTACK_TABLE,Table)==4,
+    "WP8.1 stack layout");
+
+/* Return 0 for non-cellular, 1 for other cellular, 2 for cellular up. */
+static U32 layer(const MIB_IF_TABLE2 *it,U32 index) {
+    if (!index) return 0;
+    for (U32 i=0;i<it->NumEntries;++i) {
+        const MIB_IF_ROW2 *r=&it->Table[i];
+        if (r->InterfaceIndex==index && (r->Type==243 || r->Type==244))
+            return 1+(r->OperStatus==IfOperStatusUp);
+    }
+    return 0;
+}
+
+static void count_stack(HMODULE lib,__typeof__(&FreeMibTable) drop,
+                        const MIB_IF_TABLE2 *it,WindowsLinks *w) {
+    __typeof__(&GetIfStackTable) stack=(__typeof__(stack))GetProcAddress(lib,"GetIfStackTable");
+    MIB_IFSTACK_TABLE *st=NULL;
+    w->stack_error=stack ? stack(&st) : 127;
+    if (w->stack_error) return;
+    if (!st || st->NumEntries>4096) w->stack_error=13;
+    else for (U32 i=0;i<st->NumEntries;++i) {
+        const MIB_IFSTACK_ROW *r=&st->Table[i];
+        if (r->HigherLayerInterfaceIndex==r->LowerLayerInterfaceIndex) continue;
+        U32 hi=layer(it,r->HigherLayerInterfaceIndex);
+        U32 lo=layer(it,r->LowerLayerInterfaceIndex);
+        if (hi && lo) ++w->pairs;
+        if (hi==2 && lo==2) ++w->both_up;
+    }
+    if (st) drop(st);
+}
+#endif
+
 static U32 snapshot(WindowsLinks *w) {
     WCHAR path[512];
     static const WCHAR tail[]=L"\\IPHLPAPI.DLL";
@@ -43,6 +79,10 @@ static U32 snapshot(WindowsLinks *w) {
         /* WWANPP and WWANPP2. The factory INF sets type 244. */
         if (r->Type!=243 && r->Type!=244) continue;
         ++w->total;
+#if STATUS_PROBE == 22
+        w->hardware+=r->InterfaceAndOperStatusFlags.HardwareInterface;
+        w->filter+=r->InterfaceAndOperStatusFlags.FilterInterface;
+#endif
         if (r->OperStatus!=IfOperStatusUp) continue;
         ++w->up;
         if (w->route_error) continue;
@@ -58,6 +98,9 @@ static U32 snapshot(WindowsLinks *w) {
         w->v4+=has4; w->v6+=has6;
     }
     if (rt) drop(rt);
+#if STATUS_PROBE == 22
+    count_stack(lib,drop,it,w);
+#endif
     drop(it);
     return 0;
 }
@@ -68,11 +111,23 @@ U32 read_windows_links(Log log,WindowsLinks *w) {
     if (!w->if_error) {
         event(log,"wwan_total",(S32)w->total);
         event(log,"wwan_up",(S32)w->up);
+#if STATUS_PROBE == 22
+        event(log,"wwan_hw",(S32)w->hardware);
+        event(log,"wwan_filter",(S32)w->filter);
+        event(log,"stack_error",(S32)w->stack_error);
+        if (!w->stack_error) {
+            event(log,"wwan_pairs",(S32)w->pairs);
+            event(log,"wwan_pairs_up",(S32)w->both_up);
+        }
+#endif
         event(log,"route_error",(S32)w->route_error);
         if (!w->route_error) {
             event(log,"wwan_default4",(S32)w->v4);
             event(log,"wwan_default6",(S32)w->v6);
         }
     }
+#if STATUS_PROBE == 22
+    if (w->stack_error) return 1;
+#endif
     return w->if_error || w->route_error;
 }

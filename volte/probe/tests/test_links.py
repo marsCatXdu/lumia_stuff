@@ -26,7 +26,9 @@ def endpoint(i, kind=1):
 
 
 class Links(Watch):
-    variant = ""
+    variant = "Links"
+
+    record = staticmethod(endpoint)
 
     def __init__(self, case="normal", app=True):
         assert app
@@ -34,7 +36,7 @@ class Links(Watch):
         self.u.mem_map(IT, 0x8000)
         self.tables = []
         self.loaded = []
-        self.ids = [endpoint(i) for i in INSTANCES]
+        self.ids = [self.record(i) for i in INSTANCES]
         self.replies = {
             i: [UP, ACTIVE] if i == 17 else [DOWN, error(15)] for i in range(16, 20)
         }
@@ -131,7 +133,7 @@ class Links(Watch):
         if name == "qmi_client_init":
             assert not c and not d and not p[0] and self.active is None
             i = self.u.mem_read(a + 2, 1)[0]
-            assert bytes(self.u.mem_read(a, 20)) == endpoint(i)
+            assert bytes(self.u.mem_read(a, 20)) == self.record(i)
             if self.case == "open-error" and i == 16:
                 return -4
             self.active = i
@@ -157,12 +159,12 @@ class Links(Watch):
 
 
 class StockLinks(StockPhone, Links):
-    variant = ""
+    variant = "Links"
 
     def __init__(self, mode):
         super().__init__(mode)
-        # The QCCI transport number indexes an array. A QMUX endpoint
-        # must be opened through entry 1, with IPC at 0.
+        # Historical synthetic 0.21 layout. Putting every QMUX instance
+        # on slot 1 hid the selection bug. See test_transport for stock lookup.
         self.put(self.base + 0xA580, 2)
         self.put(self.base + 0xA58C, 0x7001F800)
         self.put(self.base + 0xA590, 0xBCDE)

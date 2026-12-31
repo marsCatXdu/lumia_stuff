@@ -203,3 +203,22 @@ class IpHelperTests(unittest.TestCase):
             u.emu_start(base + start + 1, base + end, count=9)
             self.assertEqual(u.reg_read(UC_ARM_REG_PC), base + end)
             self.assertEqual(u.reg_read(UC_ARM_REG_R0), size)
+
+    def test_stack_layout(self):
+        # Run GetIfStackTable's copy loop on two synthetic upper/lower pairs.
+        # Its heap allocation is padded, so check the actual output bytes.
+        import pefile
+        from unicorn.arm_const import UC_ARM_REG_R6
+
+        pe = pefile.PE(data=pinned(IP))
+        exp = {e.name: e.address for e in pe.DIRECTORY_ENTRY_EXPORT.symbols}
+        self.assertEqual(exp[b"GetIfStackTable"], 0x8B3D)
+        u, base, _ = guest(IP)
+        pairs = struct.pack("<4I", 62, 42, 63, 55)
+        u.mem_write(HEAP, pairs)
+        u.mem_write(SP + 0x28, word(2) + word(HEAP))
+        u.reg_write(UC_ARM_REG_SP, SP)
+        u.reg_write(UC_ARM_REG_R6, HEAP + 256)
+        u.emu_start(base + 0x8B95, base + 0x8BBC, count=48)
+        self.assertEqual(u.reg_read(UC_ARM_REG_PC), base + 0x8BBC)
+        self.assertEqual(u.mem_read(HEAP + 256, 20), word(2) + pairs)

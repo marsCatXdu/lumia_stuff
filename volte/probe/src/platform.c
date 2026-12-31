@@ -55,7 +55,7 @@ static void open_log(const Wide *folder) {
     run->file_error = file == BAD ? GetLastError() : 0;
 }
 
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18 || STATUS_PROBE == 19 || STATUS_PROBE == 20 || STATUS_PROBE == 21
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18 || STATUS_PROBE == 19 || STATUS_PROBE == 20 || STATUS_PROBE >= 21
 static int load(Client *client) {
     Wide path[PATH_CAP];
     U32 n = GetSystemDirectoryW(path, PATH_CAP);
@@ -105,8 +105,12 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 21
+#if STATUS_PROBE >= 21
+#if STATUS_PROBE == 22
+    write_line("LumiaQmiProbe 0.22 | WP8.1 ARM | WDS transports | decimal");
+#else
     write_line("LumiaQmiProbe 0.21 | WP8.1 ARM | cellular links | decimal");
+#endif
     U32 failed=read_windows_links(write_line,&run->links.win);
     Client api;
     if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;
