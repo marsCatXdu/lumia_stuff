@@ -130,7 +130,14 @@ def initialize(client, table, entry_name=b"qmi_idl_get_message_c_struct_len"):
     jmp = {}
     for dll in c.DIRECTORY_ENTRY_IMPORT:
         for sym in dll.imports:
-            if sym.name in (b"setjmp", b"longjmp", b"memset", b"memcpy", b"memcpy_s"):
+            if sym.name in (
+                b"setjmp",
+                b"longjmp",
+                b"memset",
+                b"memcpy",
+                b"memcpy_s",
+                b"strlen",
+            ):
                 va = shim + len(entry) * 4
                 entry[va] = sym.name
                 u.mem_write(va, bytes.fromhex("7047"))
@@ -154,6 +161,11 @@ def initialize(client, table, entry_name=b"qmi_idl_get_message_c_struct_len"):
             emu.mem_write(arg0, bytes(emu.mem_read(source, length)))
             if op == b"memcpy_s":
                 emu.reg_write(UC_ARM_REG_R0, 0)
+        elif op == b"strlen":
+            # Synthetic request/response strings in the test data region.
+            assert 0x60000000 <= arg0 < 0x60010000
+            length = bytes(emu.mem_read(arg0, min(512, 0x60010000 - arg0))).index(0)
+            emu.reg_write(UC_ARM_REG_R0, length)
         elif op == b"setjmp":
             jmp[arg0] = emu.context_save()
             emu.reg_write(UC_ARM_REG_R0, 0)
@@ -280,6 +292,8 @@ def main():
     args = cli.parse_args()
     hashes = json.loads(Path(__file__).with_name("inputs.json").read_text())
     for name, entry in hashes.items():
+        if entry.get("probe_only"):
+            continue
         if (
             hashlib.sha256((args.inputs / name).read_bytes()).hexdigest()
             != entry["sha256"]

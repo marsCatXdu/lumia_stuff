@@ -1,4 +1,4 @@
-"""Check the new voice selector and two reply layouts against the RM-892 IDL."""
+"""Validate read selectors and reply layouts with the RM-892 ARM encoder."""
 
 import hashlib
 import struct
@@ -6,7 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from test_arm import REGS, SELECTOR, response
+from test_arm import REGS, RUNTIME, SELECTOR, TTY, response, tlv, word
 from test_stock import DLL, HASH, ROOT
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP
 
@@ -17,29 +17,136 @@ RADIO = Path(DLL).with_name("WMRil.dll")
 RADIO_HASH = "ba6558c9cdba041964c5b0ea5644d47da88e3145e753d0cb8685b34f8616c0dd"
 
 
+MBB = DLL.with_name("qcmbb8960.sys")
+MBB_HASH = "3516f5d238613748dbb4e08552d664e8098b5396369c1905d1351b855d9c9f1c"
+
+
+def voice_cases():
+    return [
+        (9, 0, 0x41, bytes(16) + b"\1\1", SELECTOR),
+        (9, 0, 0x41, bytes(6) + b"\1\1" + bytes(10), TTY),
+        (9, 0, 0x41, bytes(6) + b"\1\1" + bytes(8) + b"\1\1", TTY + SELECTOR),
+        (9, 1, 0x41, bytes(68) + struct.pack("<II", 1, 3), response(9, 0x41, SELECTOR)),
+        (
+            9,
+            1,
+            0x41,
+            bytes(32) + struct.pack("<II", 1, 1) + bytes(28) + struct.pack("<II", 1, 3),
+            response(9, 0x41, TTY + SELECTOR),
+        ),
+    ]
+
+
+def system_case(size):
+    # Only the four fields representing LTE 2, V/I/D 1/1/3.
+    body = bytearray(size)
+    for offset, value in [
+        (0x40, 1),
+        (0x44, 2),
+        (0x48, 2),
+        (0x4C, 1),
+        (0x1FC, 1),
+        (0x1FD, 1),
+        (0x2A0, 1),
+        (0x2A1, 1),
+        (0x2A2, 1),
+        (0x2A4, 3),
+    ]:
+        body[offset] = value
+    wire = (
+        tlv(2, bytes(4))
+        + tlv(0x14, bytes([2, 2, 1]))
+        + tlv(0x21, b"\1")
+        + tlv(0x29, b"\1")
+        + tlv(0x2A, word(3))
+    )
+    return (3, 1, 0x4D, bytes(body), wire)
+
+
 @unittest.skipUnless(
     DLL.is_file() and RADIO.is_file(), "Prepare the two 925 DLLs first"
 )
 class StockLayouts(unittest.TestCase):
-    def test_voice_selector_and_preference_replies(self):
+    def test_wmril(self):
+        cases = voice_cases() + [
+            system_case(868),
+            (3, 1, 0x73, struct.pack("<QQQQ", 0, 1, 8, 3), response(3, 0x73)),
+        ]
+        self.encode_cases(RADIO, RADIO_HASH, cases)
+
+    def test_host_lookup_error_width(self):
+        # Host lookup only. The handset server may use another error mapping.
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(RADIO.read_bytes()).hexdigest(), RADIO_HASH)
-        services = {int(s["service"], 16): s for s in scan_bytes(RADIO.read_bytes())}
-        table, base, entry, cpu, buf = initialize(DLL, RADIO, b"qmi_idl_message_encode")
+        (svc,) = (s for s in scan_bytes(RADIO.read_bytes()) if s["service"] == "0x12")
+        table, base, entry, cpu, _ = initialize(DLL, RADIO)
+        address = base + table.get_rva_from_offset(int(svc["offset"], 16))
+        for mid, expected in ((0x25, 0), (0x29, 0), (0x37, -43), (0x1E, -43)):
+            for reg, value in zip(REGS, [address, 0, mid, 0x60008200]):
+                cpu.reg_write(reg, value)
+            cpu.reg_write(UC_ARM_REG_SP, 0x60008000)
+            cpu.reg_write(UC_ARM_REG_LR, 0x60000001)
+            cpu.emu_start(entry, 0x60000000, count=20000)
+            self.assertEqual(cpu.reg_read(UC_ARM_REG_PC), 0x60000000)
+            rc = cpu.reg_read(UC_ARM_REG_R0)
+            self.assertEqual(rc, expected & 0xFFFFFFFF)
+            if expected:
+                self.assertEqual(rc & 0xFF, 213)
+                self.assertNotEqual(rc & 0xFFFF, 213)
+
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_broadband(self):
+        # Only use data from the driver. No kernel code is executed.
+        self.assertEqual(hashlib.sha256(MBB.read_bytes()).hexdigest(), MBB_HASH)
+        services = {int(s["service"], 16): s for s in scan_bytes(MBB.read_bytes())}
+        self.assertNotIn(0x73, [m for m, _, _ in services[3]["reqs"]])
+        self.assertIn(0x34, [m for m, _, _ in services[3]["reqs"]])
+        self.assertNotIn(0x1E, [m for m, _, _ in services[1]["reqs"]])
+        bearer = bytearray(8712)
+        for location in (
+            0x44,
+            0x1DC,
+            0x1DD,
+            0x1DE,
+            0x1E0,
+            0x20B8,
+            0x20B9,
+            0x20C0,
+            0x20C4,
+        ):
+            bearer[location] = 1
+        bearer[0x45:0x48] = b"ImS"
+        bearer[0x1E4:0x1E8] = b"1234"
+        bearer[0x20C8:0x20D8] = b"PRIVATE-PROXY-IP"
+        cases = voice_cases() + [
+            system_case(844),
+            (
+                3,
+                1,
+                0x34,
+                bytes(64) + struct.pack("<II", 1, 2) + bytes(112),
+                response(3, 0x34),
+            ),
+            (1, 0, 0x2D, struct.pack("<II", 1, 0x10C08), RUNTIME),
+            (1, 1, 0x2D, bytes(bearer), response(1, 0x2D)),
+        ]
+        self.encode_cases(MBB, MBB_HASH, cases)
+
+    def encode_cases(self, source, digest, cases):
+        self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)
+        services = {int(s["service"], 16): s for s in scan_bytes(source.read_bytes())}
+        table, base, entry, cpu, buf = initialize(
+            DLL, source, b"qmi_idl_message_encode"
+        )
         stop, sp, output, src, dst = (
             0x60000000,
             0x60008000,
             0x60008200,
             0x60008800,
-            0x60009000,
+            0x6000C000,
         )
 
-        # Synthetic C structures. Field offsets depend on this exact WMRil build.
-        cases = [
-            (9, 0, 0x41, bytes(16) + b"\1\1", SELECTOR),
-            (9, 1, 0x41, bytes(68) + struct.pack("<II", 1, 3), response(9, 0x41)),
-            (3, 1, 0x73, struct.pack("<QQQQ", 0, 1, 8, 3), response(3, 0x73)),
-        ]
         for sid, direction, mid, data, expected in cases:
             obj = services[sid]
             offset = table.get_rva_from_offset(int(obj["offset"], 16))
@@ -56,7 +163,8 @@ class StockLayouts(unittest.TestCase):
             cpu.emu_start(entry, stop, count=100000)
             self.assertEqual(cpu.reg_read(UC_ARM_REG_PC), stop)
             self.assertEqual(cpu.reg_read(UC_ARM_REG_R0), 0)
+            n = int.from_bytes(cpu.mem_read(output, 4), "little")
+            self.assertLessEqual(n, 512)
             self.assertEqual(
-                int.from_bytes(cpu.mem_read(output, 4), "little"), len(expected)
+                bytes(cpu.mem_read(dst, n)), expected, (source.name, sid, mid)
             )
-            self.assertEqual(bytes(cpu.mem_read(dst, len(expected))), expected)

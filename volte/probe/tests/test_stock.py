@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import pefile
-from test_arm import QUERIES, SELECTOR, STOP, Phone, response
+from test_arm import QUERIES, STOP, Phone, expected_payload, response
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R1, UC_ARM_REG_R2
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -130,9 +130,11 @@ class StockPhone(Phone):
             return 1000 + c
         if name == "send":
             sid = a - 1000
-            assert self.get(b) == sid and d in (7, 11)
+            assert self.get(b) == sid and d in (7, 11, 14, 15)
             flag, txn, msg, length = struct.unpack("<BHHH", self.u.mem_read(c, 7))
-            expected = SELECTOR if (sid, msg) == (9, 0x41) else b""
+            expected = expected_payload(
+                sid, msg, sum(1 for s, m, t in self.frames if (s, m) == (9, 0x41))
+            )
             assert flag == 0 and length == len(expected) and d == 7 + length
             assert bytes(self.u.mem_read(c + 7, length)) == expected
             self.frames.append((sid, msg, txn))
@@ -140,7 +142,7 @@ class StockPhone(Phone):
                 return 0
             # Deliver a well-formed synthetic response synchronously through
             # the stock receive routine. Return to the caller of send.
-            payload = response(sid, msg)
+            payload = response(sid, msg, expected)
             frame = struct.pack("<BHHH", 2, txn, msg, len(payload)) + payload
             addr = 0x7001F900
             self.u.mem_write(addr, frame)
@@ -183,17 +185,17 @@ class StockTests(unittest.TestCase):
                 self.assertEqual([(sid, msg) for sid, msg, _ in phone.frames], QUERIES)
                 self.assertEqual(
                     [txn for _, _, txn in phone.frames],
-                    [1, 1, 2, 1, 2, 1, 2, 1, 2, 3, 4, 5, 1, 2, 3],
+                    [1, 1, 2, 3, 1, 2, 3, 4, 1, 2, 3, 1, 2, 3, 4, 5, 6, 7, 1, 2, 3],
                 )
-                self.assertEqual(phone.waits, [2000] * 15)
+                self.assertEqual(phone.waits, [2000] * 21)
                 self.assertNotIn("PRIVATE", log)
                 self.assertEqual(log.count("release_rc=0\r\n"), 6)
                 if mode == "timeout":
                     self.assertEqual(phone.exit, 13)
-                    self.assertEqual(log.count("transport_rc=-3\r\n"), 15)
+                    self.assertEqual(log.count("transport_rc=-3\r\n"), 21)
                 else:
                     self.assertEqual(phone.exit, 0)
-                    self.assertIn("successful_gets=15", log)
+                    self.assertIn("successful_gets=21", log)
                     self.assertIn("IMSA 0.0 OK/OK", phone.msg)
                     self.assertIn("Voice 2/1", phone.msg)
 

@@ -26,7 +26,7 @@ typedef struct {
 #define MAX_REPLY 16384u
 #define TIMEOUT_MS 2000u
 #define MAX_ENDPOINTS 8
-#define MAX_READS 5
+#define MAX_READS 7
 enum { DMS, NAS, VOICE, WDS, IMS, IMSA, SERVICE_COUNT };
 
 typedef struct {
@@ -51,7 +51,9 @@ typedef struct {
     ServiceReport reports[SERVICE_COUNT];
     U32 listed, opened, replies, successes, failures, malformed;
     U32 lte, lte_voice, lte_ims, lte_domain;
-    U32 preference, rat, prefer_voice, prefer_sms;
+    U32 rat, prefer_voice, prefer_sms, lte_sms, service_pref;
+    U32 preference[3], tty_field[3];
+    U32 packet_status, apn_ims, pco, im_cn, proxies4, proxies6;
     S32 first_open_error, release_error;
 } Summary;
 

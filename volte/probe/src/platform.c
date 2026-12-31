@@ -86,7 +86,7 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-    write_line("LumiaQmiProbe 0.2 | WP8.1 ARM | GET only | decimal");
+    write_line("LumiaQmiProbe 0.3 | WP8.1 ARM | GET only | decimal");
     Client api;
     if (!load(&api)) run->exit_code = run->missing_export ? 11 : 10;
     else {

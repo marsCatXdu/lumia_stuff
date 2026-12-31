@@ -1,4 +1,4 @@
-"""Assemble the five pinned test inputs from local files or public sources."""
+"""Assemble the pinned test inputs from local files or public sources."""
 
 import argparse
 import hashlib
@@ -40,7 +40,7 @@ def read_part(item, offset, size, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="New folder for the extracted DLLs")
+    parser.add_argument("output", type=Path, help="New folder for the extracted files")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument(
         "--fetch",
@@ -70,7 +70,7 @@ def main():
         path.parent.mkdir(exist_ok=True)
         with path.open("xb") as f:
             f.write(data)
-    print("All five files matched the recorded hashes.")
+    print(f"All {len(blobs)} files matched the recorded hashes.")
 
 
 if __name__ == "__main__":

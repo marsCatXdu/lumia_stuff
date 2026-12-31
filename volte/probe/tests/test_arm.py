@@ -31,20 +31,38 @@ QUERIES = [
     (2, 0x23),
     (3, 0x4D),
     (3, 0x73),
+    (3, 0x34),
     (9, 0x1E),
+    (9, 0x41),
+    (9, 0x41),
     (9, 0x41),
     (1, 0x1E),
     (1, 0x22),
+    (1, 0x2D),
     (18, 0x25),
     (18, 0x26),
     (18, 0x29),
     (18, 0x37),
     (18, 0x1E),
+    (18, 0x31),
+    (18, 0x34),
     (33, 0x20),
     (33, 0x21),
     (33, 0x1E),
 ]
 SELECTOR = b"\x18\x01\x00\x01"
+
+
+TTY = bytes.fromhex("13 01 00 01")
+RUNTIME = bytes.fromhex("10 04 00 08 0c 01 00")
+
+
+def expected_payload(sid, msg, voice_index):
+    if (sid, msg) == (9, 0x41):
+        return (SELECTOR, TTY, TTY + SELECTOR)[voice_index]
+    if (sid, msg) == (1, 0x2D):
+        return RUNTIME
+    return b""
 
 
 def word(v):
@@ -55,12 +73,14 @@ def tlv(tag, data):
     return struct.pack("<BH", tag, len(data)) + data
 
 
-def response(sid, msg):
+def response(sid, msg, request=b""):
     ok = tlv(2, bytes(4))
     if sid == 2:
         return ok + tlv(1, b"PRIVATE-REVISION")
     if sid == 3 and msg == 0x73:
         return ok + tlv(0x10, struct.pack("<BQ", 8, 3))
+    if sid == 3 and msg == 0x34:
+        return ok + tlv(0x18, word(2))
     if sid == 3:
         return (
             ok
@@ -69,9 +89,23 @@ def response(sid, msg):
             + tlv(0x21, b"\1")
             + tlv(0x29, b"\1")
             + tlv(0x2A, word(1))
+            + tlv(0x38, word(3))
         )
     if sid == 9 and msg == 0x41:
-        return ok + tlv(0x17, b"\3")
+        return (
+            ok
+            + (tlv(0x13, b"\1") if TTY in request else b"")
+            + (tlv(0x17, b"\3") if SELECTOR in request else b"")
+        )
+    if sid == 1 and msg == 0x2D:
+        return (
+            ok
+            + tlv(0x14, b"ImS")
+            + tlv(0x22, b"\1")
+            + tlv(0x23, b"\x01" + b"1234")
+            + tlv(0x2C, b"\1")
+            + tlv(0x2E, b"\x01" + b"PRIVATE-PROXY-IP")
+        )
     if sid == 1 and msg == 0x22:
         return ok + tlv(1, b"\2\0")
     if msg == 0x1E:
@@ -240,7 +274,7 @@ class Phone:
                 return -2
             self.put(b, 0x100)
             self.put(b + 4, sid)
-            if self.case in ("multiple", "two-routes", "same-family"):
+            if self.case in ("multiple", "two-routes", "same-family", "both-failed"):
                 self.put(b + 20, 0x100 if self.case == "same-family" else 0x100101)
                 self.put(b + 24, sid + 100)
                 self.put(c, 2)
@@ -267,14 +301,39 @@ class Phone:
                 (sid, b) in QUERIES
                 and c
                 and bytes(self.u.mem_read(c, d))
-                == (SELECTOR if (sid, b) == (9, 0x41) else b"")
+                == expected_payload(sid, b, self.requests.count((9, 0x41)))
                 and p[1:2] == [16384]
                 and p[3] == 2000
             )
             self.requests.append((sid, b))
             if self.case == "timeout":
                 return -3
-            payload = response(sid, b)
+            request = bytes(self.u.mem_read(c, d))
+            payload = response(sid, b, request)
+            if self.case == "legacy":
+                # Synthetic follow-up. Preserve the old negatives on D alone.
+                if (sid, b) == (9, 0x41):
+                    payload = (
+                        tlv(2, b"\1\0\1\0")
+                        if request == SELECTOR
+                        else tlv(2, bytes(4)) + tlv(0x13, b"\3")
+                    )
+                if (sid, b) == (3, 0x4D):
+                    payload = payload.replace(tlv(0x2A, word(1)), tlv(0x2A, word(3)))
+                if (sid, b) == (1, 0x2D):
+                    payload = (
+                        tlv(2, bytes(4))
+                        + tlv(0x14, b"PRIVATE.APN")
+                        + tlv(0x23, b"\0")
+                        + tlv(0x2E, b"\1")
+                    )
+            if self.case == "isolated" and (sid, b) == (9, 0x41):
+                if request == SELECTOR:
+                    payload = tlv(2, bytes(4)) + tlv(0x17, b"\0")
+                if request == TTY + SELECTOR:
+                    payload = tlv(2, b"\1\0\1\0")
+            if self.case == "down" and (sid, b) == (1, 0x2D):
+                payload = tlv(2, b"\1\0\x0f\0") + tlv(0x14, b"ims")
             if self.case == "unsupported" or (
                 self.case == "old-ims" and sid == 18 and b == 0x37
             ):
@@ -287,6 +346,23 @@ class Phone:
                     error = 213 if b == 0x37 else 3
                 if error:
                     payload = tlv(2, struct.pack("<HH", 1, error))
+            if self.case == "both-failed":
+                # Stress both routes with synthetic failures. Results for the
+                # new 0.3 requests are deliberately hypothetical.
+                if sid in (18, 33):
+                    error = 213 if b in (0x37, 0x1E, 0x31, 0x34) else 3
+                elif b == 0x1E or (sid, b) == (3, 0x73):
+                    error = 71
+                elif sid == 9:
+                    error = 1
+                elif (sid, b) in ((1, 0x2D), (3, 0x34)):
+                    error = 15
+                else:
+                    error = 0
+                if error:
+                    payload = tlv(2, struct.pack("<HH", 1, error))
+                if (sid, b) == (3, 0x4D):
+                    payload = payload.replace(tlv(0x2A, word(1)), tlv(0x2A, word(3)))
             if self.case == "extended" and sid == 18 and b == 0x29:
                 payload = (
                     tlv(2, struct.pack("<HH", 1, 54))
@@ -445,14 +521,14 @@ class Tests(unittest.TestCase):
             ("no-open", 13, "opened_clients=0"),
             ("timeout", 13, "transport_rc=-3"),
             ("unsupported", 14, "qmi_error=94"),
-            ("sz", 13, "malformed=15"),
-            ("bad", 13, "malformed=15"),
-            ("missing", 13, "malformed=15"),
-            ("duplicate", 13, "malformed=15"),
-            ("no-voice", 0, "successful_gets=15"),
-            ("multiple", 1, "successful_gets=15"),
+            ("sz", 13, "malformed=21"),
+            ("bad", 13, "malformed=21"),
+            ("missing", 13, "malformed=21"),
+            ("duplicate", 13, "malformed=21"),
+            ("no-voice", 0, "successful_gets=21"),
+            ("multiple", 1, "successful_gets=21"),
             ("no-imsa", 0, "visible_services=5"),
-            ("old-ims", 1, "successful_gets=14"),
+            ("old-ims", 1, "successful_gets=20"),
             ("release-failed", 1, "stopped_after_release_error"),
             ("no-file", 15, ""),
             ("two-routes", 1, "opened_clients=8"),
@@ -470,7 +546,7 @@ class Tests(unittest.TestCase):
                 if case in ("two-routes", "same-family"):
                     self.assertEqual(
                         phone.requests,
-                        QUERIES + (QUERIES[7:] if case == "two-routes" else []),
+                        QUERIES + (QUERIES[11:] if case == "two-routes" else []),
                     )
                 if case == "ok":
                     self.assertEqual(phone.requests, QUERIES)
@@ -493,7 +569,15 @@ class Tests(unittest.TestCase):
                 "IMSA 0.0 OK/OK",
                 "VoLTE 1",
                 "State 2",
-                "Pref 3   RAT 8   V/S 1/1",
+                "Pref 3/?/3   T field 0/1/1",
+                "RAT 8   V/S 1/1",
+                "P-CSCF v4/v6 1/1",
+                "APN=ims 1   PCO 1   IM 1",
+                "NAS OK/OK/OK   Svc 2",
+                "Voice D/T/TD OK/OK/OK",
+                "WDS OK/OK   Link 2",
+                "P/M OK/OK",
+                "SMS 3",
                 "LTE 2   V/I/D 1/1/1",
             ],
             "denied": ["Windows error 5", "Exit 10"],
@@ -503,7 +587,7 @@ class Tests(unittest.TestCase):
             "no-voice": ["Voice ?/?", "IMSA 0.0 OK/OK"],
             "no-imsa": ["DMS OK", "IMSA - -/-"],
             "timeout": ["IMSA 0.0 T-3/T-3"],
-            "unsupported": ["Caps IMS/A Q94/Q94"],
+            "unsupported": ["Caps I/A Q94/Q94"],
             "bad": ["IMSA 0.0 bad/bad", "Exit 13"],
             "old-ims": ["IMS 0.0 OK/OK/OK/Q94", "VoLTE ?", "IMSA 0.0 OK/OK"],
             "no-file": ["No log. File error 5", "IMSA 0.0 OK/OK"],
@@ -515,12 +599,31 @@ class Tests(unittest.TestCase):
                 "VoLTE 1  State 2  Voice 2/1",
             ],
             "mixed": [
-                "Voice Q71/OK   WDS Q71/OK",
+                "Caps V/W Q71/Q71",
                 "IMS 0.0 Q3/Q3/Q3/Q213",
                 "IMSA 0.0 Q3/Q3",
-                "IMS bytes 7/7/7/7",
+                "Voice D/T/TD OK/OK/OK",
             ],
-            "extended": ["IMS detail -/-/2/-"],
+            "both-failed": [
+                "LTE 2   V/I/D 1/1/3",
+                "Voice D/T/TD Q1/Q1/Q1",
+                "Pref ?/?/?   T field ?/?/?",
+                "GETs OK 3   Replies 31",
+                "Caps I/A Q213/Q213 | Q213/Q213",
+                "P/M Q213/Q213",
+                "Alt P/M Q213/Q213",
+                "P-CSCF v4/v6 ?/?",
+                "VoLTE ?  Reg ?  Voice ?/?",
+            ],
+            "legacy": [
+                "Voice D/T/TD Q1/OK/OK",
+                "Pref ?/?/?   T field ?/1/1",
+                "APN=ims 0   PCO ?   IM ?",
+                "P-CSCF v4/v6 0/?",
+                "LTE 2   V/I/D 1/1/3",
+            ],
+            "isolated": ["Pref 0/?/?   T field 0/1/?"],
+            "down": ["WDS OK/Q15", "APN=ims ?   PCO ?   IM ?", "P-CSCF v4/v6 ?/?"],
             "short-pref": ["RAT ?   V/S ?/?"],
             "zero-pref": ["RAT 8   V/S 0/0"],
         }.items():
@@ -528,6 +631,12 @@ class Tests(unittest.TestCase):
                 phone = Phone(case, True)
                 log = phone.execute()
                 self.assertNotIn("PRIVATE", phone.msg)
+                self.assertNotIn("PRIVATE", log)
+                if case in ("both-failed", "two-routes", "legacy"):
+                    self.assertEqual(len(phone.dialogs), 2)
+                    for page in phone.dialogs:
+                        self.assertLessEqual(len(page.splitlines()), 12)
+                        self.assertLessEqual(max(map(len, page.splitlines())), 32)
                 for expected in checks:
                     self.assertIn(expected, phone.msg)
                 if case != "no-file":
@@ -561,8 +670,7 @@ class Tests(unittest.TestCase):
             ("LumiaQmiProbe-ABCDEFGH.txt", 10, old([0, 0, 0]), 0),
         ]
         phone.execute()
-        self.assertIn("0.1 N/V/W OK/Q71/Q71", phone.dialogs[0])
-        self.assertIn("0.1 log 0123abcd", phone.dialogs[1])
+        self.assertIn("0.1 N/V/W OK/Q71/Q71", phone.dialogs[1])
         self.assertEqual(phone.old_reads, [phone.history[i][0] for i in [0, 1, 2, 5]])
         self.assertNotIn("PRIVATE", phone.msg)
 
@@ -586,6 +694,7 @@ class Tests(unittest.TestCase):
                     ],
                 )
             manifest = ET.fromstring(z.read("AppxManifest.xml"))
+            self.assertEqual(manifest.find(".//{*}Identity").get("Version"), "0.3.0.0")
             self.assertEqual(manifest.find(".//{*}OSMinVersion").text, "6.3.1")
             self.assertEqual(
                 manifest.find(".//{*}Identity").get("ProcessorArchitecture"), "arm"

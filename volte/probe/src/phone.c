@@ -109,6 +109,10 @@ static void values(const Route *ims,const Route *imsa) {
     add(L"/"); number(imsa->voice_rat);
 }
 
+static void triple(const U32 *v) {
+    number(v[0]); add(L"/"); number(v[1]); add(L"/"); number(v[2]);
+}
+
 static void format_status(void) {
     const Summary *s=&app.summary;
     const ServiceReport *r=s->reports;
@@ -123,67 +127,68 @@ static void format_status(void) {
         add(L"/"); error_code(r[IMSA].lookup);
         if (s->first_open_error) { add(L"\nOpen "); error_code(s->first_open_error); }
     } else {
-        add(L"DMS "); outcomes(r[DMS].routes[0].reads,1);
-        add(L"    NAS "); outcomes(r[NAS].routes[0].reads,2);
-        add(L"\nVoice "); outcomes(r[VOICE].routes[0].reads,2);
-        add(L"   WDS "); outcomes(r[WDS].routes[0].reads,2);
-        add(L"\nLTE "); number(s->lte); add(L"   V/I/D ");
+        add(L"LTE "); number(s->lte); add(L"   V/I/D ");
         number(s->lte_voice); add(L"/"); number(s->lte_ims); add(L"/"); number(s->lte_domain);
-        add(L"\nPref "); number(s->preference); add(L"   RAT "); number(s->rat);
-        add(L"   V/S "); number(s->prefer_voice); add(L"/"); number(s->prefer_sms);
+        add(L"   SMS "); number(s->lte_sms);
+        add(L"\nNAS "); outcomes(r[NAS].routes[0].reads,3);
+        add(L"   Svc "); number(s->service_pref);
+        add(L"\nVoice D/T/TD "); outcomes(&r[VOICE].routes[0].reads[1],3);
+        add(L"\nPref "); triple(s->preference); add(L"   T field "); triple(s->tty_field);
+        add(L"\nWDS "); outcomes(&r[WDS].routes[0].reads[1],2);
+        add(L"   Link "); number(s->packet_status);
+        add(L"\nAPN=ims "); number(s->apn_ims); add(L"   PCO "); number(s->pco);
+        add(L"   IM "); number(s->im_cn);
+        add(L"\nP-CSCF v4/v6 "); number(s->proxies4); add(L"/"); number(s->proxies6);
         add(L"\nIMS "); ims_row(&r[IMS],0,4);
         add(L"\nIMSA "); ims_row(&r[IMSA],0,2);
-        add(L"\nCaps IMS/A "); outcomes(&r[IMS].routes[0].reads[4],1);
-        add(L"/"); outcomes(&r[IMSA].routes[0].reads[2],1);
+        add(L"   P/M "); outcomes(&r[IMS].routes[0].reads[5],2);
         values(&r[IMS].routes[0],&r[IMSA].routes[0]);
-    }
-    if (app.previous.present) {
-        add(L"\n0.1 N/V/W "); outcomes(app.previous.controls,3);
+        add(L"\nClose for details");
+        return;
     }
     add(L"\nExit "); number(app.exit_code);
     if (app.saved) {
         add(app.used_temp? L"   Temp" : L"   LocalState");
-        if (!s->opened) { add(L"\n"); add(app.filename); }
+        add(L"\n"); add(app.filename);
     } else { add(L"   No log. File error "); number(app.file_error); }
-    if (s->opened) add(L"\nClose for details");
+}
+
+static void caps(const ServiceReport *r,U32 index) {
+    outcomes(&r[IMS].routes[index].reads[4],1);
+    add(L"/"); outcomes(&r[IMSA].routes[index].reads[2],1);
 }
 
 static void format_details(void) {
     const Summary *s=&app.summary;
     const ServiceReport *r=s->reports;
     used=0;
-    add(L"Endpoints ");
+    add(L"DMS "); outcomes(r[DMS].routes[0].reads,1);
+    add(L"   Caps V/W "); outcomes(r[VOICE].routes[0].reads,1);
+    add(L"/"); outcomes(r[WDS].routes[0].reads,1);
+    add(L"\nRAT "); number(s->rat); add(L"   V/S "); number(s->prefer_voice);
+    add(L"/"); number(s->prefer_sms);
+    add(L"\nCaps I/A "); caps(r,0);
+    if (r[IMS].opened>1 || r[IMSA].opened>1) {
+        add(L" | "); caps(r,1);
+        add(L"\nAlt IMS "); ims_row(&r[IMS],1,4);
+        add(L"\nAlt IMSA "); ims_row(&r[IMSA],1,2);
+        add(L"\nAlt P/M "); outcomes(&r[IMS].routes[1].reads[5],2);
+        values(&r[IMS].routes[1],&r[IMSA].routes[1]);
+    }
+    add(L"\nEndpoints ");
     for (U32 g=0; g<SERVICE_COUNT; ++g) {
         if (g) add(L"/");
         number(r[g].found);
     }
-    add(L"\nRoutes ");
-    for (U32 g=0; g<IMS; ++g) {
-        if (g) add(L" ");
-        endpoint(&r[g],0);
-    }
-    add(L"\nIMS bytes ");
-    for (U32 j=0; j<4; ++j) {
-        if (j) add(L"/");
-        number(r[IMS].routes[0].reads[j].bytes);
-    }
-    add(L"\nIMS detail ");
-    for (U32 j=0; j<4; ++j) {
-        if (j) add(L"/");
-        const Outcome *o=&r[IMS].routes[0].reads[j];
-        if (o->has_detail) number(o->detail); else add(L"-");
-    }
-    add(L"\nIMSA bytes ");
-    number(r[IMSA].routes[0].reads[0].bytes); add(L"/"); number(r[IMSA].routes[0].reads[1].bytes);
-    if (r[IMS].opened>1) { add(L"\nAlt IMS "); ims_row(&r[IMS],1,4); }
-    if (r[IMSA].opened>1) { add(L"\nAlt IMSA "); ims_row(&r[IMSA],1,2); }
-    if (r[IMS].opened>1 || r[IMSA].opened>1)
-        values(&r[IMS].routes[1],&r[IMSA].routes[1]);
     if (s->first_open_error) { add(L"\nOpen "); error_code(s->first_open_error); }
     if (s->release_error) { add(L"\nRelease "); error_code(s->release_error); }
-    if (app.previous.present) { add(L"\n0.1 log "); add(app.previous.id); }
+    if (app.previous.present) { add(L"\n0.1 N/V/W "); outcomes(app.previous.controls,3); }
     add(L"\nGETs OK "); number(s->successes); add(L"   Replies "); number(s->replies);
-    if (app.saved) { add(L"\n"); add(app.filename); }
+    add(L"\nExit "); number(app.exit_code);
+    if (app.saved) {
+        add(app.used_temp? L"   Temp" : L"   LocalState");
+        add(L"\n"); add(app.filename);
+    } else { add(L"   No log. File error "); number(app.file_error); }
 }
 
 static HR show(Obj *dispatcher, const Wide *caption) {
@@ -250,7 +255,7 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-        rc=show(dispatcher,L"Lumia QMI Probe 0.2");
+        rc=show(dispatcher,L"Lumia QMI Probe 0.3");
         if (!FAIL(rc) && app.summary.opened) {
             format_details();
             CALL(dispatcher,7,3);

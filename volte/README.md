@@ -2,7 +2,7 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-For the on-device experiment, see [Lumia QMI Probe for Windows Phone 8.1](probe/). Its first test checks whether a Lumia 925 can reach the IMS services through its stock Qualcomm client.
+For the on-device experiment, see [Lumia QMI Probe for Windows Phone 8.1](probe/). The [0.2 handset results](analysis.md#rm-892-handset-results) motivate a 0.3 comparison of voice configuration selectors and a check of the current packet connection.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 
@@ -21,9 +21,9 @@ diff -u results/lengths.csv reproduced/lengths.csv
 diff -u results/encode.csv reproduced/encode.csv
 ```
 
-The preparation step retrieves about 4.7 MiB over HTTPS. It reads four ranges from two public factory FFUs and one Mi 4 DLL from a pinned GitHub commit. Each of the five input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
+The preparation step retrieves about 5.0 MiB over HTTPS. It reads five ranges from two public factory FFUs and one Mi 4 DLL from a pinned GitHub commit. Each of the six input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
 
-For a completely local run after installing dependencies, put the two factory FFUs and the Mi 4 QMI DLL under `originals/` with the filenames in the manifest. Replace the preparation command with `python replay/prepare.py inputs --source originals`. Use a new input directory when preparing files and a new output directory for each replay. A previously prepared input directory can be reused. Run Python with assertions enabled.
+For a completely local run after installing dependencies, put the two factory FFUs and the Mi 4 QMI DLL under `originals/` with the filenames in the manifest. Replace the preparation command with `python replay/prepare.py inputs --source originals`. Use a new input directory when preparing files and a new output directory for each replay. A previously prepared five-file directory still works for the original replay. The optional broadband layout test needs the sixth file, the RM-892 mobile broadband driver. Prepare a new directory for a full test run if your cache predates probe 0.3. Run Python with assertions enabled.
 
 Both comparisons should be silent. The 474 metadata checks compare the returned C structure size against the compiled service descriptor. The six encoding checks use the common SIP flag of request `0x002A` with the 14-byte or 32-byte structure specified by each table. A recorded `match=False` with return code `-48` is the expected rejection of a newer definition by the older library.
 

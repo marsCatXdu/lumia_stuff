@@ -11,10 +11,10 @@ typedef struct {
  * Service IDs, protocol majors, message numbers, and TLVs are independent. */
 static const Target targets[SERVICE_COUNT] = {
     [DMS]   = {"DMS",   {4, 1, 0x02, MAX_REPLY, {0}}, {0x23}},
-    [NAS]   = {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d, 0x73}},
-    [VOICE] = {"VOICE", {4, 2, 0x09, MAX_REPLY, {0}}, {0x1e, 0x41}},
-    [WDS]   = {"WDS",   {4, 1, 0x01, MAX_REPLY, {0}}, {0x1e, 0x22}},
-    [IMS]   = {"IMS",   {4, 1, 0x12, MAX_REPLY, {0}}, {0x25, 0x26, 0x29, 0x37, 0x1e}},
+    [NAS]   = {"NAS",   {4, 1, 0x03, MAX_REPLY, {0}}, {0x4d, 0x73, 0x34}},
+    [VOICE] = {"VOICE", {4, 2, 0x09, MAX_REPLY, {0}}, {0x1e, 0x41, 0x41, 0x41}},
+    [WDS]   = {"WDS",   {4, 1, 0x01, MAX_REPLY, {0}}, {0x1e, 0x22, 0x2d}},
+    [IMS]   = {"IMS",   {4, 1, 0x12, MAX_REPLY, {0}}, {0x25, 0x26, 0x29, 0x37, 0x1e, 0x31, 0x34}},
     [IMSA]  = {"IMSA",  {4, 1, 0x21, MAX_REPLY, {0}}, {0x20, 0x21, 0x1e}}
 };
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
@@ -54,10 +54,38 @@ static void support(Log log, Field f, U32 bit, const char *label) {
     event(log, label, (f.ptr[2 + bit / 8] >> (bit % 8)) & 1);
 }
 
+/* The 925 WDS aggregates start with a one-byte count, maximum 20.
+ * A missing list is unknown. A present empty list has count zero. */
+static void proxy_count(Log log, Field f, U32 width, const char *key, U32 *out) {
+    if (!f.ptr) return;
+    if (!f.size || f.ptr[0] > 20 || f.size != 1u + width * f.ptr[0]) {
+        log("unexpected_proxy_list");
+        return;
+    }
+    *out = f.ptr[0];
+    event(log, key, (S32)*out);
+}
+
+static void bearer(Log log, const Field *fields, Summary *s) {
+    Field apn = fields[0x14];
+    if (apn.size && apn.size <= 150) {
+        const Byte *p = apn.ptr;
+        s->apn_ims = apn.size == 3 && (p[0] | 32) == 'i' &&
+                     (p[1] | 32) == 'm' && (p[2] | 32) == 's';
+        event(log, "wds_apn_equals_ims", (S32)s->apn_ims);
+    }
+    scalar(log, "wds_pcscf_using_pco", fields[0x22], 1, &s->pco);
+    scalar(log, "wds_im_cn", fields[0x2c], 1, &s->im_cn);
+    proxy_count(log, fields[0x23], 4, "wds_pcscf4_count", &s->proxies4);
+    proxy_count(log, fields[0x2e], 16, "wds_pcscf6_count", &s->proxies6);
+}
+
 /* Retain only selected numeric fields. Do not print network identifiers,
  * revision strings, location, free-text errors or raw modem data. */
-static int decode(Log log, U32 group, U32 msg, U32 size, Summary *s, Route *r, Outcome *out) {
-    Field fields[0x2b];
+static int decode(Log log, U32 group, U32 k, U32 size, Summary *s, Route *r) {
+    U32 msg = targets[group].queries[k];
+    Outcome *out = &r->reads[k];
+    Field fields[0x39];
     for (U32 i = 0; i < COUNT(fields); ++i) { fields[i].ptr = 0; fields[i].size = 0; }
     if (size > MAX_REPLY) return 0;
     for (U32 offset = 0; offset < size;) {
@@ -102,6 +130,9 @@ static int decode(Log log, U32 group, U32 msg, U32 size, Summary *s, Route *r, O
         scalar(log, "nas_lte_voice_support", fields[0x21], 1, &s->lte_voice);
         scalar(log, "nas_lte_ims_voice_available", fields[0x29], 1, &s->lte_ims);
         scalar(log, "nas_lte_voice_domain", fields[0x2a], 4, &s->lte_domain);
+        scalar(log, "nas_lte_sms_domain", fields[0x38], 4, &s->lte_sms);
+    } else if (group == NAS && msg == 0x34) {
+        scalar(log, "nas_service_domain_preference", fields[0x18], 4, &s->service_pref);
     } else if (group == NAS && msg == 0x73) {
         /* One radio interface byte followed by a little-endian 64-bit mask.
          * Retain only the two defined call type bits. */
@@ -127,10 +158,19 @@ static int decode(Log log, U32 group, U32 msg, U32 size, Summary *s, Route *r, O
             support(log, f, 0x21, "imsa_services_get_advertised");
         }
     } else if (group == VOICE && msg == 0x41) {
-        scalar(log, "voice_domain_preference", fields[0x17], 1, &s->preference);
+        /* Only the presence of a correctly sized TTY reply matters. */
+        if (!fields[0x13].ptr || fields[0x13].size == 1) {
+            s->tty_field[k-1] = fields[0x13].ptr != 0;
+            event(log, "tty_field_present", (S32)s->tty_field[k-1]);
+        }
+        scalar(log, "voice_domain_preference", fields[0x17], 1, &s->preference[k-1]);
     } else if (group == WDS && msg == 0x22) {
-        if (fields[1].size == 1 || fields[1].size == 2)
-            event(log, "wds_connection_status", *fields[1].ptr);
+        if (fields[1].size == 1 || fields[1].size == 2) {
+            s->packet_status = *fields[1].ptr;
+            event(log, "wds_connection_status", (S32)s->packet_status);
+        }
+    } else if (group == WDS && msg == 0x2d) {
+        bearer(log, fields, s);
     } else if (group == IMS && msg == 0x37) {
         scalar(log, "ims_volte_enabled", fields[0x13], 1, &r->volte);
     } else if (group == IMSA && msg == 0x20) {
@@ -149,10 +189,22 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
                   U32 group, Route *r, U32 k) {
     Outcome *out = &r->reads[k];
     U32 size = 0, msg = targets[group].queries[k];
-    /* VOICE Get Config selector: include the current voice domain in the
-     * reply. The one is an inclusion flag, never a new domain value. */
-    Byte selector[4] = {0x18, 1, 0, 1};
-    U32 len = group == VOICE && msg == 0x41 ? sizeof(selector) : 0;
+    /* GET-only inclusion flags. Keep the TTY selector first in the
+     * combined request, matching the stock Qualcomm encoder. */
+    Byte voice[8] = {0x13, 1, 0, 1, 0x18, 1, 0, 1};
+    /* Current bearer only. Bits 3, 10, 11, 16 ask for APN, PCO flag,
+     * P-CSCF address lists and IM CN. Never request authentication fields. */
+    Byte runtime[7] = {0x10, 4, 0, 8, 12, 1, 0};
+    Byte *selector = voice;
+    U32 len = 0;
+    if (group == VOICE && msg == 0x41) {
+        if (k == 1) selector += 4;
+        len = k == 3 ? 8 : 4;
+        event(log, "voice_case", (S32)k);
+    } else if (group == WDS && msg == 0x2d) {
+        selector = runtime;
+        len = sizeof(runtime);
+    }
     event(log, "request", (S32)msg);
     /* The 925 client checks the request pointer even at length zero. */
     S32 rc = api->get(handle, msg, selector, len, reply, MAX_REPLY, &size, TIMEOUT_MS);
@@ -164,7 +216,7 @@ static void query(const Client *api, Log log, Summary *s, void *handle,
     } else {
         out->bytes = size;
         event(log, "response_bytes", (S32)size);
-        if (!decode(log, group, msg, size, s, r, out)) {
+        if (!decode(log, group, k, size, s, r)) {
             out->state = MALFORMED;
             ++s->malformed;
             log("invalid_or_missing_qmi_result");
@@ -234,7 +286,9 @@ static void measure(const Client *api, Log log, Summary *s, U32 group, U32 alter
 void probe(const Client *api, Log log, Summary *s) {
     for (U32 i = 0; i < sizeof(*s); ++i) ((volatile Byte *)s)[i] = 0;
     s->lte = s->lte_voice = s->lte_ims = s->lte_domain = UNKNOWN;
-    s->preference = s->rat = s->prefer_voice = s->prefer_sms = UNKNOWN;
+    s->rat = s->prefer_voice = s->prefer_sms = s->lte_sms = s->service_pref = UNKNOWN;
+    for (U32 j = 0; j < 3; ++j) s->preference[j] = s->tty_field[j] = UNKNOWN;
+    s->packet_status = s->apn_ims = s->pco = s->im_cn = s->proxies4 = s->proxies6 = UNKNOWN;
     log("[discovery]");
     for (U32 i = 0; i < SERVICE_COUNT; ++i) {
         for (U32 j = 0; j < 2; ++j) {
