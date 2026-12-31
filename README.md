@@ -15,3 +15,7 @@ The S4 client rejects the Mi 4 IMS service definitions with error `-48`. The 152
 - [Measurement data and firmware references](volte/results/)
 
 A working VoLTE call on these S4 phones remains unverified. Firmware and extracted binaries stay outside Git.
+
+## [One-minute background sync on the Lumia 925](timer/)
+
+Windows Phone 8.1 development tools for measuring gaps between background task starts and reading a single timer setting. The tests use synthetic data. Screen-off delivery needs a handset test.

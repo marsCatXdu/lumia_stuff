@@ -1,0 +1,8 @@
+LIBRARY KERNELBASE.dll
+EXPORTS
+ExitProcess
+OutputDebugStringA
+RegCloseKey
+RegOpenKeyExW
+RegQueryValueExW
+Sleep
