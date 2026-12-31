@@ -747,9 +747,51 @@ These tests stop before media setup, SIP handle creation, any dial handler or mo
 
 ### Probe 0.20 design
 
-[Probe 0.20](probe/) checks the on-disk broadband driver against the factory input and looks for the literal `APN` value paired with IPv4v6. [0.10](#probe-010-on-the-rm-892) checked membership of P1 and P2 only. The [new app](probe/src/profiles.c) reads the list once, reports its full count, then queries up to eight listed 3GPP indices in ascending order. It excludes 0 and 255 and reports partial coverage. Only the WDS 0x2A list and 0x2B settings GETs are in the app. WDS 0x2A is distinct from the IMS notification request with the same number in 0.19.
+[Probe 0.20](https://github.com/marsCatXdu/lumia_stuff/tree/8e11f7c55d9fa73b7a684cca229a6ad54194eec3/volte/probe/) checks the on-disk broadband driver against the factory input and looks for the literal `APN` value paired with IPv4v6. [0.10](#probe-010-on-the-rm-892) checked membership of P1 and P2 only. The [new app](probe/src/profiles.c) reads the list once, reports its full count, then queries up to eight listed 3GPP indices in ascending order. It excludes 0 and 255 and reports partial coverage. Only the WDS 0x2A list and 0x2B settings GETs are in the app. WDS 0x2A is distinct from the IMS notification request with the same number in 0.19.
 
-A matching driver and `P2 OK v4v6 APN` would support the placeholder hypothesis. A match elsewhere would point to a different candidate. No match leaves several possibilities, including a previously reused profile, a failed creation or a profile hidden from this client. An `ims` result would identify a configured string only. Leave all slots untouched. The [app tests](probe/tests/test_fallback.py) use synthetic profiles and include a run through the original 925 QCCI client. There is no physical 0.20 result yet.
+A matching driver and `P2 OK v4v6 APN` would support the placeholder hypothesis. A match elsewhere would point to a different candidate. No match leaves several possibilities, including a previously reused profile, a failed creation or a profile hidden from this client. An `ims` result would identify a configured string only. Leave all slots untouched. The [app tests](probe/tests/test_fallback.py) use synthetic profiles and include a run through the original 925 QCCI client.
+
+### Probe 0.20 on the RM-892
+
+**All four additional slots have the same placeholder.** The screen returned almost immediately because 0.20 has no observation window. It compared the driver and completed six reads. The [ARM regression](probe/tests/test_fallback.py) reproduces the entire screen using the factory file and synthetic replies.
+
+| Observation | Result |
+|---|---|
+| Broadband driver on disk | 925 SG MBB same |
+| WDS 1.16 | List OK 5 |
+| P1 | OK v4 other |
+| P2, P3, P4, P5 | Each reported OK v4v6 APN |
+| Release, exit | 0, 0 |
+
+`APN` is an exact uppercase value in the APN field. The earlier `other` on P2 was consistent with this result because 0.11 had no category for that value. P1 matched the Internet and attach APN in [0.11](#probe-011-on-the-rm-892). None of these five slots showed the exact string `ims`. That leaves qualified and operator-specific names possible. A profile list says nothing about how many connections are active.
+
+### Four broadband adapters on the RM-892
+
+The [platform and driver tests](probe/tests/test_channels.py) independently check three parts of the Singapore 925 factory image.
+
+1. **Hardware declarations.** In the PLAT partition, `DSDT.AML` is a 77,318-byte ACPI table at partition offset 40,960. Its declared length and checksum match. It declares MBB0 through MBB3 with hardware ID `QCOM2072` and unique IDs 0 through 3. The Nokia MBB registry package maps that hardware ID to `wwan.ndi`, service `mbb` and `qcmbb8960.sys`. Its default interface type is 244.
+2. **Allocation.** We ran the original driver allocator at RVA 0x838C in ARM emulation. Four independent synthetic adapter objects obtained indices 0 through 3. A fifth call returned 0xC0000001. Releasing index 2 with the routine at 0x846C let the fifth object acquire 2. The allocator stores its index at adapter offset 0x8870. It does not use the WDS fallback profile byte at 0x8841 as its index.
+3. **Endpoint selection.** With a deliberately shuffled list of instances 21, 18, 16, 20, 19, 17, we executed the client setup at 0x6A88 including the original lookup at 0x32D78. It selected instance 16 plus the allocated index. Each adapter requested seven clients, including WDS twice. When instance 16 was removed, index 0 did not silently choose another endpoint. A separate execution from 0x8BB8 passed the same zero-based index in the DMUX open parameters.
+
+| Allocated adapter index | Instance requested for both WDS clients | DMUX index |
+|---|---|---|
+| 0 | 16 | 0 |
+| 1 | 17 | 1 |
+| 2 | 18 | 2 |
+| 3 | 19 | 3 |
+
+We modeled locks, memory, service discovery, client creation and callback registration. Execution stopped before the later QMUX operation and DMUX open. These are driver choices under controlled inputs. Allocation order need not equal ACPI order. Windows interface indices and modem-assigned profile numbers are separate namespaces.
+
+Together with the [nonpersistent creation path](#how-the-rm-892-chooses-a-data-profile), the results support one fallback profile per broadband adapter. We have not observed boot-time creation replies or proved which adapter owns which profile. P2 through P5 cannot be treated as available for modification. Four adapters also do not imply four simultaneous bearers or any IMS capability.
+
+### Probe 0.21 design
+
+[0.4](#probe-04-with-working-mobile-data) reported a disconnected WDS client on working mobile data. The screen showed the WMS instance, while the WDS instance was absent from the screen. The [0.21 app](probe/) tests whether a different instance exposes an active session to a fresh client. An independent Windows snapshot gives a control if all four WDS clients report disconnected.
+
+* [Windows](probe/src/iptable.c) uses [GetIfTable2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getiftable2) and [GetIpForwardTable2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getipforwardtable2). It counts [cellular types 243 and 244](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_row2) and those operationally up. For each IP family it counts up cellular interfaces with at least one non-loopback, unexpired /0 route, matching both interface index and LUID. It never selects a route or saves interface identifiers. These tables are separate snapshots. A default route does not prove traffic, preference over another route or reachability.
+* [WDS](probe/src/links.c) accepts only unambiguous transport 1 entries for instances 16 through 19. Each fresh client requests [packet service status](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L2051-L2081) and runtime settings with [mask 0x18001](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L194-L210). It checks only the 3GPP profile index, IP family and IM CN flag. The [factory encoder](probe/tests/test_idl.py) confirms the request and reply layouts. There is no binding, IP family selection or connection request.
+
+An L2 response with P1 would identify an instance reporting the previously observed default profile. If all four report L1 despite an up cellular interface with a default route and a freshly loaded page, changing the instance alone was insufficient. Per-client visibility, IP family and timing would remain possible reasons. If Windows reports no interfaces or access errors, that control is inconclusive. No result here establishes IMS registration. The [ARM tests](probe/tests/test_links.py) include a synthetic second-instance-only connection, original QCCI transport dispatch, missing and duplicate instances, failed reads and client cleanup. There is no physical 0.21 result yet.
 
 ### Independent cross-check
 

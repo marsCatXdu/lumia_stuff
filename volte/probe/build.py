@@ -46,7 +46,7 @@ def compile_arm():
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
     # Keep earlier builds as regression targets. Only the current app is packaged.
-    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "Card": 14, "Calls": 15, "Fields": 16, "Watch": 17, "Compare": 18, "Startup": 19, "": 20}
+    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "Card": 14, "Calls": 15, "Fields": 16, "Watch": 17, "Compare": 18, "Startup": 19, "Fallback": 20, "": 21}
     for variant, phone in product(versions, (False, True)):
         version = versions[variant]
         if version >= 17 and not phone:
@@ -57,9 +57,11 @@ def compile_arm():
         if version >= 4:
             flags.append(f"-DSTATUS_PROBE={version}")
         objects = []
-        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio", 15: "radio", 16: "radio", 17: "catalog", 18: "catalog", 19: "status_pair", 20: "profiles"}.get(version, "probe")]
+        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio", 15: "radio", 16: "radio", 17: "catalog", 18: "catalog", 19: "status_pair", 20: "profiles", 21: "links"}.get(version, "probe")]
         if version in (10, 11, 12):
             sources.extend(["wds", "profiles" if version == 10 else "roles"])
+        if version == 21:
+            sources.append("iptable")
         if version == 20:
             sources.extend(["wds", "compare_driver"])
         if version == 15:
@@ -84,10 +86,15 @@ def compile_arm():
                 sources.append("history")
         for src in sources:
             path = "build/" + ("app_" if phone else "") + src + ".obj"
+            # The IP Helper table reader uses the ARM Windows SDK declarations
+            # bundled with Zig. Keep the existing MSVC target for the WP host.
+            sdk = src == "iptable"
+            includes = ["-isystem", str(ZIG.parent / "lib/libc/include/any-windows-any")] if sdk else []
             tool(
                 "clang",
                 "-target",
-                "thumbv7-windows-msvc",
+                "thumbv7-windows-gnu" if sdk else "thumbv7-windows-msvc",
+                *includes,
                 "-std=gnu11",
                 "-Oz",
                 "-Wall",

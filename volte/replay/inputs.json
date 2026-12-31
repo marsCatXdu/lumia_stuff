@@ -281,5 +281,41 @@
       ]
     ],
     "sha256": "332c6e95eb7b10eb152f7f3c88ecb42e0e8bf7e6b0bdda9043bc32c761964aa8"
+  },
+  "925sg/DSDT.aml": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        10002432,
+        77318
+      ]
+    ],
+    "sha256": "1a877edffb544161e07e5997ec09caadb06ef964f22a38f2a394f23baef2ced9"
+  },
+  "925sg/Nokia.QC8960.mbb.reg": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        737116160,
+        1974
+      ]
+    ],
+    "sha256": "45b5d31d3f5ef3f83424ce4c20cc7352c8fae26ba7f5febab4282939bd26c23c"
+  },
+  "925sg/IPHLPAPI.DLL": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        1041481728,
+        178696
+      ]
+    ],
+    "sha256": "040797f1a1ed46ef3e21cc3ae97438ddc5928bd46f840d0fa49512ba8f8072ea"
   }
 }

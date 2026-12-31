@@ -36,7 +36,7 @@ def profile(apn, ip=3):
 
 
 class Check(Watch):
-    variant = ""
+    variant = "Fallback"
     names = (NAME,)
 
     def __init__(self, case="normal", app=True):
@@ -92,7 +92,7 @@ class Check(Watch):
 
 
 class StockCheck(StockPhone, Check):
-    variant = ""
+    variant = "Fallback"
 
     def dispatch(self, name, a, b, c, d, p):
         if name == "GetProcAddress" and a == CNG:
@@ -141,6 +141,37 @@ class FallbackTests(unittest.TestCase):
                 "Rel 0  Exit 0",
             ],
         )
+
+    @unittest.skipUnless(MBB.is_file(), "Prepare the Singapore 925 broadband driver")
+    def test_rm892_screen(self):
+        # Actual membership and categories. The replies use invented data.
+        class Handset(Check):
+            def dispatch(self, name, a, b, c, d, p):
+                rc = super().dispatch(name, a, b, c, d, p)
+                if name == "qmi_client_get_service_list":
+                    self.u.mem_write(b, bytes([1, 1, 16, 0]))
+                return rc
+
+        t = Handset()
+        t.images[NAME] = MBB.read_bytes()
+        t.expect = [LIST] + [get(i) for i in range(1, 6)]
+        t.data = [listing(1, 2, 3, 4, 5), profile(b"PRIVATE", 0)] + [
+            profile(b"APN")
+        ] * 4
+        self.assertEqual(
+            self.check(t).splitlines(),
+            [
+                "925 SG MBB same",
+                "WDS 1.16  List OK 5",
+                "P1 OK v4 other",
+                "P2 OK v4v6 APN",
+                "P3 OK v4v6 APN",
+                "P4 OK v4v6 APN",
+                "P5 OK v4v6 APN",
+                "Rel 0  Exit 0",
+            ],
+        )
+        self.assertEqual(t.requests, t.expect)
 
     def test_consent(self):
         for case in ("cancel", "back", "null", "stranger", "ui-error"):

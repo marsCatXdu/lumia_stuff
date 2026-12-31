@@ -245,6 +245,21 @@ class StockLayouts(unittest.TestCase):
         ]
         self.encode_cases(MBB, MBB_HASH, cases)
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_link_settings(self):
+        current = bytearray(8712)
+        current[0x1C0] = current[0x20B0] = current[0x20B8] = 1
+        current[0x1C8], current[0x20B4], current[0x20B9] = 5, 6, 1
+        ok = tlv(2, bytes(4))
+        wire = ok + tlv(0x1F, b"\0\5") + tlv(0x2B, b"\6") + tlv(0x2C, b"\1")
+        cases = [
+            (1, 0, 0x22, b"", b""),
+            (1, 1, 0x22, word(2) + bytes(8), tlv(1, b"\2") + ok),
+            (1, 0, 0x2D, word(1) + word(0x18001), tlv(0x10, word(0x18001))),
+            (1, 1, 0x2D, bytes(current), wire),
+        ]
+        self.encode_cases(MBB, MBB_HASH, cases)
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

@@ -33,7 +33,9 @@ typedef struct {
 #if STATUS_PROBE == 7 || STATUS_PROBE == 8 || STATUS_PROBE == 17 || STATUS_PROBE == 18
 #include "catalog.h"
 #endif
-#if STATUS_PROBE == 20
+#if STATUS_PROBE == 21
+#include "links.h"
+#elif STATUS_PROBE == 20
 #include "wds.h"
 #include "profiles.h"
 #include "radio.h"
@@ -62,7 +64,9 @@ typedef struct {
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 20
+#if STATUS_PROBE == 21
+    Links links;
+#elif STATUS_PROBE == 20
     Radio radio;
     Profiles profiles;
 #elif STATUS_PROBE == 19

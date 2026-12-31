@@ -1,33 +1,35 @@
-# Lumia QMI Probe 0.20
+# Lumia QMI Probe 0.21
 
-**Read-only WP8.1 ARM diagnostic for the Lumia 925 RM-892.** The [factory driver](../analysis.md#how-the-rm-892-chooses-a-data-profile) requests an IPv4v6 profile with the literal APN value `APN` and the persistence flag cleared. This build checks if that pattern is visible and whether the phone has the same broadband driver on disk. The [instant return from 0.19](../analysis.md#probe-019-on-the-rm-892) requires no repeat.
+**Read-only cellular connection check for WP8.1 Lumia 925 RM-892.** [0.20](../analysis.md#probe-020-on-the-rm-892) showed the driver's placeholder in all four slots P2 through P5. The [factory driver](../analysis.md#four-broadband-adapters-on-the-rm-892) uses modem instances 16 through 19. This version checks all four and independently counts Windows cellular interfaces with default routes.
 
-The unsigned app has been tested in ARM emulation only. It never requests a connection, creates or changes a profile, subscribes to events, attempts IMS registration, places a call or changes radio settings. It cannot enable VoLTE.
+This unsigned ARM app has been tested in emulation only. It cannot enable VoLTE. It never starts, stops or binds a data session, subscribes to events, changes a profile or route, initiates IMS registration or places a call.
 
 ## Run once
 
-1. Close 0.19 and leave it installed. Extract the ZIP on the PC and keep the APPX intact. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep the old app installed and note the error.
-2. Use the same SIM with working LTE data, Wi-Fi off and no active call. Keep the APN settings unchanged. Choose **Start** once and keep the app open until the result. Cancel or Back leaves the driver file and radio interfaces unopened.
-3. Capture the full result dialog. A screenshot is sufficient. No phone identifiers, SIM details, APN settings pages or local logs are needed.
+1. Close 0.20 and leave it installed. Extract the ZIP on the PC. Keep the APPX intact. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, leave 0.20 installed and note the error.
+2. Use the same SIM and leave APNs unchanged. With Wi-Fi off and no active call, load a fresh page over LTE. Switch directly to 0.21 and select **Start** once. Keep it open until the result. Back or Cancel exits before either check.
+3. Capture the full result screenshot. Mention if the page failed to load. No other logs or identifiers are needed. A quick return is normal.
 
 ## Read the result
 
 | Row | Meaning |
 |---|---|
-| 925 SG MBB | `same` or `diff` compares the installed broadband driver file with the Singapore factory file. E followed by a number reports a comparison error. Profile reads are independent. |
-| WDS, List | Transport and instance followed by the result and total number of listed 3GPP profiles. |
-| P followed by a number | Actual slot index, read result, PDP type and APN category. An explicit disabled flag adds `off`. |
-| APN, apn~ | Exact uppercase placeholder value or a case variant. An IPv4v6 match is a clue. It cannot identify who owns the profile or whether it persists. |
-| ims, other, empty | Exact `ims` ignoring case, another nonempty value or a zero-length value. A qualified name like `ims.example` is `other`. |
-| Rel, Exit | WDS client release and overall completion. Zero for both means all listed slots were read, the comparison ran and the client was released. A different digest is still a completed comparison. |
+| Cell up/all | Windows cellular interfaces reporting operationally up, then all cellular interfaces visible to the app. |
+| Default v4/v6 | Up cellular interfaces with at least one unexpired non-loopback /0 route, counted once per family. |
+| QMUX, WDS | Distinct target instances found on transport 1, then all WDS endpoint entries across transports. Missing or duplicate targets are skipped. |
+| 16 through 19 | One row per modem instance. L1 disconnected, L2 connected, L3 suspended, L4 authenticating. The next code is the runtime settings reply. |
+| P, F, I | The 3GPP profile slot, IP family and IM CN flag, when supplied. A question mark means unavailable. These fields cannot establish IMS registration. |
+| Rel, Exit | `OK` means all opened clients released. A failed release identifies the instance and error. A dash means that step was skipped. |
 
-A question mark means an absent field. A dash indicates a skipped operation. `Q` reports a QMI error, `T` a transport problem and `bad` a malformed reply. Exit 1 indicates partial coverage, a failed read, comparison error or release failure. Exit 10 or 11 indicates a client library problem, 12 or 13 a WDS lookup or open failure, and 15 an unavailable local log after otherwise successful checks.
+`Q` indicates a QMI rejection, `T` a transport error, `bad` a malformed reply and `E` a Windows error. Exit 0 means both Windows queries and the four modem comparisons completed. It can include QMI rejections. Exit 1 means incomplete coverage, a failed Windows query or a failed release. Exit 10 or 11 indicates a QCCI library problem, 12 an unavailable or incomplete endpoint list, and 15 an unavailable log after otherwise complete checks.
+
+A new WDS client may report disconnected even with working mobile data. A Windows default route does not identify which modem instance owns it. The two snapshots are sequential, and a browser may finish or change connections in between. See [the experiment](../analysis.md#probe-021-design) for the decision criteria.
 
 ## Scope and privacy
 
-[The file check](src/compare_driver.c) reads `System32\\DRIVERS\\qcmbb8960.sys` and compares its SHA-256 locally. The [profile code](src/profiles.c) uses only WDS Get Profile List and Get Profile Settings. It skips labels and unrelated fields, classifies APNs in memory and clears the app reply buffer after each request. Numeric results and categories go to a local log. Nothing is uploaded. No raw profile strings, credentials or subscriber identifiers are displayed or saved by the app.
+[The Windows reader](src/iptable.c) uses IP Helper to compute aggregate counts. No interface names, addresses or route identifiers are saved. [The modem reader](src/links.c) uses only WDS 0x22 and 0x2D. It requests the profile number, IP family and IM CN flag, omitting APN names, addresses and authentication fields. It clears its response buffer after every request and writes only numeric results to a local log. Nothing is uploaded.
 
-Only the first eight distinct listed indices from 1 through 254 in ascending order are eligible. The list must be complete and contain only unique 3GPP entries. An invalid list stops the test. A malformed settings reply or transport error stops further reads. A QMI rejection allows the next listed slot to be checked. Leave the profiles unchanged regardless of the result.
+The app queries one unique target at a time and releases it before continuing. Open errors and explicit QMI rejections allow the next comparison. A transport error, malformed reply or release failure stops the remaining reads. No connection is acquired or retried.
 
 ## Build and test
 
@@ -44,7 +46,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.20 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare and Startup are regression targets for 0.3 through 0.19.
+Only 0.21 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup and Fallback are regression targets for 0.3 through 0.20.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -63,3 +65,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.19 tests](tests/test_startup.py) exercise both clients with the original 925 QCCI library and simulated modem replies. [Initializer tests](tests/test_initialization.py) compare the two radio drivers when client open, transport and decoded QMI outcomes differ. [Factory template tests](tests/test_provisioning.py) check coverage and distinguish omitted settings, explicit zeros and file deletions.
 
 [0.20 tests](tests/test_fallback.py) check the ARM dialog, consent, driver comparison, bounded slot selection, malformed lists, errors, cleanup and wire requests through the original client. The [connection tests](tests/test_connection.py) exercise the Singapore driver with simulated adapter state and no modem. [Wi-Fi Calling tests](tests/test_movial.py) check the T-Mobile 925 media prerequisites, SIP headers and radio commands offline. Neither driver experiment ships in the app.
+
+[0.21 tests](tests/test_links.py) exercise consent, the two Windows tables, explicit QMUX routing through the original QCCI client, independently failing layers, incomplete lists, cleanup and privacy. [Channel tests](tests/test_channels.py) verify the DSDT declarations, registry package, ARM adapter allocator, endpoint selection and Windows table sizing. These experiments run offline.

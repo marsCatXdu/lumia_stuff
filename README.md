@@ -6,9 +6,9 @@ Experiments and development tools for older Nokia Lumia phones.
 
 Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE) work on Snapdragon S4 devices? The first tests cover twelve Windows Phone 8.1 firmware images and two Qualcomm client libraries running under ARM emulation.
 
-[Probe 0.19](volte/analysis.md#probe-019-on-the-rm-892) received eight QMI internal errors. Both notification requests failed, so the app skipped its wait and released both clients.
+[Probe 0.20](volte/analysis.md#probe-020-on-the-rm-892) found the same IPv4v6 placeholder on P2 through P5. The [Singapore 925 firmware](volte/analysis.md#four-broadband-adapters-on-the-rm-892) defines four broadband adapters. In ARM emulation the driver selected modem instances 16 through 19. The live profile-to-adapter mapping remains unknown.
 
-The [Singapore 925 driver](volte/analysis.md#how-the-rm-892-chooses-a-data-profile) requests a nonpersistent IPv4v6 profile with the placeholder APN value `APN`. [Probe 0.20](volte/probe/) checks the installed driver and up to eight listed profiles without changing them. In the [T-Mobile 925 SIP test](volte/analysis.md#what-the-t-mobile-925-sip-client-does), current access remained Wi-Fi when the previous network was LTE.
+[Probe 0.21](volte/probe/) compares the four modem instances with Windows cellular interface and default route counts. It leaves connections and profiles untouched.
 
 - [Build and run the WP8.1 Lumia 925 probe](volte/probe/)
 - [Findings and limitations](volte/analysis.md)
