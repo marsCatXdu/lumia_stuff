@@ -118,7 +118,7 @@ class Router(Ipc):
 
 
 class Watch(Host):
-    variant = ""
+    variant = "Watch"
 
     def __init__(self, case="idle", wire=None, router=None):
         super().__init__(case)
@@ -308,7 +308,7 @@ class WatchTests(unittest.TestCase):
             self.assertEqual(t.directory[-1], 770)
         return status
 
-    def test_idle(self):
+    def test_rm892_idle_screen(self):
         self.assertEqual(
             self.check(Watch()).splitlines(),
             [

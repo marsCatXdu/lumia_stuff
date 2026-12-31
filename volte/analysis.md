@@ -591,7 +591,7 @@ Retire the capability queries on this build. The offline serializer can represen
 
 The [0.8 directory result](#probe-08-on-the-rm-892) showed IMSA v1 on node 0 and no visible DCM or RTP provider. The [Mi 4 data daemon](#testing-the-mi-4-service-names) registers DCM as a Windows service. A similar division of work appears in [Open IMS Daemon](https://www.openimsd.de/pages/architecture.html). The 925 may have a different architecture. The narrow question is whether a new DCM advertisement alone elicits a request during an idle LTE session.
 
-**[Probe 0.17](probe/) is an opt-in active experiment.** It changes the IPC directory temporarily. A peer that selects this service gets no QMI reply and could time out or retry. It cannot establish a data bearer. The UI defaults to Cancel. Only Start launches the worker. There is no standalone 0.17 entry point.
+**[Probe 0.17](https://github.com/marsCatXdu/lumia_stuff/tree/3cef62bd62b60a26e11b4610eb940fa7b881acb7/volte/probe) is an opt-in active experiment.** It changes the IPC directory temporarily. A peer that selects this service gets no QMI reply and could time out or retry. It cannot establish a data bearer. The UI defaults to Cancel. Only Start launches the worker. There is no standalone 0.17 entry point.
 
 The [worker](probe/src/watch.c) requires one IMSA v1 endpoint on node 0. It checks for DCM at any version before opening its own port and again after arming the data wait. With both checks clear, it advertises service 770, version 1, on that port. A separate lookup must find one v1 endpoint on node 1, the SG factory host ID. The app gives the first packet an eight-second window from the start of publication. It requests withdrawal even if the add reported an error, closes the port and checks the directory again. Directory checks and publication are separate calls. Concurrent registration, driver stalls or app suspension can affect timing and cleanup.
 
@@ -606,6 +606,48 @@ The [ARM test](probe/tests/test_watch.py) runs the app with modeled Windows call
 The VM stops at both notification boundaries and simulates kernel queues, handle access, completions and time. It cannot establish delivery to the modem. The UI and packet tests also cover an existing service, failed publication, cancellation, a packet arriving too late, malformed lengths and incomplete cleanup.
 
 A node-zero request with decimal message **32** would match the [DCM PDP activation header](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_dcm_v01.h). This is a different service from VOICE. The probe does not interpret the payload, so it cannot identify the requested APN or show successful activation. Such a header would justify testing a host DCM implementation offline against synthetic requests. An idle window leaves startup-only discovery, missing modem prerequisites and other architectures open. Neither result warrants a live dial attempt.
+
+### Probe 0.17 on the RM-892
+
+**The phone accepted the DCM name and removed it. No packet was observed during the eight-second wait.** [Probe 0.17](https://github.com/marsCatXdu/lumia_stuff/tree/3cef62bd62b60a26e11b4610eb940fa7b881acb7/volte/probe) showed one IMSA entry on node 0, DCM counts **0 → 1 → 0**, the temporary entry on node 1, and successful publication, withdrawal and port close. It ended with error 0 and exit 0. `Wait idle` skipped the packet read. All four question marks for sender, request, message and PDP are missing observations. The [screen test](probe/tests/test_watch.py) reproduces the result with a simulated idle port.
+
+This run establishes the application’s ability to publish locally. The handset did not measure delivery of the advertisement. A service that only looks for DCM at startup, waits for another service, or requires modem configuration could give the same idle result.
+
+### What the publication result measures
+
+The [router test](probe/tests/test_comparison.py) continues past the delivery hook used by 0.17. It runs the pinned SG 925 driver through link selection, header construction and the transport callback with one synthetic link. Only the callback and OS dependencies are modeled at this boundary. No packet leaves the VM.
+
+* The add routine calls the dispatcher at RVA 0x1CFC from 0x250C. The dispatcher obtains the link list at 0x49D0. At 0x1D6A–0x1D76 the link mask must overlap the requested mask, and the link field at +0x18 must be within the supplied limit. A zero limit argument selects 3.
+* For these controls, the routine at 0x1BF8 also tests the byte at link offset +0x20. When the checks pass, it builds a 32-byte header and a 20-byte control record and calls the link function at 0x1CCC. The caller at 0x1D7E discards the per-link return value and exits with zero.
+
+| Simulated transport | Calls reaching the link callback for two adds and two removals | Local directory and completion codes |
+|---|---:|---|
+| Matching link, callback succeeds | 4 | Both entries appear and disappear successfully |
+| Byte at +0x20 clear | 0 | Same |
+| Mask zero | 0 | Same |
+| Field at +0x18 set to 4 with limit 3 | 0 | Same |
+| Matching link, callback returns failure | 4 | Same |
+
+The tests show that local success cannot distinguish those cases. They do not identify which case, if any, occurred on the physical phone. A reply from IMSA is evidence for a separate unicast exchange. It cannot acknowledge either name broadcast.
+
+### Probe 0.18 comparison
+
+[Probe 0.18](probe/) tests whether the registration and service status replies change when the host advertises DCM alone or DCM and RTP together. The two names match the [Mi 4 server registrations](#testing-the-mi-4-service-names). These are name advertisements only. There is no functional host data or media service, and a requester can experience a timeout or retry. The app requires explicit consent.
+
+[The client](probe/src/status_pair.c) requires the same IMSA v1 instance 0 on IPC node 0 seen in the earlier probes. In an ARM VM the original 925 QCCI code at 0x52D6–0x5316 copies a synthetic directory record into the 20-byte endpoint structure. The app passes the returned endpoint through unchanged. One open client makes up to four pairs of empty-body **IMSA** registration 0x20 and service status 0x21 GETs, each with a one-second timeout. These are unrelated to the identically numbered VOICE and DCM messages. There are no subscriptions, settings writes or QMUX fallback.
+
+| Phase | Conditions for taking the two readings |
+|---|---|
+| Pre | Neither name is present. Continue only for the previously observed Q3/Q3 pair. |
+| DCM | DCM alone is visible on node 1. Wait one second and check again. A different response pair ends publication here. |
+| Both | Only after another Q3/Q3 pair, add RTP on its own port, wait 1.5 seconds and verify both v1 entries on node 1. With Q3/Q3, observe the remaining time in the shared eight-second window. |
+| Post | Remove the names in reverse order. After successful cleanup and two empty directory lookups, wait half a second and read the same client again. |
+
+The [worker](probe/src/watch.c) prepares both data waits before advertising. It checks for incoming traffic between reads. The first signaled port ends the experiment early. At most one packet is read, and only a framed node-zero request can supply a message number. A status read already in progress can delay observation. The code never sends a host response.
+
+The [comparison tests](probe/tests/test_comparison.py) use synthetic status replies, real ARM client code and the original IPC driver with simulated Windows calls. They check the exact message sequence, early stops, other owners, unsuccessful cleanup, malformed frames and late events. The synthetic link and QCCI transport are independent. No physical result for 0.18 is recorded here.
+
+A reversible change confined to the advertised interval would justify isolating the responding service. A header from node zero would give more direct evidence of demand. The order is fixed and elapsed time differs between phases, so one run cannot establish causation. Unchanged Q3 replies and silence would leave little reason to repeat idle advertisement tests. The next question would be how IMS is initialized at startup.
 
 ### Independent cross-check
 

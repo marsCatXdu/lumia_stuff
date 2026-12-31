@@ -19,6 +19,7 @@ GetTickCount
 LoadLibraryExW
 OutputDebugStringA
 Sleep
+WaitForMultipleObjectsEx
 WaitForSingleObject
 WriteFile
 FindFirstFileExW

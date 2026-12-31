@@ -73,7 +73,7 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16)
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16) || STATUS_PROBE == 18
 static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
@@ -117,12 +117,58 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 17
+#if STATUS_PROBE == 17 || STATUS_PROBE == 18
 static void step(U32 n) {
     if (n==UNKNOWN) add(L"-");
     else if (!n) add(L"OK");
     else { add(L"E"); number(n); }
 }
+#if STATUS_PROBE == 18
+static void pair(U32 d,U32 r) { step(d); add(L"/"); step(r); }
+static void format_status(void) {
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(L"QCCI load error "); number(app.loader_error); add(L"\nSkipped publication.");
+        return;
+    }
+    Comparison *c=&app.comparison;
+    Watch *d=c->ports,*r=d+1;
+    const Wide *labels[]={L"Pre",L"DCM",L"Both",L"Post"};
+    U32 selected=UNKNOWN;
+    add(L"IMSA N"); number(d->node); add(L"  D/R "); number(d->before);
+    add(L"/"); number(r->before);
+    for (U32 i=0;i<PHASES;++i) {
+        const Snapshot *s=&c->samples[i];
+        add(L"\n"); add(labels[i]); add(L"  "); outcomes(s->result,2);
+        if (selected==UNKNOWN && (s->result[0].state==ACCEPTED ||
+                                  s->result[1].state==ACCEPTED)) selected=i;
+    }
+    if (selected!=UNKNOWN) {
+        const Snapshot *s=&c->samples[selected];
+        add(L"\n"); add(labels[selected]); add(L" R "); number(s->registered);
+        add(L"/"); number(s->registration); add(L" V "); number(s->voice);
+        add(L"/"); number(s->rat);
+    }
+    if (c->first<2) {
+        Watch *w=&c->ports[c->first];
+        add(c->first ? L"\nRTP" : L"\nDCM");
+        add(c->phase==BOTH ? L" in B" : L" in D");
+        if (w->wait==WAIT_LATE) add(L" late");
+        else { add(L"  Msg "); number(w->message); }
+    } else if (d->publish==UNKNOWN) {
+        add(L"\nSkipped");
+        if (c->connect) { add(L"  QCCI "); error_code(c->connect); }
+    } else if (c->first==2) add(L"\nNo packet observed");
+    else add(L"\nWait incomplete");
+    add(L"\nAdd "); pair(d->publish,r->publish);
+    add(L"   Drop "); pair(d->withdraw,r->withdraw);
+    add(L"\nClose "); pair(d->close,r->close);
+    add(L"  After "); number(d->after); add(L"/"); number(r->after);
+    add(L"\nErr "); number(d->error); add(L"/"); number(r->error);
+    add(L"  Rel "); if (c->opened) error_code(c->release); else add(L"-");
+    add(L"  Exit "); number(app.exit_code);
+    if (c->unsafe) add(L"\nStop. Restart phone.");
+}
+#else
 static void format_status(void) {
     Watch *w=&app.watch;
     add(L"IMSA "); number(w->imsa); add(L"   Node "); number(w->node);
@@ -142,6 +188,7 @@ static void format_status(void) {
         add(L"\nStop. Restart phone.");
     else if (w->publish==UNKNOWN) add(L"\nSkipped publication.");
 }
+#endif
 #elif STATUS_PROBE >= 13 && STATUS_PROBE <= 16
 static void hex_code(U32 n) {
     Wide v[9];
@@ -708,7 +755,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE == 17
+#if STATUS_PROBE == 17 || STATUS_PROBE == 18
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -717,10 +764,19 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
+#if STATUS_PROBE == 18
+    const Wide *caption=L"IMS service test 0.18";
+    if (!FAIL(rc)) rc=string(L"Idle test phone only.\n"
+        L"Check IMS status and briefly advertise data and media services. "
+        L"An unanswered request may time out or retry. No calls or data setup. "
+        L"Keep open until results.",&text);
+#else
+    const Wide *caption=L"IMS data test 0.17";
     if (!FAIL(rc)) rc=string(L"Use only on an idle test phone.\n"
         L"Advertise an IMS data service for an 8 second test. A modem request "
         L"may time out or retry. No reply or call will be sent. Keep the app open.",&text);
-    if (!FAIL(rc)) rc=string(L"IMS data test 0.17",&title);
+#endif
+    if (!FAIL(rc)) rc=string(caption,&title);
     if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
     if (!FAIL(rc)) rc=factory(L"Windows.UI.Popups.UICommand",&factory_iid,&make);
     if (!FAIL(rc)) rc=string(L"Cancel",&no);
@@ -750,7 +806,7 @@ static int offer(Obj *dispatcher) {
     WindowsDeleteString(title); WindowsDeleteString(text);
     if (FAIL(rc)) {
         add(L"Dialog failed. No test run.");
-        show(dispatcher,L"IMS data test 0.17");
+        show(dispatcher,caption);
     }
     return approved;
 }
@@ -788,7 +844,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE == 17
+#if STATUS_PROBE == 17 || STATUS_PROBE == 18
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -803,7 +859,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 17
+#if STATUS_PROBE == 18
+        rc=show(dispatcher,L"Lumia QMI Probe 0.18");
+#elif STATUS_PROBE == 17
         rc=show(dispatcher,L"Lumia QMI Probe 0.17");
 #elif STATUS_PROBE == 16
         rc=show(dispatcher,L"Lumia QMI Probe 0.16");
