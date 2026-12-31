@@ -27,14 +27,14 @@ def compile_arm():
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
     # Keep earlier builds as regression targets. Only the current app is packaged.
-    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "": 6}
+    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "": 7}
     for variant, phone in product(versions, (False, True)):
         version = versions[variant]
         flags = ["-DPHONE_APP"] if phone else []
         if version >= 4:
             flags.append(f"-DSTATUS_PROBE={version}")
         objects = []
-        sources = ["platform", "probe"]
+        sources = ["platform", "catalog" if version == 7 else "probe"]
         if version == 6:
             sources.append("events")
         if phone:

@@ -29,9 +29,17 @@ typedef struct {
     Wide id[9];
 } Previous;
 
+#if STATUS_PROBE == 7
+#include "catalog.h"
+#endif
+
 typedef struct {
+#if STATUS_PROBE == 7
+    Catalog catalog;
+#else
     Summary summary;
     Previous previous;
+#endif
     U32 loader_error, file_error, missing_export, saved, used_temp, exit_code;
     Wide folder[PATH_CAP];
     Wide filename[48];

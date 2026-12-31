@@ -65,5 +65,65 @@
     ],
     "sha256": "3516f5d238613748dbb4e08552d664e8098b5396369c1905d1351b855d9c9f1c",
     "probe_only": true
+  },
+  "925sg/qcqmux8960.sys": {
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        899252224,
+        57344
+      ]
+    ],
+    "sha256": "a1a3ba0e27931e1fab4ced5d61a1750052745defb8868e88a861164f46a21010",
+    "probe_only": true
+  },
+  "925sg/qcipcrouter8960.sys": {
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        896892928,
+        31232
+      ]
+    ],
+    "sha256": "2bc5859db68f14b6339e9ff5051be8cbf7df31c714e2ce2a532ff6f7c6382344",
+    "probe_only": true
+  },
+  "1520gb/qcsium8974.dll": {
+    "url": "https://api.lumiadb.com/RM-937/RM937_02540.00019.15236.45006_RETAIL_prod_signed_231_02D514_000-GB.ffu",
+    "file": "RM937_02540.00019.15236.45006_RETAIL_prod_signed_231_02D514_000-GB.ffu",
+    "ranges": [
+      [
+        1347141632,
+        27136
+      ]
+    ],
+    "sha256": "4b23b7bb2efe3850da3c36765bd3e2b0e81dc09eb2a5f6c5eb87a426b0b8cf27",
+    "probe_only": true
+  },
+  "Mi4/qcImsDataDaemon8974.dll": {
+    "url": "https://raw.githubusercontent.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/a6d608d847d96923209e38cdc7dcf0b27458690e/System32/qcImsDataDaemon8974.dll",
+    "file": "qcImsDataDaemon8974.dll",
+    "ranges": [
+      [
+        0,
+        133632
+      ]
+    ],
+    "sha256": "80dd938829817e0327f4e9cfe6a99284c0ba02eb9ad987c70eb38f30fee8e8d4",
+    "probe_only": true
+  },
+  "Mi4/qcimsRTPSvc8974.dll": {
+    "url": "https://raw.githubusercontent.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/a6d608d847d96923209e38cdc7dcf0b27458690e/System32/qcimsRTPSvc8974.dll",
+    "file": "qcimsRTPSvc8974.dll",
+    "ranges": [
+      [
+        0,
+        976896
+      ]
+    ],
+    "sha256": "96007ad36b84311d2d02fc3aeb1bc9784185ab7124f89ecf134100bb1fb23413",
+    "probe_only": true
   }
 }

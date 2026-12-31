@@ -20,7 +20,7 @@ REG = tlv(1, b"\1") + tlv(0x12, b"PRIVATE")
 
 
 class Events(Phone):
-    variant = ""
+    variant = "Events"
 
     def __init__(self, case, app=True):
         super().__init__(case, app)
@@ -119,7 +119,7 @@ class Events(Phone):
 
 
 class StockEvents(StockPhone):
-    variant = ""
+    variant = "Events"
 
     def expected(self, sid, msg):
         if (sid, msg) == (33, 0x22):
@@ -150,6 +150,43 @@ class StockEvents(StockPhone):
 
 
 class EventTests(unittest.TestCase):
+    def test_rm892_06_screen(self):
+        # Reconstruct the two rejections in the 0.6 handset screenshot.
+        # The ordinary "two-routes" case supplies the two endpoint records.
+        class DualReject(Events):
+            def dispatch(self, name, a, b, c, d, p):
+                if name == "qmi_client_get_service_list" and self.get(a + 8) == 33:
+                    self.case = "two-routes"
+                    rc = super().dispatch(name, a, b, c, d, p)
+                    self.case = "reject"
+                    return rc
+                result = super().dispatch(name, a, b, c, d, p)
+                if name == "qmi_client_send_raw_msg_sync" and a == 1003:
+                    data = bytes(self.u.mem_read(p[0], self.get(p[2])))
+                    self.u.mem_write(
+                        p[0], data.replace(tlv(0x2A, word(1)), tlv(0x2A, word(3)))
+                    )
+                return result
+
+        p = DualReject("reject")
+        p.execute()
+        self.assertEqual(p.waits, 0)
+        self.assertEqual(p.requests, [NAS] + (GETS + [START]) * 2)
+        self.assertEqual(p.released, [3, 33, 33])
+        lines = ["LTE 2   V/I/D 1/1/3"]
+        for route in ("0.0", "1.16"):
+            lines.extend(
+                [
+                    f"IMSA {route}  On Q3  Off -",
+                    "Pre Q3/Q3  R? V?/?",
+                    "Post -/-  R? V?/?",
+                    "Events R/S 0/0  Bad 0",
+                    "Last  R? V?/?",
+                ]
+            )
+        self.assertEqual(p.msg.splitlines(), lines + ["Exit 1  Release 0"])
+        self.assertEqual(p.exit, 1)
+
     def test_sessions(self):
         for case, plan, waits, rows in [
             (

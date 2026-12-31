@@ -40,22 +40,6 @@ static const Target targets[SERVICE_COUNT] = {
 static Byte reply[MAX_REPLY];
 static Endpoint endpoints[SERVICE_COUNT][MAX_ENDPOINTS];
 
-void event(Log log, const char *label, S32 value) {
-    char line[96], rev[12];
-    U32 len = 0, n = 0, v = (U32)value;
-    while (*label && len < 76) line[len++] = *label++;
-    line[len++] = '=';
-    if (value < 0) { line[len++] = '-'; v = 0u - v; }
-    do {
-        U32 q = (U32)(((unsigned long long)v * 0xcccccccdu) >> 35);
-        rev[n++] = (char)('0' + (v - 10u * q));
-        v = q;
-    } while (v);
-    while (n) line[len++] = rev[--n];
-    line[len] = 0;
-    log(line);
-}
-
 static U32 le16(const Byte *b) { return b[0] | ((U32)b[1] << 8); }
 static U32 le32(const Byte *b) { return le16(b) | (le16(b + 2) << 16); }
 typedef struct { const Byte *ptr; U32 size; } Field;

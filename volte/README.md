@@ -2,7 +2,7 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Handset results through 0.5](analysis.md#probe-05-on-the-rm-892) and [radio library emulation](analysis.md#what-windows-receives) isolate two separate issues. The 925 has returned no usable IMS voice state. The Windows radio library also exposes only SMS in the two tested IMS status paths. [Probe 0.6](probe/) tests a temporary subscription for IMS registration and service events. Its [optional ARM tests](probe/#build-and-test) also exercise the original 925 and 1520 radio libraries.
+[Handset results through 0.6](analysis.md#probe-06-on-the-rm-892) show no usable IMS status or event subscription on this RM-892. [The radio library comparison](analysis.md#what-windows-receives) also identified a gap in Windows voice reporting. [Probe 0.7](probe/) reads cached service versions and IPC directory entries. The [host service test](analysis.md#testing-the-mi-4-service-names) uses original Mi 4 setup instructions, a Lumia 1520 service library and the 925 IPC driver in emulation.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 
@@ -21,9 +21,9 @@ diff -u results/lengths.csv reproduced/lengths.csv
 diff -u results/encode.csv reproduced/encode.csv
 ```
 
-The preparation step retrieves about 5.0 MiB over HTTPS. It reads five ranges from two public factory FFUs and one Mi 4 DLL from a pinned GitHub commit. Each of the six input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
+The preparation step retrieves about 6.2 MiB over HTTPS. It reads eight ranges from two public factory FFUs and three Mi 4 DLLs from a pinned GitHub commit. Each of the eleven input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
 
-For a completely local run after installing dependencies, put the two factory FFUs and the Mi 4 QMI DLL under `originals/` with the filenames in the manifest. Replace the preparation command with `python replay/prepare.py inputs --source originals`. Use a new input directory when preparing files and a new output directory for each replay. A previously prepared five-file directory still works for the original replay. The optional broadband layout test needs the sixth file, the RM-892 mobile broadband driver. Prepare a new directory for a full test run if your cache predates probe 0.3. Run Python with assertions enabled.
+For a completely local run after installing dependencies, put the two factory FFUs and the three Mi 4 DLLs under `originals/` with the filenames in the manifest. Replace the preparation command with `python replay/prepare.py inputs --source originals`. Use a new input directory when preparing files and a new output directory for each replay. The original five files still suffice for the replay. For complete [probe tests](probe/#build-and-test), prepare a fresh directory with the additional 925 drivers, 1520 service library and Mi 4 data and RTP components. Entries flagged `probe_only` are optional for the replay. Run Python with assertions enabled.
 
 Both comparisons should be silent. The 474 metadata checks compare the returned C structure size against the compiled service descriptor. The six encoding checks use the common SIP flag of request `0x002A` with the 14-byte or 32-byte structure specified by each table. A recorded `match=False` with return code `-48` is the expected rejection of a newer definition by the older library.
 

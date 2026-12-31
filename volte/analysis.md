@@ -1,6 +1,6 @@
 # Can the Lumia 1520 VoLTE kit work on the 920, 925 or 1020?
 
-**The stock S4 client rejects the Mi 4 service definitions before a SIM or network is involved.** The two generations use different versions of the Qualcomm service description format. Adding carrier profiles alone leaves this incompatibility in place. Whether the phones’ modems can supply the required services remains open.
+**The stock S4 client rejects the Mi 4 service definitions before a SIM or network is involved.** The two generations use different versions of the Qualcomm service description format. Adding carrier profiles alone leaves this incompatibility in place. Whether the phones’ modems can supply the required services remains open. A separate [host service experiment](#testing-the-mi-4-service-names) shows that the 925 IPC directory can represent both donor service names.
 
 ## The experiment
 
@@ -169,9 +169,50 @@ The 925 IMS initializer at 0xA4FF0 returned after a successful client open in th
 
 ### Probe 0.6 event experiment
 
-[Version 0.6](probe/) listens for IMSA registration and service events on a fresh client. The [older IMSA definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_application_v01.h#L237-L269) describes per-client notification settings. The probe selects registration and service events (10 and 11) and omits the later handover field (12). The [event tests](probe/tests/test_events.py) feed synthetic indications through the 925 client into the built app and independently verify the layouts with the 1520 decoder. The VM tests demonstrate that the client can deliver these event bytes without a 1520 driver. They do not establish that the 925 modem will accept the subscription or generate an event.
+[Version 0.6](https://github.com/marsCatXdu/lumia_stuff/tree/fe84a333f312e5a08b27b667c7f7b60b98f2247b/volte/probe) listens for IMSA registration and service events on a fresh client. The [older IMSA definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_application_v01.h#L237-L269) describes per-client notification settings. The probe selects registration and service events (10 and 11) and omits the later handover field (12). The [event tests](probe/tests/test_events.py) feed synthetic indications through the 925 client into the built app and independently verify the layouts with the 1520 decoder. The VM tests demonstrate that the client can deliver these event bytes without a 1520 driver. They do not establish that the 925 modem will accept the subscription or generate an event.
 
-On each route compare the reads before and after subscription with the event counts. A valid unregistered or unavailable state would already establish a functioning status interface. A successful subscription followed by silence leaves the state unknown. If both subscriptions fail with the same internal errors as the reads, further polling has little value. The next independent check is whether the modem exposes working IMS services outside this Windows path.
+### Probe 0.6 on the RM-892
+
+**Both subscription requests failed before the listening window.** NAS still showed LTE 2 and V/I/D 1/1/3. The three IMSA requests on each route produced the same result.
+
+| Transport.instance | Registration 20 | Service 21 | Subscribe 22 | Listen time | Post / withdraw |
+|---|---|---|---|---|---|
+| IPC 0.0 | Q3 | Q3 | Q3 | 0 s | Skipped |
+| QMUX 1.16 | Q3 | Q3 | Q3 | 0 s | Skipped |
+
+The [control flow](probe/src/probe.c) returns immediately on explicit rejection. The event counters at 0/0 and Bad 0 therefore provide no evidence about registration or event generation. Off and Post show dashes because neither operation ran. Exit 1 indicates partial success, with Release 0 after client cleanup. A [regression test](probe/tests/test_events.py) reconstructs all twelve lines from synthetic results, checking the exact six IMSA requests, zero waits and all three releases. No phone log or screenshot is stored here.
+
+Q3 is a QMI internal error. A [server-side control](probe/tests/test_server.py) runs the 1520 Windows QCSI receive path at RVA 0x2ED0 against the 1520 IMSA service table. The requests are the same two empty reads and the exact subscription payload from 0.6. All three reached a synthetic application callback. When it returned failure, the real dispatcher emitted Q3 on all three. When it accepted the request the dispatcher emitted no automatic error. This test stops before an application could supply a successful reply.
+
+With the 925 IMS settings table, the same 1520 server returned Q3 for a rejected VoIP GET callback. Requests 1E and 37 were absent from the table, never reached the callback and produced **65493 (0xFFD5)**. That differs from **213 (0x00D5)** observed on the phone. The server experiment demonstrates one way to obtain Q3 after successful dispatch. It neither identifies the 925 modem implementation nor explains Q213. No SIP transaction or carrier rejection was observed.
+
+### Reading service versions and IPC nodes
+
+The [0.7 reader](probe/src/catalog.c) uses two local lookups from the 925 client. It sends no QMI requests to IMS. All RVAs below refer to the [pinned RM-892 binaries](replay/inputs.json). The QMUX and IPC driver hashes each match across the ten surveyed S4 images. The installed firmware revision is still unknown.
+
+* QMUX. The stock client at 0x5B54 requests a four-byte record and tests only its first 16 bits for a nonzero value. At 0x6A96 it fills the result with the requested major and transport instance. In the driver, control response 21 reaches the [service version list](https://chromium.googlesource.com/chromiumos/third_party/libqmi/+/refs/tags/1.24.8/data/qmi-service-ctl.json) decoder at 0x291C. The loop at 0x6602 copies major and minor into an eight-byte slot per service. The lookup handler at 0x18B7C gets the version pair from that slot. Six links can therefore return the same cached entry. They do not establish six independent servers or prove that any particular command works.
+* IPC. The client at 0x5054 requests an ID, major, mask 0xFF and capacity. The driver at 0x9E24 calls 0x25C4 to search by the full service number and masked version, returning the service, version/instance, processor and port. Probe 0.7 retains only the count and first processor. In the Singapore 925 SYSTEM hive, `ControlSet001\Services\QCIPC_ROUTER\Parameters\ProcessorID` is 1. This is the local node reference for that factory image. A different node is not sufficient to identify its firmware or show whether IPC and QMUX share a backend.
+
+[The emulator](probe/tests/test_directory.py) supplies a synthetic version list and IPC directory, executes the original driver code for all 21 lookups from the ARM app, and compares its log and screen with an independent model. A second test varies the link from 0 through 5 without changing the returned version. A third checks a major-version mismatch and two matching instances. Windows handle access, kernel framework functions and memory allocation are modeled.
+
+### Testing the Mi 4 service names
+
+The [Mi 4 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e/System32) includes two programs which act as QMI **servers** on Windows. These are distinct from the IMS and IMSA services the probe previously queried as a client.
+
+| Mi 4 component | Argument setup / register call RVA | IPC service | Major | Result in the 925 VM |
+|---|---|---|---|---|
+| qcImsDataDaemon8974.dll | 0x5A16 / 0x5A44 | 0x302 (770), IMS data connection management | 1 | Local entry found |
+| qcimsRTPSvc8974.dll | 0x27808 / 0x27836 | 0x28 (40), IMS RTP media | 1 | Local entry found |
+
+The [test](probe/tests/test_server.py) runs each original call site to its imported registration function, checks the descriptor against the independent table scan and translates the arguments into the separate 1520 QCSI VM. That library runs its original registration routine with synthetic OS handles and a single IPC transport. The test captures its two event requests and eight-byte name record. Only the name record goes into the emulated 925 IPC registration handler. The test stops after local insertion, before notifications, then checks the result through the same lookup used by 0.7. It never contacts the real modem. The phone build contains none of this server code.
+
+This establishes compatibility at **local name registration** only. The test does not load the donor services on WP8.1, execute a real data activation, process media, or show that the modem requests either service. DCM exceeds the one-byte QMUX namespace. Looking up its low byte there would query DMS by mistake.
+
+### Next decision
+
+Use the [single 0.7 screen](probe/) to compare DCM and RTP ownership with IMS, IMSA and the service versions. The [service tables](results/services.csv) give useful reference points. The 1520 radio library declares IMS 1.23 and IMSA 1.10. The Mi 4 QMI daemon declares IMS 1.30, DSD 1.5, NAS 1.106 and VOICE 2.39. These host versions do not impose verified minimum requirements.
+
+If DCM or RTP is present, identify the owner before considering a replacement. If neither is visible while IMS and IMSA are on a different node from Windows, the next host experiment is to exercise the donor callbacks with modeled connection and media backends. A missing entry alone cannot establish a modem dependency. If the version data cannot be reconciled with the Windows view, check an independent transport before considering any configuration change.
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.
 

@@ -1,5 +1,21 @@
 #include "platform.h"
 
+void event(Log log, const char *label, S32 value) {
+    char line[96], rev[12];
+    U32 len = 0, n = 0, v = (U32)value;
+    while (*label && len < 76) line[len++] = *label++;
+    line[len++] = '=';
+    if (value < 0) { line[len++] = '-'; v = 0u - v; }
+    do {
+        U32 q = (U32)(((unsigned long long)v * 0xcccccccdu) >> 35);
+        rev[n++] = (char)('0' + (v - 10u * q));
+        v = q;
+    } while (v);
+    while (n) line[len++] = rev[--n];
+    line[len] = 0;
+    log(line);
+}
+
 static Handle file = BAD;
 static Run *run;
 
@@ -39,6 +55,7 @@ static void open_log(const Wide *folder) {
     run->file_error = file == BAD ? GetLastError() : 0;
 }
 
+#if STATUS_PROBE != 7
 static int load(Client *client) {
     Wide path[PATH_CAP];
     U32 n = GetSystemDirectoryW(path, PATH_CAP);
@@ -70,6 +87,8 @@ static int load(Client *client) {
     return 1;
 }
 
+#endif
+
 U32 run_probe(void *context) {
     run = (Run *)context;
 #if defined(PHONE_APP) && !defined(STATUS_PROBE)
@@ -86,6 +105,10 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
+#if STATUS_PROBE == 7
+    write_line("LumiaQmiProbe 0.7 | WP8.1 ARM | local service lookup | decimal");
+    run->exit_code = read_catalog(write_line, &run->catalog);
+#else
 #if STATUS_PROBE == 6
     write_line("LumiaQmiProbe 0.6 | WP8.1 ARM | IMSA event listener | decimal");
 #elif STATUS_PROBE == 5
@@ -107,6 +130,7 @@ U32 run_probe(void *context) {
 #endif
             (run->summary.failures || run->summary.malformed) ? 1 : 0;
     }
+#endif
     if (file == BAD && !run->exit_code) run->exit_code = 15;
     event(write_line, "exit_code", (S32)run->exit_code);
     write_line("[end]");

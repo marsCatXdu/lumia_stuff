@@ -1,5 +1,5 @@
 /* Windows Phone 8.1 WinRT host. C ABI slots and IIDs are taken from the
- * RM-892 8.10.12393 Windows.winmd. Only the worker calls QCCI. */
+ * RM-892 8.10.12393 Windows.winmd. Only the worker accesses radio drivers. */
 #include "platform.h"
 typedef struct { U32 a; U16 b,c; Byte d[8]; } Guid;
 typedef struct Obj { void **vt; const Guid *iid; } Obj;
@@ -73,6 +73,26 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
+#if STATUS_PROBE == 7
+static void format_status(void) {
+    add(L"QMUX / IPC    Exit "); number(app.exit_code);
+    if (!app.saved) { add(L"  Log "); number(app.file_error); }
+    for (U32 i=0; i<CATALOG_COUNT; ++i) {
+        const CatalogRow *r=&app.catalog.rows[i];
+        add(L"\n"); add(catalog_names[i]); add(L"   ");
+        if (r->qm_error) { add(L"E"); number(r->qm_error); }
+        else if (r->qm_skip) add(L"n/a");
+        else { number(r->major); add(L"."); number(r->minor); }
+        add(L"   ");
+        if (r->ipc_error) { add(L"E"); number(r->ipc_error); }
+        else if (!r->count) add(L"-");
+        else {
+            add(L"N"); number(r->node);
+            if (r->count>1) add(L"+");
+        }
+    }
+}
+#else
 static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
@@ -295,6 +315,7 @@ static void format_details(void) {
 }
 
 #endif
+#endif
 
 static HR show(Obj *dispatcher, const Wide *caption) {
     Obj *dialogs=0,*dialog=0,*operation=0,*info=0;
@@ -360,7 +381,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 6
+#if STATUS_PROBE == 7
+        rc=show(dispatcher,L"Lumia QMI Probe 0.7");
+#elif STATUS_PROBE == 6
         rc=show(dispatcher,L"Lumia QMI Probe 0.6");
 #elif STATUS_PROBE == 5
         rc=show(dispatcher,L"Lumia QMI Probe 0.5");

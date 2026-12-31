@@ -2,6 +2,7 @@ LIBRARY KERNELBASE.dll
 EXPORTS
 CloseHandle
 CreateFileW
+DeviceIoControl
 CreateThread
 ExitProcess
 FlushFileBuffers

@@ -6,7 +6,7 @@ Experiments and development tools for older Nokia Lumia phones.
 
 Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE) work on Snapdragon S4 devices? The first tests cover twelve Windows Phone 8.1 firmware images and two Qualcomm client libraries running under ARM emulation.
 
-[Probe 0.5 on a Lumia 925](volte/analysis.md#probe-05-on-the-rm-892) showed 3GPP SMS readiness alongside two messaging errors. IMS voice availability remains unknown. In [ARM emulation](volte/analysis.md#what-windows-receives), both tested 925 reporting paths exposed only SMS on successful IMS messaging registration. The 1520 could report voice separately. Probe 0.6 tests whether the 925 can deliver IMS events directly to a temporary app listener.
+[Probe 0.6 on a Lumia 925](volte/analysis.md#probe-06-on-the-rm-892) received an internal error for the IMS status reads and event subscription on both routes. In an [isolated ARM experiment](volte/analysis.md#testing-the-mi-4-service-names), the 925 IPC directory accepted the Mi 4 data and media service names. [Probe 0.7](volte/probe/) checks which services are already visible on the phone.
 
 - [Build and run the WP8.1 Lumia 925 probe](volte/probe/)
 - [Findings and limitations](volte/analysis.md)
