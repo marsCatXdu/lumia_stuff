@@ -12,6 +12,19 @@ from test_stock import DLL
 CNG, ALG, HASH, FILE = 0x7710, 0x7711, 0x7712, 0x7713
 NAMES = ("WMRil.dll", "qccium8960.dll", "rilProxy.dll")
 SYSTEM = "C:\\Windows\\System32\\"
+SCREEN = [
+    "RIL OK  Radio OK",
+    "Card OK   Apps 2",
+    "MF 1  USIM 1  ISIM 0",
+    "925 SG  WMRil same",
+    "QCCI same",
+    "Proxy same",
+    "VOICE 1.16  2F OK",
+    "Calls 0   Talk 0",
+    "IP 0   LTE 0",
+    "IP+LTE 0   Talk 0",
+    "Close OK  Rel 0  Exit 0",
+]
 RAW = [(9, 0x2F)]
 READS = [(EQUIPMENT, 0), (CARD, 0)]
 
@@ -25,16 +38,17 @@ def calls(*rows):
 
 
 class Phone15(Phone13):
+    names = NAMES
     gets = READS
     settings = CARD
     raw = RAW
-    variant = ""
+    variant = "Calls"
 
     def __init__(self, case="ok", app=True):
         super().__init__(case, app)
         self.replies = [(1, word(4)), (1, windows((2, 5)))]
         self.direct = [calls()]
-        self.images = {s: b"PRIVATE" + s.encode() * 2001 for s in NAMES}
+        self.images = {s: b"PRIVATE" + s.encode() * 2001 for s in self.names}
         self.files = []
         self.live = None
         self.hash = None
@@ -83,10 +97,10 @@ class Phone15(Phone13):
             assert (
                 self.live is None and c == 7 and d == 0 and tuple(p[:3]) == (3, 128, 0)
             )
-            f = NAMES[len(self.files)]
+            f = self.names[len(self.files)]
             assert self.string(a) == SYSTEM + f
             self.files.append(f)
-            if self.case == "access" and f == NAMES[0]:
+            if self.case == "access" and f == self.names[0]:
                 return -1
             self.live = f
             self.pos = 0
@@ -113,7 +127,7 @@ class Phone15(Phone13):
 
 
 class Stock15(Stock13, Phone15):
-    variant = ""
+    variant = "Calls"
 
     def dispatch(self, name, a, b, c, d, p):
         if name == "GetProcAddress" and a == CNG:
@@ -154,19 +168,7 @@ class CallTests(unittest.TestCase):
         t = Phone15("rm892")
         self.assertEqual(
             self.check(t).splitlines(),
-            [
-                "RIL OK  Radio OK",
-                "Card OK   Apps 2",
-                "MF 1  USIM 1  ISIM 0",
-                "925 SG  WMRil diff",
-                "QCCI diff",
-                "Proxy diff",
-                "VOICE 1.16  2F OK",
-                "Calls 0   Talk 0",
-                "IP 0   LTE 0",
-                "IP+LTE 0   Talk 0",
-                "Close OK  Rel 0  Exit 0",
-            ],
+            [line.replace(" same", " diff") for line in SCREEN],
         )
         self.assertEqual(t.files, list(NAMES))
         self.assertEqual(len(t.calls), 2)
@@ -261,6 +263,10 @@ class CallTests(unittest.TestCase):
         all(DLL.with_name(s).is_file() for s in NAMES), "Prepare 925 SG files"
     )
     def test_factory(self):
+        idle = Phone15("rm892")
+        idle.images = {s: DLL.with_name(s).read_bytes() for s in NAMES}
+        self.assertEqual(self.check(idle).splitlines(), SCREEN)
+
         for changed in (False, True):
             t = Stock15("reply")
             t.images = {s: DLL.with_name(s).read_bytes() for s in NAMES}

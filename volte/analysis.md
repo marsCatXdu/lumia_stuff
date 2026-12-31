@@ -526,11 +526,59 @@ The [interface test](probe/tests/test_interface.py) runs `GetDriverVersionClass:
 
 Both commands store the selection into the driver object at +8. The handset probe avoids that negotiation. The separate `RIL_Version` export is a different interface.
 
-### Probe 0.15 and the next decision
+### Probe 0.15 design
 
-[Probe 0.15](probe/) compares the three system files with the exact 925 SG replay inputs and checks the Windows MF flag. It also implements an independent [call reader](probe/src/calls.c). The mobile app requests only the current VOICE list. It counts a connected IP voice call on LTE only for an individual record with state 3, type 2 and mode 4. A valid empty list, an omitted list and a failed request are different outcomes. Run idle. There is no reason to place a test call for this step.
+[Probe 0.15](https://github.com/marsCatXdu/lumia_stuff/tree/97946e9da547ed5dd3b0b2cb55a90f613bb1f705/volte/probe) compares the three system files with the exact 925 SG replay inputs and checks the Windows MF flag. It also implements an independent [call reader](probe/src/calls.c). The mobile app requests only the current VOICE list. It counts a connected IP voice call on LTE only for an individual record with state 3, type 2 and mode 4. A valid empty list, an omitted list and a failed request are different outcomes. Run idle. There is no reason to place a test call for this step.
 
-A matching WMRil file would anchor the driver experiments to the file on this phone. If it differs, compare builds before relying on these offsets. An idle success would verify query access only. The first actual evidence of call handling would require a live call record. Working IMS registration, bearer setup and media remain independent requirements. A status adapter cannot create them.
+### Probe 0.15 on the RM-892
+
+**The phone matched all three 925 SG files.** The Windows radio driver, Qualcomm client and Windows radio proxy on disk each had the same SHA-256 as the [pinned inputs](replay/inputs.json). The [ARM regression](probe/tests/test_calls.py) now reproduces the entire dialog with those files and a synthetic idle reply. This ties the user-mode experiments to the installed files. It does not establish the running modem version or prove a particular branch executed on the handset.
+
+| Read | Handset result | Consequence |
+|---|---|---|
+| Windows card | Two entries. MF 1, USIM 1, ISIM 0 | Confirms the extra record predicted by the 0.14 experiment. |
+| VOICE 0x2F | Endpoint 1.16, success, zero calls and zero conversations | The call list was explicitly empty. The direct reader works at idle. |
+| Cleanup | Close OK, release 0, exit 0 | Diagnostic completed. |
+
+IP, LTE and IP+LTE here count **call records**. LTE 0 on an idle phone says nothing about its data connection. The experiment has not observed an actual IP call, IMS registration or audio.
+
+### Outgoing voice from Windows to QMI
+
+The [outgoing test](probe/tests/test_outgoing.py) builds synthetic dial parameters entirely inside ARM VMs. The 925 proxy has both entry points. The test stops after the proxy writes its 12-byte command header and runs the parameter bodies through each factory driver's initializer. No request reaches a device. There is no callable modem transport in this test.
+
+| Windows proxy entry | Body bytes | 925 SG InitParams | 1520 GB InitParams |
+|---|---:|---|---|
+| RIL_Dial_V1 at 0x4484 | 536 | Accepted | 0x80070057 |
+| RIL_Dial at 0x44D4, explicit IMS type 8 | 1,228 | 0x80070057 | Accepted |
+
+The 925 routine at 0xFDB4 requires 0x218 bytes. Its check precedes inspection of an extended call type. The 1520 routine at 0x12C5C requires 0x4CC bytes. The V1 body contains the executor, address and options. The V2 body adds a call type, media-offer flag and media data. Compare the [proxy signatures](https://github.com/tpn/winsdk-10/blob/9b69fd26ac0c7d0b83d378dba01080e93349c2ed/Include/10.0.16299.0/um/rilapi.h) and [structures](https://github.com/tpn/winsdk-10/blob/9b69fd26ac0c7d0b83d378dba01080e93349c2ed/Include/10.0.16299.0/um/rilapitypes.h). The test feeds the bodies directly to the two handlers. A Windows service could select or transform a request earlier. The result does not show what the system dialer sends.
+
+The second stage validates the accepted body and executes the 925's request builder up to its submission helper. On the 1520 it runs the separate FillInDialRequest routine. The inputs have no media offer or caller-ID options. The VM models service references, ordinary call classification, conversion of one artificial character and memory operations. Each phone's own QCCI encoder serializes the resulting VOICE 0x20 structure.
+
+| Input | Call type 0x10 | Service 0x16 | Audio 0x18 |
+|---|---|---|---|
+| 925 V1 | 0, voice | Omitted | Omitted |
+| 1520 V2 unknown type 0 | 0, voice | 1, automatic | 3, TX and RX |
+| 1520 V2 voice type 1 | 0, voice | 9, circuit switched only | Omitted |
+| 1520 V2 IMS type 8 | 0, voice | 6, LTE | 3, TX and RX |
+
+**The differentiating field in this example is service selection.** The 1520 uses type 0 even on the IMS path. Type 2 in a call status record is a different observation. See the [service choices and audio flags](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/voice_service_v02.h) and [field definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/voice_service_v02.c). Omission of the selector by the 925 leaves the modem's default behavior unknown.
+
+The 925 and 1520 typed structures occupy 376 and 2,136 bytes respectively. The 925 decoder and encoder preserved all three synthetic 1520 wire requests byte for byte. A second check adapts the one fixed legacy fixture by supplying just LTE service and the two audio directions. The matched 925 encoder then reproduces the 1520 IMS bytes exactly. This proves host serialization for this case. It does not show that the 925 modem implements those values, that a bearer exists or that the network accepts a call. The adapter stays in the offline tests.
+
+### Probe 0.16 and the next decision
+
+[Probe 0.16](probe/) asks about optional fields using VOICE **0x1F**. The only other requests are DMS 0x23 for the revision and VOICE 0x41 for the existing TTY control. The compiled app has no RIL or dial interface. [Transport tests](probe/tests/test_fields.py) check every outgoing message and body with both a mock and the 925 QCCI client. The 1520 VOICE table supplies an independent encoding check for 0x1F, which is absent from the 925 VOICE table. The probe uses the raw read interface. The [common metadata definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.h) and [layout](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.c) describe the bit order and length.
+
+| Subject of 0x1F | Mask | Comparison |
+|---|---|---|
+| 0x41 configuration | Request | TTY 0x13 previously worked. Domain selector 0x18 previously gave Q1. |
+| 0x2F call list | Response | Probe 0.15's idle read returned list field 0x10. |
+| 0x20 outgoing voice | Request | Type 0x10, service 0x16, audio 0x18 and video 0x19. The app never submits 0x20. |
+
+Trust a negative declaration only cautiously, especially if the two known fields are missing. A failure such as Q71 makes the declarations unavailable. A positive service bit cannot establish acceptance of the specific value 6. The independent image comparison checks the 32,980,044-byte SG modem file in [the survey](results/sha256.csv) and looks for the public revision marker from file offset 0xFF0 in the DMS response. Only the comparison results leave the parsers. A file match alone cannot establish what the modem booted.
+
+A supported field path would justify further investigation of registration and bearer prerequisites. If the modem cannot report fields, stop using capability queries to infer support. The driver experiments already establish the host's ability to represent this narrow request. A trustworthy source of modem registration state is still needed before any live dialing experiment.
 
 Evidence of a modem-originated DCM or RTP request is still needed for the host-service hypothesis. No network action or provisioning change follows from these diagnostics.
 

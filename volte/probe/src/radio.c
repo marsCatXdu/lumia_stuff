@@ -1,6 +1,7 @@
-/* Compare fixed WP radio getters with independent empty-body QMI reads. */
+/* Fixed QMI read plans. Only versions 0.13 through 0.15 use Windows RIL. */
 #include "platform.h"
 
+#if STATUS_PROBE != 16
 typedef void (*Result)(Handle,U32,void *,const Byte *,U32,void *);
 typedef void (*Notify)(Handle,U32,const Byte *,U32,void *);
 typedef struct {
@@ -201,6 +202,7 @@ U32 read_radio(Log log,Radio *r) {
     return failed || r->close.code || r->reads[RIL_COUNT-1].state!=SUCCESS;
 }
 
+#endif
 static Byte reply[MAX_REPLY];
 #if STATUS_PROBE == 13
 /* Only the result TLV and an optional 0/1 switch are retained. */
@@ -251,6 +253,9 @@ static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
         U32 failed=0;
         for (U32 j=0;j<count;++j) {
             Outcome *o=&d->replies[j];
+#if STATUS_PROBE == 16
+            field_read(api,h,r,o,svc->id,j,reply);
+#else
             Byte empty=0;
             o->code=api->request(h,ids[j],&empty,0,reply,MAX_REPLY,&o->bytes,TIMEOUT_MS);
             if (o->code) o->state=TRANSPORT;
@@ -260,6 +265,7 @@ static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
             else card_reply(r,o,svc->id,ids[j],reply);
 #else
             else decode(o,ids[j],&r->raw_switch);
+#endif
 #endif
             for (U32 k=0;k<MAX_REPLY;++k) ((volatile Byte *)reply)[k]=0;
             event(log,"msg",ids[j]);
@@ -273,7 +279,24 @@ static U32 batch(const Client *api,Log log,Direct *d,const Service *svc,
     }
     return 1;
 }
-#if STATUS_PROBE == 15
+#if STATUS_PROBE == 16
+U32 direct_reads(const Client *api,Log log,Radio *r) {
+    static const Service dms={4,1,2,MAX_REPLY,{0}},voice={4,2,9,MAX_REPLY,{0}};
+    static const Byte rev[]={0x23},reads[]={0x41,0x1f,0x1f,0x1f};
+    U32 bad=batch(api,log,&r->dms,&dms,rev,1,r);
+    bad|=batch(api,log,&r->voice,&voice,reads,4,r);
+    event(log,"revision_match",(S32)r->revision);
+    event(log,"tty_reply",(S32)r->tty);
+    event(log,"tty_selector",(S32)r->tty_selector);
+    event(log,"domain_selector",(S32)r->domain_selector);
+    event(log,"list_info",(S32)r->info);
+    event(log,"call_type",(S32)r->type);
+    event(log,"service_type",(S32)r->service);
+    event(log,"audio",(S32)r->audio);
+    event(log,"video",(S32)r->video);
+    return bad;
+}
+#elif STATUS_PROBE == 15
 U32 direct_reads(const Client *api,Log log,Radio *r) {
     static const Service voice={4,2,9,MAX_REPLY,{0}};
     static const Byte all[]={0x2f};

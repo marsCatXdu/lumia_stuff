@@ -73,7 +73,7 @@ static void number(U32 n) {
     v[0]=(Wide)('0'+n-10*q);
     add(v);
 }
-#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 15)
+#if STATUS_PROBE < 7 || (STATUS_PROBE >= 10 && STATUS_PROBE <= 16)
 static void error_code(S32 rc) {
     if (rc < 0) { add(L"-"); number(0u - (U32)rc); }
     else number((U32)rc);
@@ -117,13 +117,14 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE >= 13 && STATUS_PROBE <= 15
+#if STATUS_PROBE >= 13 && STATUS_PROBE <= 16
 static void hex_code(U32 n) {
     Wide v[9];
     for (U32 i=0;i<8;++i) v[i]=L"0123456789ABCDEF"[(n>>(28-4*i))&15];
     v[8]=0;
     add(v);
 }
+#if STATUS_PROBE != 16
 static void readback(const Wide *label,const Readback *o) {
     add(label);
     switch (o->state) {
@@ -138,11 +139,12 @@ static void readback(const Wide *label,const Readback *o) {
     }
     hex_code(o->code);
 }
+#endif
 static void link(const Direct *d) {
     if (!d->opened) { add(L"-"); return; }
     number(d->transport); add(L"."); number(d->instance);
 }
-#if STATUS_PROBE == 15
+#if STATUS_PROBE >= 15
 static void match(const Wide *label,const Radio *r,U32 index) {
     add(label);
     U32 err=r->file_errors[index];
@@ -150,6 +152,28 @@ static void match(const Wide *label,const Radio *r,U32 index) {
     else if (err<65536) { add(L"W"); number(err); }
     else { add(L"H"); hex_code(err); }
 }
+#if STATUS_PROBE == 16
+static void release_result(const Direct *d) {
+    if (d->opened) error_code(d->release); else add(L"-");
+}
+static void format_status(void) {
+    const Radio *r=&app.radio;
+    const Outcome *v=r->voice.replies;
+    match(L"925 SG modem ",r,0);
+    add(L"\nDMS "); link(&r->dms); add(L"  23 "); outcomes(r->dms.replies,1);
+    add(L"\nRev 14.15.000 "); number(r->revision);
+    add(L"\nVOICE "); link(&r->voice); add(L"  TTY "); outcomes(v,1);
+    add(L"  "); number(r->tty);
+    add(L"\nFields 41 "); outcomes(v+1,1); add(L"  T/D ");
+    number(r->tty_selector); add(L"/"); number(r->domain_selector);
+    add(L"\nFields 2F "); outcomes(v+2,1); add(L"  Info "); number(r->info);
+    add(L"\nFields 20 "); outcomes(v+3,1);
+    add(L"\nType "); number(r->type); add(L"   Service "); number(r->service);
+    add(L"\nAudio "); number(r->audio); add(L"   Video "); number(r->video);
+    add(L"\nRel "); release_result(&r->dms); add(L"/"); release_result(&r->voice);
+    add(L"  Exit "); number(app.exit_code);
+}
+#else
 static void format_status(void) {
     const Radio *r=&app.radio;
     const Readback *w=&r->reads[CARD_INFO];
@@ -167,6 +191,7 @@ static void format_status(void) {
     if (r->voice.opened) error_code(r->voice.release); else add(L"-");
     add(L"  Exit "); number(app.exit_code);
 }
+#endif
 #elif STATUS_PROBE == 14
 static void app_types(const Wide *label,const Card *card) {
     add(label); add(L" USIM "); number(card->usim); add(L"   ISIM "); number(card->isim);
@@ -702,7 +727,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 15
+#if STATUS_PROBE == 16
+        rc=show(dispatcher,L"Lumia QMI Probe 0.16");
+#elif STATUS_PROBE == 15
         rc=show(dispatcher,L"Lumia QMI Probe 0.15");
 #elif STATUS_PROBE == 14
         rc=show(dispatcher,L"Lumia QMI Probe 0.14");

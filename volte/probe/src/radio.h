@@ -24,9 +24,16 @@ typedef struct {
 typedef struct {
     U32 opened, transport, instance;
     S32 release;
-    Outcome replies[3];
+    Outcome replies[4];
 } Direct;
 typedef struct {
+#if STATUS_PROBE == 16
+    Direct dms, voice;
+    U32 files[1],file_errors[1];
+    U32 revision,tty;
+    U32 tty_selector,domain_selector,info;
+    U32 type,service,audio,video;
+#else
     Readback start, reads[RIL_COUNT], close;
 #if STATUS_PROBE == 15
     Direct voice;
@@ -40,13 +47,20 @@ typedef struct {
     Direct ims, wms;
     U32 raw_switch;
 #endif
+#endif
 } Radio;
 #if STATUS_PROBE >= 14
 void unknown_card(Card *s);
 int windows_card(Card *s,const Byte *p,U32 n);
 #endif
-#if STATUS_PROBE == 15
+#if STATUS_PROBE == 16
+void init_fields(Radio *r);
+void field_read(const Client *api,void *h,Radio *r,Outcome *o,U32 sid,U32 step,Byte *reply);
+#endif
+#if STATUS_PROBE == 15 || STATUS_PROBE == 16
 U32 compare_driver(Log log,Radio *r);
+#endif
+#if STATUS_PROBE == 15
 void call_reply(Radio *r,Outcome *o,const Byte *p);
 #elif STATUS_PROBE == 14
 void card_reply(Radio *r,Outcome *o,U32 sid,U32 msg,const Byte *p);

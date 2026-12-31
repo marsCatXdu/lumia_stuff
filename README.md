@@ -6,7 +6,7 @@ Experiments and development tools for older Nokia Lumia phones.
 
 Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE) work on Snapdragon S4 devices? The first tests cover twelve Windows Phone 8.1 firmware images and two Qualcomm client libraries running under ARM emulation.
 
-[Probe 0.14 on the Lumia 925](volte/analysis.md#probe-014-on-the-rm-892) found a ready USIM and no ISIM. The 925 factory driver reproduces the Windows IMS error and both application counts. In a [synthetic call test](volte/analysis.md#how-do-the-drivers-classify-the-same-ip-call), the 925 preserved the IP call type internally while its Windows record remained ordinary voice. The 1520 reported IMS. [Probe 0.15](volte/probe/) compares the installed files and reads the modem's call list directly. IMS registration and VoLTE remain unverified.
+[Probe 0.15](volte/analysis.md#probe-015-on-the-rm-892) matched the Lumia 925's installed radio driver, QMI client and Windows radio proxy to the SG factory files. In [ARM emulation](volte/analysis.md#outgoing-voice-from-windows-to-qmi), the 925 driver rejected the extended Windows dial format, but its QMI client reproduced a synthetic 1520 LTE voice request byte for byte. [Probe 0.16](volte/probe/) checks the modem image and asks about supported fields without dialing. IMS registration and live VoLTE remain unverified.
 
 - [Build and run the WP8.1 Lumia 925 probe](volte/probe/)
 - [Findings and limitations](volte/analysis.md)

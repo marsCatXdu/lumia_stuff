@@ -12,9 +12,19 @@ typedef struct {
     U32 (*destroy)(Handle);
     U32 (*close)(Handle,U32);
 } HashApi;
-static const Byte expected[3][32]={
+#if STATUS_PROBE == 16
+enum { COUNT=1, LIMIT=40*1024*1024 };
+static const Wide names[COUNT][24]={L"\\qcdsp28960.mbn"};
+static const Byte expected[COUNT][32]={
+#include "../build/modem_hash.inc"
+};
+#else
+enum { COUNT=3, LIMIT=4*1024*1024 };
+static const Wide names[COUNT][24]={L"\\WMRil.dll",L"\\qccium8960.dll",L"\\rilProxy.dll"};
+static const Byte expected[COUNT][32]={
 #include "../build/driver_hashes.inc"
 };
+#endif
 static Byte block[16384];
 
 static U32 compare(const HashApi *api,Handle alg,Wide *path,U32 index,U32 *match) {
@@ -36,7 +46,7 @@ static U32 compare(const HashApi *api,Handle alg,Wide *path,U32 index,U32 *match
                 break;
             }
             if (!n) break;
-            if (n>sizeof(block) || total+n>4194304u) { rc=223; break; }
+            if (n>sizeof(block) || total+n>LIMIT) { rc=223; break; }
             total+=n;
             rc=api->update(hash,block,n,0);
             if (rc) break;
@@ -55,12 +65,11 @@ static U32 compare(const HashApi *api,Handle alg,Wide *path,U32 index,U32 *match
     return rc;
 }
 static U32 scan(Radio *r) {
-    static const Wide names[4][24]={L"\\WMRil.dll",L"\\qccium8960.dll",
-                                    L"\\rilProxy.dll",L"\\bcrypt.dll"};
+    static const Wide provider[24]=L"\\bcrypt.dll";
     Wide path[PATH_CAP];
     U32 n=GetSystemDirectoryW(path,PATH_CAP);
     if (!n || n>PATH_CAP-24) return 122;
-    for (U32 j=0;j<24;++j) path[n+j]=names[3][j];
+    for (U32 j=0;j<24;++j) path[n+j]=provider[j];
     Handle dll=LoadLibraryExW(path,0,0);
     if (!dll) {
         U32 err=GetLastError();
@@ -78,7 +87,7 @@ static U32 scan(Radio *r) {
     Handle alg=0;
     U32 rc=a.open(&alg,L"SHA256",0,0);
     if (rc) return rc;
-    for (U32 i=0;i<3;++i) {
+    for (U32 i=0;i<COUNT;++i) {
         for (U32 j=0;j<24;++j) path[n+j]=names[i][j];
         r->file_errors[i]=compare(&a,alg,path,i,&r->files[i]);
     }
@@ -86,9 +95,9 @@ static U32 scan(Radio *r) {
 }
 
 U32 compare_driver(Log log,Radio *r) {
-    for (U32 i=0;i<3;++i) r->files[i]=UNKNOWN;
+    for (U32 i=0;i<COUNT;++i) r->files[i]=UNKNOWN;
     U32 err=scan(r),failed=0;
-    for (U32 i=0;i<3;++i) {
+    for (U32 i=0;i<COUNT;++i) {
         if (err && !r->file_errors[i]) r->file_errors[i]=err;
         if (r->file_errors[i]) { failed=1; r->files[i]=UNKNOWN; }
         event(log,"file_index",(S32)i);

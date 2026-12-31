@@ -1,6 +1,7 @@
 """Build the standalone ARM utility and unsigned WP8.1 development package."""
 
 import base64
+import csv
 import hashlib
 import json
 import os
@@ -33,22 +34,30 @@ def compile_arm():
         assert len(digest) == 32
         lines.append("{" + ",".join(map(str, digest)) + "},")
     (BUILD / "driver_hashes.inc").write_text("\n".join(lines) + "\n", encoding="ascii")
+    with (ROOT.parent / "results/sha256.csv").open(newline="") as f:
+        (modem,) = (row for row in csv.DictReader(f)
+                    if row["sample"] == "925sg" and row["path"] == "/Windows/system32/qcdsp28960.mbn")
+    digest = bytes.fromhex(modem["sha256"])
+    assert len(digest) == 32 and int(modem["bytes"]) == 32980044
+    (BUILD / "modem_hash.inc").write_text("{" + ",".join(map(str, digest)) + "}\n", encoding="ascii")
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
     # Keep earlier builds as regression targets. Only the current app is packaged.
-    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "Card": 14, "": 15}
+    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "Card": 14, "Calls": 15, "": 16}
     for variant, phone in product(versions, (False, True)):
         version = versions[variant]
         flags = ["-DPHONE_APP"] if phone else []
         if version >= 4:
             flags.append(f"-DSTATUS_PROBE={version}")
         objects = []
-        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio", 15: "radio"}.get(version, "probe")]
+        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio", 15: "radio", 16: "radio"}.get(version, "probe")]
         if version in (10, 11, 12):
             sources.extend(["wds", "profiles" if version == 10 else "roles"])
         if version == 15:
             sources.extend(["calls", "compare_driver"])
-        if version >= 14:
+        if version == 16:
+            sources.extend(["fields", "compare_driver"])
+        if version in (14, 15):
             sources.append("card")
         if version == 8:
             sources.append("host")
