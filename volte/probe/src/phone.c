@@ -132,6 +132,9 @@ static void format_status(void) {
     add(L"  Exit "); number(app.exit_code);
     add(L"\nGate "); add(t->gate ? t->gate : L"-");
     add(L"  NAS "); outcomes(&t->home,1);
+#if STATUS_PROBE == 38
+    add(L"  R"); number(t->roaming);
+#endif
     add(L"\nList "); outcomes(&t->idle,1);
     add(L"  Dial "); outcomes(&t->dial,1);
     if (t->requested) {
@@ -1344,7 +1347,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 37
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 38
 /* Cancel is the default and the Back action for confirmation dialogs.
  * Verify the exact affirmative command returned by a completed dialog. */
 #if STATUS_PROBE >= 36
@@ -1378,19 +1381,31 @@ static int offer(Obj *dispatcher) {
             L"Phone UI may be absent. Hang-up after 15 s may fail. Keep open. "
             L"End on the second phone if needed.");
 #else
+#if STATUS_PROBE == 38
+    if (!FAIL(rc) && !confirm)
+        rc=string(L"Keypad unavailable. Choose your own second phone in People. "
+            L"Use + and the country code when roaming. You will confirm before calling.",&text);
+#else
     if (!FAIL(rc) && !confirm)
         rc=string(L"Use the 925 on SG home LTE. Choose your own second phone. "
             L"For international calls save one number with + and the country code. "
             L"Check charges. You will confirm before calling.",&text);
+#endif
     if (!FAIL(rc) && confirm) {
         add(L"Call ");
         for (U32 i=0;i<MAX_DEST && app.trial.number[i];++i)
             message[used++]=(Wide)app.trial.number[i];
         add(L"?\n");
         if (app.trial.number[0]!='+') add(L"No country code added. ");
+#if STATUS_PROBE == 38
+        add(L"Only your own phone. Roaming and international rates may apply. "
+            L"Direct modem call. Phone UI may be absent. Hang-up after 15 s may fail. "
+            L"Keep open. End on the other phone if needed.");
+#else
         add(L"Only your own phone. Direct modem call. International rates may apply. "
             L"Phone UI may be absent. Hang-up after 15 s may fail. "
             L"Keep open. End on the second phone if needed.");
+#endif
 #endif
         rc=string(message,&text);
         for (U32 i=0;i<used;++i) ((volatile Wide *)message)[i]=0;
@@ -1580,7 +1595,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 37
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 38
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1620,6 +1635,9 @@ static HR run_view(Obj *o) {
 #if STATUS_PROBE >= 36
         if (!worker) wipe_number(&app.trial);
         close_end(dispatcher,&box);
+#if STATUS_PROBE == 38
+        settle(dispatcher,6);
+#endif
         rc=show(dispatcher,L"Lumia QMI Probe " LTE_VERSION);
 #elif STATUS_PROBE == 35
         rc=show(dispatcher,L"Lumia QMI Probe 0.35");

@@ -21,15 +21,15 @@ from test_stock import DLL
 
 
 class Current(Sim):
-    variant = ""
+    variant = "International"
 
 
 class Stock(Original):
-    variant = ""
+    variant = "International"
 
 
 class Interactive(TapEnd):
-    variant = ""
+    variant = "International"
 
 
 def dial(number):

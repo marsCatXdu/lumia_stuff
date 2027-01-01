@@ -104,7 +104,11 @@ static int exchange(Job *j,void *h,U32 msg,Byte *data,U32 n,Outcome *o,U32 timeo
 static int control(Job *j,U32 msg,void *h,Byte *data,U32 n,Outcome *o) {
     if (!exchange(j,h,msg,data,n,o,msg==32 ? 5000 : 2000)) return 0;
     U32 result=UNKNOWN,error=0,id=UNKNOWN,cause=UNKNOWN,cc=UNKNOWN;
+#if STATUS_PROBE == 38
+    U32 serving=0,roaming=UNKNOWN,seen=0;
+#else
     U32 serving=0,home=0,plmn=0,seen=0;
+#endif
     for (U32 at=0;at<o->bytes;) {
         if (o->bytes-at<3) return 0;
         U32 tag=reply[at],len=le16(reply+at+1);
@@ -125,8 +129,15 @@ static int control(Job *j,U32 msg,void *h,Byte *data,U32 n,Outcome *o) {
                 if (len<5 || len!=5u+v[4]) return 0;
                 if (v[0]==1 && v[2]==1)
                     for (U32 k=5;k<len;++k) if (v[k]==8) serving=1;
+#if STATUS_PROBE == 38
+            } else if (tag==16) {
+                if (len!=1) return 0;
+                if (v[0]<=1) roaming=v[0]==0;
+            } else if (tag==18 && (len<5 || len!=5u+v[4])) return 0;
+#else
             } else if (tag==16) home=len==1 && v[0]==1;
             else if (tag==18) plmn=len>=5 && len==5u+v[4] && le16(v)==525;
+#endif
         } else if (tag==16) {
             if (len!=1 || !*v || *v==255) return 0;
             id=*v;
@@ -148,9 +159,16 @@ static int control(Job *j,U32 msg,void *h,Byte *data,U32 n,Outcome *o) {
     if (msg==0x24) {
         o->state=ACCEPTED;
         if (!serving) j->t->gate=L"LTE";
+#if STATUS_PROBE == 38
+        /* Both home and roaming are covered by the explicit rate warning.
+         * Only registration, packet attachment and LTE are required. */
+        j->t->roaming=roaming;
+        return serving;
+#else
         else if (!home) j->t->gate=L"roaming";
         else if (!plmn) j->t->gate=L"SG network";
         return serving && home && plmn;
+#endif
     }
     if (msg==32) {
         if ((cc!=UNKNOWN && cc!=0) || id==UNKNOWN) return 0;
@@ -161,7 +179,7 @@ static int control(Job *j,U32 msg,void *h,Byte *data,U32 n,Outcome *o) {
     return 1;
 }
 
-static int home_lte(Job *j) {
+static int serving_lte(Job *j) {
     static const Service nas={4,1,3,MAX_REPLY,{0}};
     LteTrial *t=j->t;
     void *h=open_service(j->api,&nas,0,0);
@@ -298,8 +316,13 @@ U32 try_lte_call(const Client *api,Log log,LteTrial *t) {
     Job j={api,t,0,UNKNOWN,0,0,0};
     CallWatch *w=&t->watch;
     w->reason=w->best_type=w->best_state=w->best_mode=t->why=UNKNOWN;
+#if STATUS_PROBE == 38
+    t->gate=L"service";
+    t->roaming=UNKNOWN;
+#else
     t->gate=L"home";
-    if (home_lte(&j)) {
+#endif
+    if (serving_lte(&j)) {
         t->gate=L"VOICE";
         j.h=open_voice(api);
         if (j.h) {

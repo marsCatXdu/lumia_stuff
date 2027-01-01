@@ -8,7 +8,7 @@ Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M
 
 [Probe 0.35](volte/analysis.md#probe-035-on-the-rm-892) captured an outgoing call attempt from the stock Phone app. The second phone never rang. The user ended the attempt. No IP voice conversation was observed.
 
-**[Probe 0.37](volte/probe/) accepts international destinations for a single manually confirmed LTE call.** Save the receiving phone with `+`, the country code and the rest of the international number. The spare Lumia 925 RM-892 still needs Singapore home LTE. International charges may apply. The normal Phone controls may be absent and automatic hang-up may fail. [Read the limits](volte/analysis.md#probe-037-design) before use. This build has only run in emulation. IMS registration remains unverified.
+**[Probe 0.38](volte/probe/) opens a keypad for one manually confirmed LTE call.** Enter the second handset's full international number directly and tap **review**. This avoids switching to People. Any country is accepted, including roaming LTE. Check roaming and international rates before pressing **Call**. The usual Phone controls may be absent and automatic hang-up may fail. [Read the limits](volte/analysis.md#probe-038-design) before use. This version has only run in emulation.
 
 - [Build and run the WP8.1 Lumia 925 probe](volte/probe/)
 - [Findings and limitations](volte/analysis.md)

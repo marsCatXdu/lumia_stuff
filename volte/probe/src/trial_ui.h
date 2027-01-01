@@ -1,5 +1,8 @@
 #ifndef LUMIA_TRIAL_UI_H
 #define LUMIA_TRIAL_UI_H
+#if STATUS_PROBE == 38
+#include "pad_input.h"
+#endif
 /* WP8.1 WinRT ABI from the RM-892 Windows.winmd. Only the selected
  * phone value is requested. No address-book enumeration or clipboard. */
 static HR pick_number(Obj *dispatcher,U32 *stage) {
@@ -74,9 +77,26 @@ done:
 }
 
 static int offer(Obj *dispatcher) {
+#if STATUS_PROBE == 38
+    U32 mode=enter_number(dispatcher);
+    if (mode==PAD_CANCEL) return 0;
+    /* Never open People as an automatic side effect of graphics failure. */
+    if (mode==PAD_NONE && !choose(dispatcher,0)) return 0;
+    U32 stage=0;
+    HR rc=mode==PAD_REVIEW ? 0 : pick_number(dispatcher,&stage);
+    if (!settle(dispatcher,mode==PAD_REVIEW ? 7 : 15)) {
+        wipe_number(&app.trial);
+        return 0;
+    }
+    if (rc==1) {
+        add(L"No call. No number returned.\nUse the keypad.");
+        show(dispatcher,L"LTE test " LTE_VERSION);
+    }
+#else
     if (!choose(dispatcher,0)) return 0;
     U32 stage=0;
     HR rc=pick_number(dispatcher,&stage);
+#endif
     if (FAIL(rc)) {
         add(L"No call. Picker "); number(stage); add(L"\nError "); error_code(rc);
 #if STATUS_PROBE == 36
@@ -91,6 +111,17 @@ static int offer(Obj *dispatcher) {
         return 0;
     }
     app.trial.stamp=GetTickCount();
+#if STATUS_PROBE == 38
+    /* After consent, losing the foreground cancels the pending request.
+     * Time spent dismissing the dialog counts toward the five-second gate. */
+    for (U32 i=0;i<5;++i) {
+        Sleep(33);
+        if (FAIL(CALL(dispatcher,7,3)) || !visible()) {
+            wipe_number(&app.trial);
+            return 0;
+        }
+    }
+#endif
     app.trial.confirmed=1;
     return 1;
 }
@@ -119,6 +150,9 @@ static HR arm_end(Obj *dispatcher,EndBox *box) {
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     U32 status=UNKNOWN;
     if (!FAIL(rc)) rc=CALL(box->info,7,&status);
+#if STATUS_PROBE == 38
+    if (!FAIL(rc) && !visible()) rc=(HR)0x800704c7;
+#endif
     DROP(items); DROP(item); DROP(make); DROP(dialogs);
     WindowsDeleteString(label); WindowsDeleteString(title); WindowsDeleteString(body);
     return !FAIL(rc) && status ? (HR)0x800704c7 : rc;
