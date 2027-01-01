@@ -1,16 +1,33 @@
 # Lumia VoLTE research
 
+**Research stopped on 1 January 2027 at probe 0.41.** We did not establish a working VoLTE call. The last reported handset test was [0.40](analysis.md#probe-040-on-the-rm-892) on a Lumia 925 RM-892 running Windows Phone 8.1 (8.10.12393.890). The Lumia 920 and 1020 were part of the firmware comparison only.
+
 [Lumia 925 project history](history.md) · [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-**[Probe 0.41](probe/) adds one optional IMS registration attempt for the 925.** Check reads radio status. A separate warning offers **Try once** if the [0.40 conditions](analysis.md#probe-040-on-the-rm-892) recur. Turning off IMS test mode can affect calls or SMS and persist after reboot. The original value is unknown, so there is no verified undo. [Read the limits](analysis.md#probe-041-design). Registration on hardware remains unverified.
+## What we achieved
 
-[Probe 0.40](analysis.md#probe-040-on-the-rm-892) stopped before changing the modem. The direct query and Windows could not read IMS test mode. The LTE support flag was set, while registration and cellular voice service were still unknown. Repeating the same check cannot infer the original value. [Source and instructions](probe/).
+| Experiment | Result |
+|---|---|
+| [Firmware comparison](analysis.md#the-experiment) | We examined 12 factory images. In ARM emulation, the Snapdragon S4 client read all 37 entries in the 925’s IMS settings table. It rejected the newer 1520 and Mi 4 tables, ruling out a direct transplant with that client. |
+| [LTE data](analysis.md#probe-022-on-the-rm-892) | The phone could browse with Wi-Fi off. We found the active IPv4 session on channel 4.19, which explained why the first channel we queried appeared disconnected. |
+| [Separate data session](analysis.md#probe-027-on-the-rm-892) | The modem assigned a distinct IPv4 address to a temporary `ims` profile. We closed the session, removed the profile and verified the primary connection and default route. |
+| [IP voice call](analysis.md#probe-039-on-the-rm-892) | The modem acknowledged the dial request in 31 ms. The second phone never rang. The probe ended the attempt at its 15-second limit, before any conversation was observed. |
 
-[Probe 0.39](analysis.md#probe-039-on-the-rm-892) saw no alerting or conversation before its own timer ended the attempt. Further dialing is on hold. The new package has no dialer.
+## What was still missing for VoLTE
 
-The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
+1. **A usable IMS signaling path.** For a Windows IMS client, we needed a reachable carrier proxy (P-CSCF). [Repeated checks](analysis.md#probe-028-on-the-rm-892) found no matching Windows interface for the second address and no usable proxy in the modem replies. [Windows denied the profile write](analysis.md#probe-034-on-the-rm-892) before Connection Manager could try to connect. Whether the modem could handle signaling internally remained open.
+2. **IMS registration and cellular voice service.** The network advertised support for IMS voice. The modem’s registration and service queries both returned `Q3` (internal error), leaving both states unknown. We captured no carrier rejection.
+3. **A connected call with two-way audio.** Neither the [stock dialer](analysis.md#probe-035-on-the-rm-892) nor the direct modem test demonstrated ringing, an answered call on LTE or audio in both directions. We never isolated a single cause for the stalled setup.
+
+## Where testing stopped
+
+Probe 0.40 could not read the original IMS test-mode setting through either QMI or Windows. It sent no change. The [final 0.41 build](probe/) added a separately confirmed request to turn test mode off. **No handset result was reported for 0.41.** Its 488 offline tests covered the app and simulated modem responses. They could not establish whether the 925 would accept the change or register.
+
+The [experimental setting](analysis.md#probe-041-design) may persist after reboot and affect calls or SMS. With the original value unknown, there is no verified way to restore it.
 
 ## Replay the ARM experiment
+
+The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 
 From the repository root, on Linux with Python 3.12 and curl, run the following commands.
 

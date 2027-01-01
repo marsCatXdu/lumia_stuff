@@ -1,13 +1,15 @@
 # Lumia QMI Probe 0.41
 
-**IMS registration on the Lumia 925 RM-892, Windows Phone 8.1 ARM.** This unsigned experimental app can ask the modem to turn off IMS test mode. [0.40 stopped before sending a change](../analysis.md#probe-040-on-the-rm-892). If those conditions recur, 0.41 offers a separate **Try once** option. [Design and limits](../analysis.md#probe-041-design).
+**Development stopped at 0.41.** We could open a separate IPv4 session on the Lumia 925, but IMS registration, cellular voice service and two-way LTE audio remain unverified. No handset result was reported for 0.41. See the [project status](../README.md) and [test history](../history.md).
+
+This unsigned experimental app for the Lumia 925 RM-892 (Windows Phone 8.1 ARM) can ask the modem to turn off IMS test mode. [0.40 stopped before sending a change](../analysis.md#probe-040-on-the-rm-892). If those conditions recur, 0.41 offers a separate **Try once** option. [Design and limits](../analysis.md#probe-041-design).
 
 ## Run once
 
 1. Use an idle spare phone on LTE with Wi-Fi off. Extract the ZIP and use **Update** over USB. The optional [update.cmd](update.cmd) needs the WP8.1 SDK. Keep the existing installation and local data.
 2. Tap **Check**. This reads radio state. **Cancel** in the second dialog shows the readings without requesting a change.
 3. At **Confirm IMS change**, select **Try once** only if you accept that the original value is unknown and **there is no verified undo**. The change may persist after reboot, affect calls or SMS, or result in roaming charges. If the app instead reads a known 1, the existing **Register** option is available under its usual checks. Neither option places a call or sends a text.
-4. Keep the app open for about 30 seconds. A modem rejection can return much sooner. Share only the cropped result. No subscriber details or logs are needed.
+4. Keep the app open for about 30 seconds. A modem rejection can return much sooner. The result screen contains the status codes explained below.
 
 **After Try once.** An attempt is recorded before it is sent. Reopen with **Check** if interrupted. No retry or restore is available when the original value was unknown. Never clear app data or uninstall to retry. Doing so loses the record without undoing a modem change.
 
