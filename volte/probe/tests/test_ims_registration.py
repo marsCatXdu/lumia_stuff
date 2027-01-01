@@ -505,15 +505,68 @@ class RegistrationTests(unittest.TestCase):
             self.assertEqual(n, size)
             self.assertEqual(encode(radio.decode(33, 1, mid, wire, n)), wire)
 
-    def test_double_failure(self):
-        t = Simulated()
-        t.seen_mode = t.pre_reg = t.pre_voice = Q3
-        out = t.execute()
-        self.assertIn("Test Q3/F", out)
-        self.assertIn("IMSA Q3/Q3", out)
-        self.assertIn("No set", out)
-        self.assertNotIn(SET, t.trace)
-        self.assertFalse(t.storage)
+    def test_040_rm892(self):
+        expected = [
+            "IMS unknown  Exit 1",
+            "Gate mode unknown",
+            "Test Q3/F  R0",
+            "No set  LTE OK  Calls OK",
+            "IMSA Q3/Q3",
+            "Reg ?/?  Err ?",
+            "Voice ?  RAT ?",
+            "Domain 3  IMS 1",
+            "Rel 5/5",
+        ]
+        # Synthetic frames consistent with the display. This is not a
+        # packet capture. In particular, the support flag can be true
+        # when both IMSA replies are errors and no SET was submitted.
+        for cls in (Simulated, Original):
+            if cls is Original and not (Q_PATH.is_file() and DLL.is_file()):
+                continue
+            with self.subTest(model=cls.__name__):
+                t = cls()
+                t.serving = serving()
+                t.seen_mode = t.pre_reg = t.pre_voice = Q3
+                self.assertEqual(t.execute().splitlines(), expected)
+                self.assertEqual(t.trace, CHECK)
+                self.assertEqual(len(t.dm), 1)
+                self.assertFalse(t.storage)
+                if cls is Original:
+                    self.assertEqual([(s, m) for s, m, _ in t.frames], CHECK)
+
+    @unittest.skipUnless(S4.is_file() and CLIENT4.is_file(), "Prepare the 925 radio")
+    def test_040_driver_error_is_ambiguous(self):
+        # WMRil's item 7 F cannot tell Q3 from a successful GET missing
+        # the optional mode. An invalid command uses a different failure.
+        radio = Radio(CLIENT4)
+        for wire, expected in (
+            (Q3, 0x81000001),
+            (OK, 0x81000001),
+            (Q3 + tlv(19, b"\0"), 0x81000001),
+            (error(71), 0x81000005),
+        ):
+            with self.subTest(wire=wire):
+                decoded = radio.decode(18, 1, 0x26, wire, 280)
+                self.assertEqual(dm(S4, 7, response=decoded), ("err", expected))
+
+    @unittest.skipUnless(
+        all(f.is_file() for f in (S4, S800, CLIENT4, CLIENT8)), "Prepare both drivers"
+    )
+    def test_manager_ack_contains_no_backup(self):
+        # Both stock codecs use an optional one-byte settings result.
+        # Their decoded SET reply contains no previous mode.
+        for path, client in [(S4, CLIENT4), (S800, CLIENT8)]:
+            radio = Radio(client)
+            size, encode = codec(path, 33, 1, service=18)
+            self.assertEqual(size, 16)
+            for wire, expected in (
+                (OK, bytes(16)),
+                (Q3, word(1) + word(3) + bytes(8)),
+                (error(54) + tlv(16, b"\x01"), word(1) + word(54) + word(1) + word(1)),
+            ):
+                decoded = radio.decode(18, 1, 33, wire, size)
+                self.assertEqual(decoded, expected)
+                self.assertEqual(encode(decoded), wire)
 
     def test_explicit_set_rejection(self):
         t = Simulated()

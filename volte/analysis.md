@@ -1424,7 +1424,23 @@ The [Qualcomm settings definition](https://github.com/os-vector/wire-os/blob/f84
 
 **Evidence.** After an explicit rejection there is one immediate observation. Otherwise the worker samples registration and voice up to twelve times with two-second sleeps, stopping early on two consecutive registered cellular voice samples or a communication problem. A restore can stop at an unregistered Boolean. No second SET is sent. The last sample, earlier positive flags and latest nonzero registration error are separate. An acknowledged SET, an LTE support flag or an APN address alone cannot establish registration.
 
-The [ARM tests](probe/tests/test_ims_registration.py) intercept all I/O. They cover confirmation, loss of visibility, changed preconditions, malformed replies, a transient registration, a Windows-only read, local persistence, transport timeouts, explicit rejection and manual restoration. They also execute the original 925 client with virtual QMUX and check the 1520 registration and service response layouts. There is no hardware result for 0.40 yet.
+The [ARM tests](probe/tests/test_ims_registration.py) intercept all I/O. They cover confirmation, loss of visibility, changed preconditions, malformed replies, a transient registration, a Windows-only read, local persistence, transport timeouts, explicit rejection and manual restoration. They also execute the original 925 client with virtual QMUX and check the 1520 registration and service response layouts. The device result follows below.
+
+### Probe 0.40 on the RM-892
+
+**The registration command was never sent.** The [0.40 worker](https://github.com/marsCatXdu/lumia_stuff/blob/9041d85542b86c32e6f3288db19f77239311c619/volte/probe/src/ims_registration.c) stopped at the original-value check. The [screen replay](probe/tests/test_ims_registration.py) recreates all nine lines with simulated replies through both the test client and the factory 925 client. These are compatible fixtures. The phone did not supply a packet capture.
+
+| Evidence | Interpretation |
+|---|---|
+| Test Q3/F | Direct registration manager GET returned a result-only internal error. Windows item 7 returned phone failure. The original test-mode value remains unknown. Both reads ultimately use the same IMS settings request. |
+| IMSA Q3/Q3 | Neither registration nor voice service status was available. There is no SIP result to interpret. |
+| Domain 3 IMS 1 | The [3GPP voice domain](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.NasLteVoiceDomain.html) and the separate IMS voice support flag match 0.2. Neither establishes registration. |
+| LTE OK, Calls OK, R0 | Attached on LTE with an empty call list. The NAS roaming indication alone does not establish billing conditions. |
+| No set, Rel 5/5, Exit 1 | All five direct clients released. The run left no attempt record. |
+
+The original 925 decoder and Windows item 7 handler map both a Q3 reply and a successful GET missing the optional mode field to `0x81000001` (F). A Q3 with an extra zero mode byte also returns F. A synthetic invalid-command result returns `0x81000005` instead. The Windows result alone cannot identify which modem reply it received. No safe restore value can be inferred from F.
+
+**What can be restored?** Both drivers can express either Boolean value. Their 16-byte decoded SET response contains the standard result and an optional settings result. The [response definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_settings_v01.h#L475-L494) provides no original-value field. Reading 0 after setting 0 could mean either that the original was already 0 or that it changed from 1. Sending 1 would be a new decision to inhibit IMS registration. No test has established whether reboot restores this particular 925 setting.
 
 ### Independent cross-check
 

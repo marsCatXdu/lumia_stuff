@@ -2,7 +2,7 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-**[Probe 0.40](probe/) can request IMS registration on an idle Lumia 925.** Start with Check. A separate confirmation lets the 925 disable its own IMS test mode when two checks establish the original value. This can affect service and persist after reboot. [Read the conditions and limits](analysis.md#probe-040-design). The ARM tests use simulated modem replies. Registration on the phone remains unverified.
+**[Probe 0.40](analysis.md#probe-040-on-the-rm-892) stopped before changing the modem.** The direct query and Windows could not read IMS test mode. The LTE support flag was set, while registration and cellular voice service were still unknown. Repeating the same check cannot infer the original value. [Source and instructions](probe/).
 
 [Probe 0.39](analysis.md#probe-039-on-the-rm-892) saw no alerting or conversation before its own timer ended the attempt. Further dialing is on hold. The new package has no dialer.
 

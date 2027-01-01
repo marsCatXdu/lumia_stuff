@@ -6,7 +6,7 @@ Experiments and development tools for older Nokia Lumia phones.
 
 Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE) work on Snapdragon S4 devices? The first tests cover twelve Windows Phone 8.1 firmware images and two Qualcomm client libraries running under ARM emulation.
 
-**[Probe 0.40](volte/probe/) can request IMS registration on an idle Lumia 925.** Start with Check. A separate confirmation lets the 925 disable its own IMS test mode when two checks establish the original value. This can affect service and persist after reboot. [Read the conditions and limits](volte/analysis.md#probe-040-design). The ARM tests use simulated modem replies. Registration on the phone remains unverified.
+**[Probe 0.40](volte/analysis.md#probe-040-on-the-rm-892) stopped before changing the modem.** The direct query and Windows could not read IMS test mode. The LTE support flag was set, while registration and cellular voice service were still unknown. Repeating the same check cannot infer the original value. [Source and instructions](volte/probe/).
 
 [Probe 0.39](volte/analysis.md#probe-039-on-the-rm-892) saw no alerting or conversation before its own timer ended the attempt. Further dialing is on hold. The new package has no dialer.
 
