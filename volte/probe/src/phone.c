@@ -117,7 +117,30 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 31
+#if STATUS_PROBE == 32
+static void local_result(U32 rc) {
+    if (rc==UNKNOWN) add(L"-");
+    else if (!rc) add(L"OK");
+    else { add(L"E"); number(rc); }
+}
+static void format_status(void) {
+    const HostPath *s=&app.path;
+    add(L"Host path  Exit "); number(app.exit_code);
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(L"\nQMI loader E"); number(app.loader_error); return;
+    }
+    add(L"\nWDS "); outcomes(&s->runtime,1); add(L"  P1 "); local_result(s->p1);
+    add(L"\nIP tables "); local_result(s->tables);
+    add(L"\nPairs "); number(s->pairs); add(L"  Idle "); number(s->idle);
+    add(L"\nWWAN "); local_result(s->list); add(L"  N "); number(s->count);
+    add(L"\nMapped "); number(s->mapped); add(L"  Live "); number(s->live);
+    add(L"\nUDP P1 IF "); local_result(s->primary_if);
+    add(L"\nP1 bind "); local_result(s->bind);
+    add(L"\nSpare IF "); local_result(s->spare_if);
+    add(L"\nClose "); local_result(s->close); add(L"  Rel ");
+    number(s->released); add(L"/"); number(s->opened);
+}
+#elif STATUS_PROBE == 31
 static void pair_check(U32 n) {
     if (n==UNKNOWN) add(L"-");
     else add(n ? L"OK" : L"fail");
@@ -1181,7 +1204,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 31
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 32
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -1190,7 +1213,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 31
+#if STATUS_PROBE == 32
+    const Wide *caption=L"Local path check 0.32";
+    if (!FAIL(rc)) rc=string(L"RM-892 on LTE with Wi-Fi off. Start reads modem and Windows link "
+        L"status and tests local UDP sockets. No packets sent, profile changes, connection "
+        L"requests or calls. Only counts and status are reported.",&text);
+#elif STATUS_PROBE == 31
     const Wide *caption=L"Two IMS profiles 0.31";
     if (!FAIL(rc)) rc=string(L"Spare RM-892 on home LTE only. Start requests two temporary modem profiles "
         L"for ims, checks both and tries to remove them. No connection or call. "
@@ -1335,7 +1363,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 31
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 32
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1350,7 +1378,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 31
+#if STATUS_PROBE == 32
+        rc=show(dispatcher,L"Lumia QMI Probe 0.32");
+#elif STATUS_PROBE == 31
         rc=show(dispatcher,L"Lumia QMI Probe 0.31");
 #elif STATUS_PROBE == 30
         rc=show(dispatcher,L"Lumia QMI Probe 0.30");

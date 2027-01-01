@@ -1182,6 +1182,50 @@ This rules out treating a successful stock Add as process-local. A future live d
 
 **Decision rule.** A clean pair would establish the staging prerequisite. It would still leave the stock fallback branch reachable on a read failure. Continue offline with a data path that can stop on lookup failure, validate a Windows interface distinct from P1 and independently establish a proxy discovery method. This test does not attempt IMS registration or establish voice support.
 
+### Probe 0.31 on the RM-892
+
+**Both temporary IPv4 `ims` profiles coexisted.** The [0.31 app](https://github.com/marsCatXdu/lumia_stuff/tree/b17c09162c4264d431f1fd0106623c0442b5a855/volte/probe) reported Exit 0. The [paired regression](probe/tests/test_paired.py) reproduces the result with invented indices and contents.
+
+| Handset result | What passed |
+|---|---|
+| Gate OK, Read 17/17 | Each channel passed the original five type 0 and twelve type 1 profile checks. |
+| 3GPP OK, 3GPP2 OK | Both creations returned success. The two indices belong to separate namespaces. |
+| 1.16 and 4.19 both A/B OK/OK | Both channels could verify both labeled IPv4 profiles while the pair existed. |
+| Drop B OK, A OK, Lists OK | Both deletion requests succeeded and the final profile index sets matched the starting sets on both channels. |
+| P1 OK, Route OK, Release 36/36 | Ordinary data and default route checks passed. All opened QMI clients reported release success. |
+
+This verifies the modem side of staging. The test never requested a data session. It cannot establish that Windows would select the pair, that the original profile contents were byte-identical or that browsing continued uninterrupted.
+
+### Where the fallback indices come from
+
+The [adapter replay](probe/tests/test_adapter_slots.py) follows the initialization sequence in the pinned RM-892 `qcmbb8960.sys`. The code at RVAs 0xF728 and 0xF794 calls 0x25260 twice. Each WDS Create (0x27) is intercepted, encoded with the stock library and completed with a synthetic response through the driver decoder. The requests contain the literal placeholder `APN`.
+
+| Profile family | Request fields | Cached index relative to adapter |
+|---|---|---|
+| 3GPP | Type 0, PDP 3, TLV 0x8F = 0 | +0x8841 |
+| 3GPP2 | Type 1, PDN 2, TLV 0xA8 = 3, TLV 0x8F = 0 | +0x8842 |
+
+Both requests ask for nonpersistence. The returned index goes through +0x883E, which ends at 255. We retained the two cached values for the [activation replay](probe/tests/test_activation.py) and varied the assigned indices. With LTE and an inactive row, a failed profile lookup for one family made the first proposed Modify (0x28) follow that family's startup allocation. When the second allocation failed with Q3 and the second lookup missed, the proposed index was 255. The harness stops at the request boundary. There is no evidence that a modem accepts this sentinel.
+
+The normal replay targets a driver-created placeholder. We cannot verify ownership or freshness of a cached index on the phone from these traces. The [Windows save path](#saving-a-cellular-connection-in-windows) can also outlive the app. No Windows configuration or activation call is included in 0.32.
+
+### Windows cellular adapter identities
+
+**An enumeration position cannot establish a WDS channel.** The [two-VM test](probe/tests/test_wwan_list.py) executes the factory `NDISUIO.SYS` dispatcher at 0xA134 with a synthetic device list. Its WWAN branch at 0xAE0C calls 0x4BEC for control 0x12C800. A zero-input query with a 16 KiB output buffer returns a 32-bit count, arrays of 32-bit offsets and byte lengths, and terminated UTF-16 device names of the form `\Device\{GUID}`.
+
+A separate VM runs the factory `CmCspWwan.dll` consumer at 0x2A55C with those bytes. The count at +0x98 and 72-byte rows at +0xA0 contain the deduplicated list, with the GUID at row +0x20. The path through 0x2C848 uses `ConvertInterfaceGuidToLuid`. Permuting the input changes row order. Repeated identities merge. Device I/O, kernel synchronization, registry state, power operations and OS conversions are modeled. This test checks the serialization and parsing contract only. The input manifest pins the two additional [factory files](replay/inputs.json) for the driver and Winsock export checks.
+
+### Probe 0.32 design
+
+[0.27](#probe-027-on-the-rm-892) and [0.28](#probe-028-on-the-rm-892) saw the ordinary LTE address on Windows and no corresponding address for the second modem session. The next test asks whether the app can identify the Windows interfaces and select one locally before any further activation attempt.
+
+1. The [WDS reader](probe/src/links.c) queries status (0x22) on four channels and runtime settings (0x2D, mask 0x19D01) on connected channels. The [local path test](probe/src/host_path.c) requires the 1/1/1/2 pattern with IPv4 profile 1 on 4.19 and successful releases. It compares that address in memory against a preferred, valid Windows unicast entry on the unique up cellular IPv4 default. Both the interface index and LUID must agree.
+2. Use the [interface](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_row2) and [stack](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_ifstack_row) tables to look for four distinct cellular pairs. Require both rows up on the primary pair and both rows down or lower-layer-down with no active IPv4 default on the other three. Choose the corresponding layer of one idle pair. The snapshots are sequential and can race with a change in service.
+3. Open a shared `WwanProt` handle with the read and write access bits required by the list control. Submit only the no-input list query and close the handle immediately. Reject malformed or repeated identities. Resolve each GUID to a LUID and cross-check the corresponding row's GUID. A complete map requires one device per pair and one match on the primary pair. If access is denied, the independently validated IP tables can still support the local socket checks.
+4. On an unconnected IPv4 UDP socket, set and read back [IP_UNICAST_IF](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-ip-socket-options) with the P1 interface index in network byte order. Separately try binding the ordinary address on port zero, even if the option failed. Verify the exact local address and assigned port with `getsockname`. Close the socket. On a fresh unbound socket try only the interface option with the spare index. Close it. No peer, send, route change or connection acquisition is involved.
+
+The [ARM app tests](probe/tests/test_host_path.py) include the original QMI client and a list serialized by the original driver, simulated modem replies, Windows tables and Winsock calls. The app reports only counts and status. **Even a full pass would show local option acceptance only.** A failure on a down interface leaves behavior after activation open. A pass still needs a distinct Windows address after activation, independent evidence of the path to an IMS proxy and actual registration before testing voice.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

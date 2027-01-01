@@ -43,7 +43,7 @@ def factory():
 
 
 class Trial:
-    variant = ""
+    variant = "Paired"
     budget = 32_000_000
     frame_sizes = (7, 11, 12, 14, *(7 + len(x) for x in CREATE))
 

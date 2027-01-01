@@ -317,5 +317,29 @@
       ]
     ],
     "sha256": "040797f1a1ed46ef3e21cc3ae97438ddc5928bd46f840d0fa49512ba8f8072ea"
+  },
+  "925sg/NDISUIO.SYS": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        885882880,
+        69632
+      ]
+    ],
+    "sha256": "5d615d2aade85034a3d96e70515fbcf54daa2b522c4d8801f2be563b9f9c8588"
+  },
+  "925sg/WS2_32.DLL": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        1615740928,
+        294392
+      ]
+    ],
+    "sha256": "9fb68f0321620c8a9e33a64452d166af1f0a61366484df15dc2960351260af5d"
   }
 }
