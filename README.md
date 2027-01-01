@@ -12,6 +12,7 @@ Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M
 
 [Probe 0.39](volte/analysis.md#probe-039-on-the-rm-892) saw no alerting or conversation before its own timer ended the attempt. Further dialing is on hold. The new package has no dialer.
 
+- [Lumia 925 VoLTE project history, probes 0.1–0.41](volte/history.md)
 - [Build and run the WP8.1 Lumia 925 probe](volte/probe/)
 - [Findings and limitations](volte/analysis.md)
 - [Replay the ARM tests](volte/README.md#replay-the-arm-experiment)

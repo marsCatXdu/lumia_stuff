@@ -1,6 +1,6 @@
 # Lumia VoLTE research
 
-[Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
+[Lumia 925 project history](history.md) · [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
 **[Probe 0.41](probe/) adds one optional IMS registration attempt for the 925.** Check reads radio status. A separate warning offers **Try once** if the [0.40 conditions](analysis.md#probe-040-on-the-rm-892) recur. Turning off IMS test mode can affect calls or SMS and persist after reboot. The original value is unknown, so there is no verified undo. [Read the limits](analysis.md#probe-041-design). Registration on hardware remains unverified.
 
