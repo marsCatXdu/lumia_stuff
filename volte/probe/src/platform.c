@@ -105,8 +105,8 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 36
-    write_line("LumiaQmiProbe 0.36 | manual LTE call | status only");
+#if STATUS_PROBE >= 36
+    write_line("LumiaQmiProbe " LTE_VERSION " | manual LTE call | status only");
     Client api;
     if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;
     else run->exit_code=try_lte_call(&api,write_line,&run->trial);

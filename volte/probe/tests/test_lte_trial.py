@@ -46,7 +46,8 @@ def serving(reg=1, home=1, rat=8, mcc=525):
 
 
 class Driver:
-    variant = ""
+    variant = "LteTrial"
+    expected_display = DISPLAY
     budget = 24_000_000
     frame_sizes = (7, 11, 43)
 
@@ -58,6 +59,7 @@ class Driver:
         self.config = []
         self.closed = False
         self.pick = LOCAL
+        self.expected_bodies = REQUESTS
         self.clock = 0
         self.reads = 0
         self.end_at = None
@@ -176,7 +178,7 @@ class Driver:
             ]
             assert self.config == ["Dialog.10", "Dialog.12"]
             if not first:
-                assert DISPLAY in self.dialogs[1]
+                assert self.expected_display in self.dialogs[1]
                 if self.case == "unknown":
                     return give(b, "Command")
                 if self.case == "ui-fail":
@@ -249,7 +251,7 @@ class Sim(Driver, Phone):
         if name == "qmi_client_send_raw_msg_sync":
             key = (a - 1000, b)
             assert p[1] == 16384 and p[3] in (1000, 2000, 5000)
-            assert bytes(self.u.mem_read(c, d)) == REQUESTS[key]
+            assert bytes(self.u.mem_read(c, d)) == self.expected_bodies[key]
             if key == DIAL:
                 self.dial_ptr = c
             if self.raw:
@@ -289,7 +291,7 @@ class Original(Driver, Factory):
         self.setup()
 
     def expected(self, sid, msg):
-        return REQUESTS[sid, msg]
+        return self.expected_bodies[sid, msg]
 
     def respond(self, sid, msg, req):
         return self.answer_for((sid, msg))

@@ -2,7 +2,7 @@
 #define LUMIA_TRIAL_UI_H
 /* WP8.1 WinRT ABI from the RM-892 Windows.winmd. Only the selected
  * phone value is requested. No address-book enumeration or clipboard. */
-static HR pick_mobile(Obj *dispatcher,U32 *stage) {
+static HR pick_number(Obj *dispatcher,U32 *stage) {
     static const Guid activate={0x35,0,0,{0xc0,0,0,0,0,0,0,0x46}};
     static const Guid picker2={0xb35011cf,0x5cef,0x4d24,{0xaa,0x0c,0x34,0x0c,0x52,0x08,0x72,0x5d}};
     static const Guid contact2={0xf312f365,0xbb77,0x4c94,{0x80,0x2d,0x83,0x28,0xce,0xe4,0x0c,0x08}};
@@ -76,11 +76,15 @@ done:
 static int offer(Obj *dispatcher) {
     if (!choose(dispatcher,0)) return 0;
     U32 stage=0;
-    HR rc=pick_mobile(dispatcher,&stage);
+    HR rc=pick_number(dispatcher,&stage);
     if (FAIL(rc)) {
         add(L"No call. Picker "); number(stage); add(L"\nError "); error_code(rc);
+#if STATUS_PROBE == 36
         if (stage==5) add(L"\nSelect a single SG mobile\nnumber starting 8 or 9,\nexcluding 99.");
-        show(dispatcher,L"LTE test 0.36");
+#else
+        if (stage==5) add(L"\nChoose one number with\n7 to 15 digits. For calls\nabroad use + and country\ncode. No (0) or extensions.");
+#endif
+        show(dispatcher,L"LTE test " LTE_VERSION);
     }
     if (rc || stage || !choose(dispatcher,1)) {
         wipe_number(&app.trial);

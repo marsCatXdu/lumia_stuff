@@ -1344,6 +1344,16 @@ The [state](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.
 
 [ARM tests](probe/tests/test_lte_trial.py) run the UI and worker with artificial contacts and simulated radio replies. They include both factory encoders and decoders, the 925 QCCI and QMUX components with intercepted device access, manual End between reads, timer expiry, stale confirmation, cancellation, no service, changed identity, lost replies and an uncleared call. No handset, working audio path or carrier acceptance is implied.
 
+### Probe 0.37 design
+
+**The destination can be international.** The Singapore mobile restriction in [0.36](#probe-036-design) came from the test app. It supplied `+65` and used a fixed eleven-byte dial string. No handset result established that the modem needed either restriction. The serving-network check is independent and still requires non-roaming LTE on MCC 525.
+
+The [picker and request builder](probe/src/lte_trial.c) accept one number with 7 to 15 digits and an optional leading `+`. The seven-digit floor is an app choice to exclude short codes. The ceiling follows [ITU-T E.164](https://www.itu.int/rec/T-REC-E.164/en). For international destinations use the complete international number with a leading `+` and a nonzero first digit. Bare digits remain as entered, including a single leading zero. The parser strips common formatting, rejects a leading `00`, an ambiguous `(0)`, extensions and dial commands, and does not check allocation, ownership, tariffs or carrier routing.
+
+The confirmation displays the complete string passed to VOICE. Its first TLV counts bytes including any plus sign and excludes the terminator. The voice type, LTE service and bidirectional audio fields follow immediately, without padding. The [same one-call and End controls](#probe-036-design) still apply. There is no retry or fallback request by the app. A rejection on an international route alone cannot establish whether IMS is available.
+
+The [ARM tests](probe/tests/test_destinations.py) use synthetic contacts. They compare the displayed destination with the outgoing bytes, exercise both factory codecs and the 925 client with intercepted transport, and check cancellation, invalid input, single submission, manual End and timer expiry. These checks cannot establish carrier acceptance or audio.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

@@ -1,4 +1,4 @@
-/* One user-confirmed ordinary mobile voice request, with the per-call LTE
+/* One user-confirmed ordinary voice request, with the per-call LTE
  * service and TX/RX audio fields from the RM-937 comparison. No CM, IMS
  * settings, data session, registration, retry or persistent radio setting. */
 #include "call_reader.h"
@@ -10,6 +10,7 @@ void wipe_number(LteTrial *t) {
     erase(t->number,sizeof(t->number));
     t->confirmed=0;
 }
+#if STATUS_PROBE == 36
 static int mobile(const Byte *s) {
     if (s[0]!='+' || s[1]!='6' || s[2]!='5' || s[11]) return 0;
     if (s[3]!='8' && (s[3]!='9' || s[4]=='9')) return 0;
@@ -39,6 +40,49 @@ int select_number(LteTrial *t,const U16 *p,U32 length) {
     erase(tmp,sizeof(tmp));
     return ok;
 }
+#else
+/* Return the exact QMI byte count, excluding the terminator. The lower
+ * bound is an app policy to exclude short codes. No country is inferred. */
+static U32 destination_length(const Byte *s) {
+    U32 first=s[0]=='+',i=first;
+    if (s[first]=='0' && (first || s[1]=='0')) return 0;
+    while (i<MAX_DEST && s[i]) {
+        if (s[i]<'0' || s[i]>'9') return 0;
+        ++i;
+    }
+    return !s[i] && i-first>=7 && i-first<=MAX_DIGITS ? i : 0;
+}
+
+/* Strip visual separators only. Never guess whether a parenthesized
+ * trunk zero should be dialed, or translate a carrier's access prefix. */
+int select_number(LteTrial *t,const U16 *p,U32 length) {
+    wipe_number(t);
+    if (!p || length<7 || length>64) return 0;
+    U32 used=0,group=UNKNOWN;
+    for (U32 k=0;k<length;++k) {
+        U32 c=p[k];
+        if (c==' ' || c==0xa0 || c==0x2009 || c==0x202f) continue;
+        if (c=='-' || c=='.' || c==0x2010 || c==0x2011) {
+            if (!used || t->number[used-1]=='+') goto bad;
+            continue;
+        }
+        if (c=='(' && group==UNKNOWN) { group=used; continue; }
+        if (c==')' && group!=UNKNOWN && used>group) {
+            if (used==group+1 && t->number[group]=='0') goto bad;
+            group=UNKNOWN;
+            continue;
+        }
+        if (used>=MAX_DEST) goto bad;
+        if (c=='+' && !used && group==UNKNOWN) t->number[used++]='+';
+        else if (c>='0' && c<='9') t->number[used++]=(Byte)c;
+        else goto bad;
+    }
+    if (group==UNKNOWN && destination_length(t->number)) return 1;
+bad:
+    wipe_number(t);
+    return 0;
+}
+#endif
 
 typedef struct {
     const Client *api;
@@ -217,19 +261,32 @@ static void attempt(Job *j) {
     }
     /* The dialer uses the same local destination shown at confirmation.
      * Type=ordinary voice, service=LTE, audio=TX and RX. */
-    Byte data[36]={1,11,0};
     static const Byte tail[]={16,1,0,0,22,4,0,6,0,0,0,24,8,0,3,0,0,0,0,0,0,0};
+#if STATUS_PROBE == 36
+    Byte data[36]={1,11,0};
     _Static_assert(sizeof(data)==3+11+sizeof(tail),"dial body");
     t->gate=L"confirmation";
     if (t->confirmed!=1 || !mobile(t->number) || GetTickCount()-t->stamp>5000 ||
         READ(t->watch.finish)) return;
     for (U32 k=0;k<11;++k) data[3+k]=t->number[k];
     for (U32 k=0;k<sizeof(tail);++k) data[14+k]=tail[k];
+    U32 size=sizeof(data);
+#else
+    U32 len=destination_length(t->number);
+    t->gate=L"confirmation";
+    if (t->confirmed!=1 || !len || GetTickCount()-t->stamp>5000 ||
+        READ(t->watch.finish)) return;
+    Byte data[3+MAX_DEST+sizeof(tail)];
+    data[0]=1; data[1]=(Byte)len; data[2]=0;
+    for (U32 k=0;k<len;++k) data[3+k]=t->number[k];
+    for (U32 k=0;k<sizeof(tail);++k) data[3+len+k]=tail[k];
+    U32 size=3+len+sizeof(tail);
+#endif
     wipe_number(t);
     t->gate=L"OK";
     j->start=GetTickCount();
     t->requested=1;
-    control(j,0x20,j->h,data,sizeof(data),&t->dial);
+    control(j,0x20,j->h,data,size,&t->dial);
     t->ms=GetTickCount()-j->start;
     erase(reply,sizeof(reply));
     observe(j);

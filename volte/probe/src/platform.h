@@ -33,7 +33,7 @@ typedef struct {
 #if STATUS_PROBE == 7 || STATUS_PROBE == 8 || STATUS_PROBE == 17 || STATUS_PROBE == 18
 #include "catalog.h"
 #endif
-#if STATUS_PROBE == 36
+#if STATUS_PROBE >= 36
 #include "lte_trial.h"
 #elif STATUS_PROBE == 35
 #include "call_watch.h"
@@ -82,7 +82,7 @@ typedef struct {
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 36
+#if STATUS_PROBE >= 36
     LteTrial trial;
 #elif STATUS_PROBE == 35
     CallWatch watch;

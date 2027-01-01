@@ -1,14 +1,14 @@
-# Lumia QMI Probe 0.36
+# Lumia QMI Probe 0.37
 
 **Live, manually confirmed LTE call test on a spare Lumia 925 RM-892.** The [stock dialer attempt](../analysis.md#probe-035-on-the-rm-892) never rang the second handset. This version asks the modem for LTE service and bidirectional audio on one ordinary outgoing call. It does not provision IMS, change an APN, establish registration or guarantee which service the modem uses.
 
-**This is an unsigned WP8.1 ARM experiment tested only in emulation.** The call can incur charges, including voicemail. The usual Phone screen, hang-up controls and audio routing may be absent. Keep both handsets available. The app attempts to end an active, verified call after about 15 seconds. Suspension, an uncertain call ID or a lost reply can prevent this. Closing the app does not end a call.
+**This is an unsigned WP8.1 ARM experiment tested only in emulation.** The call can incur charges, including international calls and voicemail. The usual Phone screen, hang-up controls and audio routing may be absent. Keep both handsets available. The app attempts to end an active, verified call after about 15 seconds. Suspension, an uncertain call ID or a lost reply can prevent this. Closing the app does not end a call.
 
 ## One manual attempt
 
-1. Use the spare 925 on home LTE in Singapore with Wi-Fi off. Verify ordinary mobile data and no other calls. Have your own second phone next to you. Save its number as a contact with one mobile number. The app accepts eight digits starting with 8 or 9, excluding 99, with an optional +65 prefix.
-2. Close 0.35. Extract the ZIP on the PC. Choose **Update** in your usual USB deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) needs the WP8.1 SDK.
-3. In 0.36 tap **Choose**. Pick the contact. Check the entire +65 number on the separate confirmation screen. Tap **Call** only for your own second handset. Cancel and Back at confirmation exit without dialing. Do not place a separate call in Phone.
+1. Use a spare 925 on home LTE in Singapore with Wi-Fi off, working data and no other call. Keep your own second phone beside you. Save it in People as a contact with one number. **For any foreign destination use `+` followed by the country code and the rest of its international number.** Check your international rates before testing.
+2. Close the old probe. Extract the ZIP on the PC. Choose **Update** in your usual USB deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) needs the WP8.1 SDK.
+3. In 0.37 tap **Choose** and pick that contact. Verify every digit on the confirmation screen. The app uses the displayed number exactly. It accepts 7 to 15 digits and strips common separators. It does not add `+65` or any other prefix to bare numbers. Use `+` for international dialing. Avoid `00`, optional `(0)`, extensions and service codes. Tap **Call** only for your own second phone. Cancel and Back exit without dialing. Do not place another call in Phone.
 4. Stay in the app. If the other phone rings, answer briefly, check both audio directions and hang up. **End** requests a stop and can show results. If needed, decline or hang up from the second phone. Verify both phones are idle.
 5. **CHECK CALL**, an interrupted run or a missing result means check the handsets immediately. End any remaining test call. Do not retry. Share only the final result, cropped to exclude any phone banner, and whether ringing, answer and audio worked. Keep picker, confirmation and logs private. The app excludes numbers from reports. The operating system or network may still keep call records.
 
@@ -25,7 +25,7 @@
 | Events / Bad / Mix | Valid notifications, failed or malformed reads or notifications, and ambiguous or unrelated observations. |
 | Rel / Gap | Released and opened clients, then longest post-dial poll interval in milliseconds. |
 
-**Exit 0** indicates observed IP voice conversation on LTE with the final checks passed. Audio needs human confirmation. **1** stops before dialing. **2** means modem rejection. **3** means no confirmed IP voice conversation on LTE. **4** means call state, identity or cleanup requires manual checking. **10/11/15** identify library, export or report errors. A question mark means unavailable. Q is a modem error and T is a transport error. See the [design and limitations](../analysis.md#probe-036-design).
+**Exit 0** indicates observed IP voice conversation on LTE with the final checks passed. Audio needs human confirmation. **1** stops before dialing. **2** means modem rejection. **3** means no confirmed IP voice conversation on LTE. **4** means call state, identity or cleanup requires manual checking. **10/11/15** identify library, export or report errors. A question mark means unavailable. Q is a modem error and T is a transport error. See the [design and limitations](../analysis.md#probe-037-design).
 
 ## Build and test
 
@@ -42,7 +42,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.36 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath, SocketOrder, Managed and CallWatch are regression targets for 0.3 through 0.35.
+Only 0.37 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath, SocketOrder, Managed, CallWatch and LteTrial are regression targets for 0.3 through 0.36.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -93,3 +93,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.35 tests](tests/test_call_watch.py) check outgoing call records, early failure, missed samples, mixed calls, malformed lists and cleanup. The factory path includes a synthetic incoming status indication through the original QCCI client, plus independent decoding of both event and response records. [UI tests](tests/test_call_handoff.py) check the Ready and Results controls between polls.
 
 [0.36 tests](tests/test_lte_trial.py) exercise the ARM picker and confirmation screens, home-network check, call and End control, identity changes and lost replies. The factory tests compare both radio codecs with the synthetic call fixtures and run the 925 client with all real device access replaced by in-memory test doubles.
+
+[0.37 tests](tests/test_destinations.py) compare the confirmation and dial payload at variable lengths, test formatting and invalid inputs, check privacy and call controls, and exercise both factory codecs and intercepted QCCI transport.
