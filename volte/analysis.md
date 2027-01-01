@@ -1056,6 +1056,57 @@ The [wire change](probe/src/session_fields.c) is the temporary 3GPP profile [PDP
 The [APN field description](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L1355-L1369) says the inline APN is ignored when a 3GPP profile is supplied. Keep that field fixed. The app makes no CM activation, existing profile edit, route change or SIP request. The three measurements and cleanup rules remain unchanged. The Windows address check may still show no match for P6.
 
 **Decision rule.** A checked P6 with three valid reads establishes the profile prerequisite even if Exit 3 repeats. If proxy information stays absent, stop varying Start parameters and delay. Work offline on how the Windows provider chooses a separate adapter and on the unresolved proxy discovery path. A proxy candidate still needs a usable host data path. No result here proves IMS registration or VoLTE.
+
+### Probe 0.28 on the RM-892
+
+**The modem accepted the IPv4-only profile. The address still did not appear in the sampled Windows table.** [0.28](https://github.com/marsCatXdu/lumia_stuff/tree/d448bcf2a6ba86de6c99dc8e735117a5b35d131a/volte/probe) passed both profile checks before Start. The reported start time was 281 ms. All three samples completed over an observation window of 4,062 ms. The [screen regression](probe/tests/test_ipv4_only.py) reconstructs the display from synthetic inputs.
+
+| Observation | Interpretation |
+|---|---|
+| Win P1 111 P6 000, Eq 000 | P1 differed from P6 at each sample. Only P1 matched the Windows check. The screen cannot show whether either address varied over time. |
+| PCO 111, IM 000 | The P-CSCF via PCO request flag stayed set. The runtime IM CN flag stayed clear. |
+| Proxy4 0/0/0, N 0/0/0, V6 ?/?/? | Both IPv4 and name lists were empty. No IPv6 list was reported. |
+| IMSA Q3/Q3 | Neither status query succeeded. Registration and voice availability remain unknown. |
+| Exit 3, Stop OK, Down 1, Drop OK, List 1, P1 OK, Route OK, Rel OK | The runtime criteria failed. The teardown and sampled primary checks passed. Web access after the run was not measured by the app. |
+
+The earlier dual-stack result and this IPv4-only result agree on all three samples. Further direct Start variations are on hold. Two problems remain independent. Windows needs an interface usable by the application. IMS also needs a usable proxy and registration path. Nothing here identifies a carrier rejection or establishes an IMS voice bearer.
+
+### How Windows chooses a WWAN device
+
+The [provider replay](probe/tests/test_activation.py) runs the original RM-892 **CmCspWwan.dll** at RVAs 0x1E130, 0x2A448 and 0x2A4D0 with a synthetic device pool. In the allocation path at 0x1D0D6 the caller passes 1. A caller passing 0 can retrieve an existing reference without reserving a new one.
+
+1. If the connection already holds a pointer at +0x2C, the provider returns it. Changing a connection's APN would give no assurance that the provider would pick a spare.
+2. On an unassigned connection, the picker walks the table at pool +0xA0, stride 0x48, count at +0x98. It chooses the first row with +0 clear, +0x30 nonzero, +0x34 equal to the connection's key at +0xC20 and +0x38 equal to 1. Under the pool lock it sets +0 to 1. The original release helper clears that field.
+3. If no row qualifies, the wrapper requests a refresh and tries once more. In the all-busy case the second scan returned null and the original reservations remained intact. A modeled refresh that made a matching row eligible let the second scan succeed.
+
+The test models the critical sections and refresh action and skips name conversion. These are provider-local rows. The tests do not establish the mapping from a live row to a particular QMUX transport. An idle WDS link alone does not establish that the provider can reserve it. A future activation needs a distinct connection object and a verified spare.
+
+### Why a matching P6 is insufficient
+
+**The stock LTE path can prepare a write to a second profile family even with an exact P6 match.** The [activation replay](probe/tests/test_activation.py) replaces the earlier forced reuse branch with a synthetic WDS 0x6B response. It runs the driver's own wire decoder, response handlers, both profile searches and command builders. The first Start or Modify is intercepted before the driver queue runs. All slot numbers and responses below are synthetic.
+
+| Inputs to the pinned miniport | First proposed command |
+|---|---|
+| P6 missing, unreadable or dual-stack for Windows IPv4 | WDS 0x28 Modify, type 0, cached 3GPP fallback |
+| P6 matches. Type 1 list empty, only a placeholder, wrong family, different case, disabled or settings read fails | WDS 0x28 Modify, type 1, cached 3GPP2 fallback |
+| P6 matches. Type 1 also contains an eligible exact match | WDS 0x20 Start, IPv4, 0x31 selects P6 and 0x32 selects the matching type 1 row |
+| Both match but a peer already owns the requested connection ID | The driver returns 0xC0040003 before Start |
+| P6 matches, second match missing, same ID collision | Type 1 Modify is prepared **before** the ID collision check |
+
+The firmware traces explain this behavior.
+
+- The driver dispatches 0x6B to 0x1E680. One [3GPP LTE record](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L757-L792) with network 0, RAT mask 0x20 and service option mask 0 reaches 0x27738. It stores 1 at adapter +0x8FF4 and 0x20 at +0x8F20. The earlier 3GPP-only test set +0x8FF4 to 2 to isolate one branch.
+- The activation path at 0x240FC consumes an IPv4 connection body from the factory provider with a modeled ID and command. At 0x242BC it searches the type 0 list. With the LTE state above, 0x242CE also takes the path through a type 1 search. Each search runs 0x26D14, the stock 0x2A/0x2B request builders and the driver's WDS reply handlers. The fixture uses ordinary APN comparison and default policy fields.
+- The type 1 [APN and PDN type](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L5082-L5102) TLVs are 0xA1 and 0xA2. The run matches lowercase `ims` and PDN 0. The optional enabled TLV 0xA9 excludes an explicit zero. The factory initializer at 0xF794 requests a nonpersistent type 1 profile with literal `APN` and PDN 2. Its presence would not prove which adapter owns it.
+- On a miss the driver calls 0x1F0AC at 0x24414 or 0x24488. Varying the simulated byte at +0x8842 moved the type 1 target. The encoded request carried APN `ims`, PDN 0 and enabled 1. The peer ID check at 0x24568 occurs later. A failing Windows connect call cannot be treated as a rollback.
+- With both matches the replay models retirement of the last pending request, a successful Start reply, a connected indication and valid runtime settings. The same guest adapter then reaches the NDIS link-up notification. Leaving a request pending prevents completion in the control run. This experiment models allocation, the queue, I/O and OS services. It does not prove the phone would route packets, discover a P-CSCF or register.
+
+### Probe 0.29 design
+
+The [read-only app](probe/src/profile_check.c) checks whether the live modem exposes the second profile family and the fields used in that branch. It only sends WDS GETs. On 1.16 and 4.19 it reads packet status, current data system and the type 1 profile list. On 1.16 it also checks the type 0 inventory and examines up to 16 type 1 settings. The [app tests](probe/tests/test_profile_check.py) check both the simulated transport and the pinned 925 client. No activation or profile changes are included.
+
+**Decision rule.** With a single LTE row, stable IDs and complete fields, zero eligible type 1 matches means the stock request could target a fallback. Keep Windows activation disabled and investigate whether two independently owned transient profiles can be established and removed safely. A positive match only supports the selector hypothesis. It confers no ownership, and an incomplete or changing inventory cannot rule out a write. Continue to require a distinct provider connection and protection against failed or stale lookups. The proxy question remains open even if the data path works.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

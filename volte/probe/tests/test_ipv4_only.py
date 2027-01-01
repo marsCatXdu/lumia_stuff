@@ -1,5 +1,7 @@
 """Verify an IPv4-only temporary profile. No live modem or Windows activation."""
 
+import unittest
+
 import test_session as prior
 import test_settle as old
 from test_arm import tlv
@@ -14,7 +16,7 @@ CREATE = tlv(1, b"\0") + PROFILE + tlv(143, b"\0")
 
 
 class IPv4Only:
-    variant = ""
+    variant = "Only"
 
     def payload(self, h, sid, i, msg):
         request = super().payload(h, sid, i, msg)
@@ -80,4 +82,32 @@ class ProfileTests(old.Samples):
         s = self.check(t)
         self.assertIn("IMS v4 only P17", s)
         self.assertIn("Win P1 111 P17 222", s)
+        self.assertEqual(t.actions(), old.ACTIONS)
+
+
+class Observed28(unittest.TestCase):
+    label = LABEL
+    check = prior.SessionTests.check
+
+    def test_handset_fields(self):
+        t = Sim()
+        t.start_duration = 281
+        t.overshoot = 62
+        t.rows = [(old.MAIN, 55)]
+        self.assertEqual(
+            self.check(t, 3).splitlines(),
+            [
+                "IMS v4 only P6  Exit 3",
+                "Start OK  281ms  Read 3",
+                "PCO 111 IM 000 Eq 000",
+                "Proxy4 0/0/0 N 0/0/0",
+                "V6 ?/?/?  t 4062ms",
+                "Win P1 111 P6 000",
+                "IMSA Q3/Q3 R?/? V?",
+                "Stop OK  Down 1",
+                "Drop OK  List 1",
+                "P1 OK Route OK",
+                "Rel OK",
+            ],
+        )
         self.assertEqual(t.actions(), old.ACTIONS)

@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.27](analysis.md#probe-027-on-the-rm-892) confirmed that the Lumia 925 RM-892 modem reported distinct addresses for the ordinary and `ims` connections. Windows listed only the ordinary address on eligible cellular interfaces. The modem supplied no IPv4 proxy or proxy name. The [factory driver replay](analysis.md#how-the-925-reports-a-link-to-windows) shows a separate Windows completion step before link up.
+[Probe 0.28](analysis.md#probe-028-on-the-rm-892) confirmed that the RM-892 modem accepted a temporary IPv4-only profile. Windows still had no matching address on the sampled cellular interfaces. The IPv4 proxy list stayed empty and IMS registration is unknown.
 
-**[Probe 0.28](probe/) checks an IPv4-only temporary profile.** The [factory selector](analysis.md#profile-selection-before-windows-activation) reused this profile in the modeled IPv4 case. The app still uses one direct modem connection. Windows activation and VoLTE remain unresolved. This opt-in WP8.1 test has only run in emulation. It can interrupt data service, incur charges or leave a profile or connection behind.
+**[Probe 0.29](probe/) is read-only.** The [original driver in ARM emulation](analysis.md#why-a-matching-p6-is-insufficient) can prepare a change to a second profile family even when the IPv4 profile matches. This WP8.1 build checks what the modem exposes before any Windows activation. It has only been tested in emulation.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

@@ -115,7 +115,7 @@ class Publication(Model):
             u.emu_stop()
             return
         if off == 0x36AD4:
-            assert c < 0x3000 and b == 0
+            assert (c < 0x3000 or (a == RESPONSE and c <= 0x4000)) and b == 0
             u.mem_write(a, bytes(c))
             ret = a
         elif off == 0x35EA0:
@@ -172,16 +172,19 @@ class Publication(Model):
         u.reg_write(UC_ARM_REG_R0, ret)
         u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
 
-    def response(self, msg, wire, info=0):
+    def decode_reply(self, msg, wire):
         # The kernel driver has its own IDL decoder. Feed it wire bytes
         # before invoking the driver's ordinary response dispatch table.
         u = self.u
         u.mem_write(WIRE, wire)
-        u.mem_write(SP, struct.pack("<III", len(wire), RESPONSE, 0x2400))
+        u.mem_write(SP, struct.pack("<III", len(wire), RESPONSE, 0x4000))
         assert call(u, self.base + 0x33DE0, [self.wds, 1, msg, WIRE]) == 0
         u.mem_write(TXN + 0x28, word(msg))
         u.mem_write(TXN + 0x38, word(RESPONSE))
-        call(u, self.base + 0x167C8, [ADAPTER, TXN, info, 0])
+
+    def response(self, msg, wire, info=0):
+        self.decode_reply(msg, wire)
+        call(self.u, self.base + 0x167C8, [ADAPTER, TXN, info, 0])
 
     def indicate(self):
         u = self.u

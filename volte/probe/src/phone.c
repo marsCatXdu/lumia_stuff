@@ -117,7 +117,42 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE >= 24
+#if STATUS_PROBE == 29
+static void measured(const Outcome *o,U32 value) {
+    if (o->state==ACCEPTED) number(value);
+    else outcomes(o,1);
+}
+static void count_or_bound(int complete,U32 n) {
+    if (complete) number(n);
+    else if (n) { number(n); add(L"+"); }
+    else add(L"?");
+}
+static void format_status(void) {
+    const ProfileCheck *s=&app.check;
+    const WdsSide *a=&s->control,*b=&s->primary;
+    add(L"1.16 / 4.19  Exit "); number(app.exit_code);
+    add(L"\nLink "); measured(&a->status,a->link); add(L"/"); measured(&b->status,b->link);
+    add(L"\nLTE row "); measured(&a->system,a->lte); add(L"/"); measured(&b->system,b->lte);
+    add(L"\nP1-5 only "); measured(&s->gpp,s->baseline);
+    add(L"\n3GPP2 "); measured(&a->list,a->count); add(L"/"); measured(&b->list,b->count);
+    add(L"  Same ");
+    if (a->list.state==ACCEPTED && b->list.state==ACCEPTED) number(s->equal);
+    else add(L"?");
+    add(L"\nRead "); number(s->read); add(L"/"); measured(&a->list,a->count);
+    if (s->capped) add(L"  Limit");
+    else if (s->first_error.state!=SKIPPED && s->first_error.state!=ACCEPTED) {
+        add(L"  "); outcomes(&s->first_error,1);
+    }
+    int full=a->list.state==ACCEPTED && s->read==a->count;
+    add(L"\nMissing "); number(full ? s->missing : UNKNOWN);
+    add(L"\nims v4 "); count_or_bound(full && !s->missing,s->matches);
+    add(L"  Off "); count_or_bound(full && !s->missing,s->disabled);
+    add(L"\nAPN dual "); count_or_bound(full && !s->missing,s->placeholders);
+    add(L"\nRelease ");
+    if (s->release_error) error_code(s->release_error);
+    else { number(s->closed); add(L"/"); number(s->opened); }
+}
+#elif STATUS_PROBE >= 24
 #if STATUS_PROBE >= 25
 static void show_limit(const Throttle *v) {
     if (v->result.state==ACCEPTED) number(v->limited);
@@ -1096,7 +1131,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 28
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 29
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -1105,7 +1140,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE >= 24
+#if STATUS_PROBE == 29
+    const Wide *caption=L"Read-only check 0.29";
+    if (!FAIL(rc)) rc=string(L"RM-892 test phone on LTE. Start reads link status and profile lists, "
+        L"then checks up to 16 secondary profiles. Only counts and status are reported. "
+        L"No profile edits, connections or calls. Keep open until results.",&text);
+#elif STATUS_PROBE >= 24
 #if STATUS_PROBE == 28
     const Wide *caption=L"Live IMS test 0.28";
 #elif STATUS_PROBE == 27
@@ -1235,7 +1275,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 28
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 29
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1250,7 +1290,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 28
+#if STATUS_PROBE == 29
+        rc=show(dispatcher,L"Lumia QMI Probe 0.29");
+#elif STATUS_PROBE == 28
         rc=show(dispatcher,L"Lumia QMI Probe 0.28");
 #elif STATUS_PROBE == 27
         rc=show(dispatcher,L"Lumia QMI Probe 0.27");

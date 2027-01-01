@@ -105,7 +105,12 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE >= 24
+#if STATUS_PROBE == 29
+    write_line("LumiaQmiProbe 0.29 | WP8.1 ARM | WDS profile check | GET only");
+    Client api;
+    if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;
+    else run->exit_code=check_profiles(&api,write_line,&run->check);
+#elif STATUS_PROBE >= 24
 #if STATUS_PROBE == 28
     write_line("LumiaQmiProbe 0.28 | WP8.1 ARM | IPv4-only IMS profile | decimal");
 #elif STATUS_PROBE == 27
