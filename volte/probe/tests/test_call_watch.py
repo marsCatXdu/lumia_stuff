@@ -33,7 +33,7 @@ PRIVATE = b"PRIVATE-NUMBER-OR-NAME"
 
 
 class Input:
-    variant = ""
+    variant = "CallWatch"
     budget = 15_000_000
 
     def setup(self, frames=(), unsolicited=()):
@@ -226,6 +226,37 @@ class CallWatchTests(unittest.TestCase):
         for kind, mode in [(0, 4), (2, 3), (2, 7), (0, 0)]:
             screen = self.check(Sim([snapshot(row(3, kind, mode)), END]), 3)
             self.assertIn("IP+LTE 1  Talk 0", screen)
+
+    def test_035_on_rm892(self):
+        # A possible schedule giving the observed summary. Neither callback
+        # times nor the intermediate state are recoverable from the screen.
+        class Replay(Sim):
+            def dispatch(self, name, a, b, c, d, p):
+                if name == "Sleep" and a == 500:
+                    self.gap = [505, 512, 510, 31422, 511, 521, 519][
+                        len(self.requests) - 1
+                    ]
+                return super().dispatch(name, a, b, c, d, p)
+
+        events = [(47, b""), (47, b"")] + [
+            (46, snapshot(row(i, 0, 0), event=True, reason=145 if i == 9 else None))
+            for i in (1, 8, 9)
+        ]
+        self.assertEqual(
+            self.check(Replay([], events), 3).splitlines(),
+            [
+                "No talk observed",
+                "First OK  Lists 8/8",
+                "Events 3  Bad 0  Miss 0",
+                "Setup 1  Alert 0",
+                "Talk 0  End 1",
+                "State/T/M 1/0/0",
+                "IP+LTE 0  Talk 0",
+                "G/U talk 0  Why 145",
+                "ms 34500  Gap 31422",
+                "Rel 0  Exit 3",
+            ],
+        )
 
     def test_early_failure(self):
         events = [

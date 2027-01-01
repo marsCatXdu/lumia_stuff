@@ -1319,6 +1319,31 @@ The [wire definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467
 
 **Interpretation.** A conversation on LTE is evidence about that call, independent of the data icon. Audio in each direction needs a human check. A terminal reason can identify the failure stage when captured. No outgoing record leaves both modem behavior and network disposition unknown. The app makes no claim to have enabled VoLTE.
 
+### Probe 0.35 on the RM-892
+
+**The stock Phone app reached origination. The second handset never rang.** The user ended the attempt after roughly ten seconds. The [0.35 observer](https://github.com/marsCatXdu/lumia_stuff/tree/fe7eca335b15f869b336dadc043ee8287ed991ca/volte/probe) returned Exit 3. The [ARM regression](probe/tests/test_call_watch.py) recreates the screen using one possible synthetic timeline.
+
+| Observed | Interpretation |
+|---|---|
+| First OK, Lists 8/8, Events 3, Bad 0, Miss 0 | All eight reads returned explicit lists. Three valid status events were delivered. Neither count shows complete coverage. |
+| Setup 1, Alert 0, Talk 0, End 1 | Outgoing setup and a terminal record were seen. No alerting or conversation record was captured. |
+| State/T/M 1/0/0, IP+LTE 0, G/U talk 0 | The highest-ranked record shows origination, ordinary voice and no confirmed radio mode. Neither an IP voice conversation on LTE nor a GSM/UMTS conversation was observed. |
+| Why 145 | [Normal call clearing](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.VoiceCallEndReason.html), consistent with the user ending the attempt. It does not explain the failure to ring. |
+| ms 34500, Gap 31422, Rel 0 | The maximum interval between polls consumed roughly 91% of the observation. The modem client released successfully. |
+
+The [state](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.VoiceCallState.html), [type](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.VoiceCallType.html) and [mode](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.VoiceCallMode.html) describe the selected call record. Mode zero alone cannot establish loss of LTE data or a circuit-switched fallback attempt. The gap is compatible with suspension. The event sequence and its timing cannot be reconstructed from this screen.
+
+### Probe 0.36 design
+
+**Change the service request and keep the observation in the foreground.** The [driver replay](#outgoing-voice-from-windows-to-qmi) found a difference between the legacy 925 request and the 1520 IMS example. Both use ordinary outgoing voice type 0. The 1520 example also specifies LTE service and TX/RX audio. [0.36](probe/src/lte_trial.c) tests those per-call fields with one manual confirmation. It never calls Windows profile APIs, changes modem settings, configures an APN or sends a SIP registration. This experiment changes both the caller and the request, so a different outcome cannot isolate the effect of one field.
+
+1. The [phone UI](probe/src/trial_ui.h) requests one phone field using the system [contact picker](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.contacts.contactpicker.pickcontactasync). It checks a single Singapore mobile number, excludes the 99 prefix and all supplementary dial strings, and displays the normalized destination in a separate confirmation. The syntax check follows a narrow subset of the [IMDA plan](https://www.imda.gov.sg/-/media/imda/files/regulation-licensing-and-consultations/frameworks-and-policies/numbering/national-numbering-plan-and-allocation-process/imda-national-numbering-planissue12aug-2019-online.pdf). The user must verify ownership. Both dialogs default to Cancel. No call is requested unless the exact Call command is returned and an End dialog is pending.
+2. Require home LTE service in Singapore, an explicit empty VOICE list, no conflicting call indication and a fresh confirmation. Submit one LTE service request. No retry or application fallback. The modem and carrier still control admission and service selection. An immediate failure reason is independent of the later release reason.
+3. [Observe](probe/src/call_reader.h) the same outgoing call records as in 0.35. Poll while in the foreground with a 250 ms sleep between queries. A successful dial response alone cannot show ringing, connected speech or IMS registration. A positive classification needs conversation, IP voice and LTE in one record.
+4. End or the 15-second timer requests termination only for the returned ID after a fresh single outgoing call match. Reject a conflicting ID, mixed calls, a terminal record or an excessive polling gap. Issue at most one End and check for three consecutive empty lists. Call identity checks and End are separate operations. A suspended process cannot guarantee a deadline, a lost reply can leave no trustworthy ID and releasing a client does not clear a voice call. Both phones must be within reach.
+
+[ARM tests](probe/tests/test_lte_trial.py) run the UI and worker with artificial contacts and simulated radio replies. They include both factory encoders and decoders, the 925 QCCI and QMUX components with intercepted device access, manual End between reads, timer expiry, stale confirmation, cancellation, no service, changed identity, lost replies and an uncleared call. No handset, working audio path or carrier acceptance is implied.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

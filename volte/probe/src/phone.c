@@ -117,7 +117,38 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 35
+#if STATUS_PROBE == 36
+static void format_status(void) {
+    const LteTrial *t=&app.trial;
+    const CallWatch *s=&t->watch;
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(L"No call. QMI error "); number(app.loader_error); return;
+    }
+    if (t->check) add(L"CHECK CALL");
+    else if (!t->requested) add(L"No call");
+    else if (t->dial.state==REJECTED) add(L"Dial rejected");
+    else if (s->connected) add(L"IP voice on LTE");
+    else add(L"No LTE talk seen");
+    add(L"  Exit "); number(app.exit_code);
+    add(L"\nGate "); add(t->gate ? t->gate : L"-");
+    add(L"  NAS "); outcomes(&t->home,1);
+    add(L"\nList "); outcomes(&t->idle,1);
+    add(L"  Dial "); outcomes(&t->dial,1);
+    if (t->requested) {
+        add(L"\nID "); number(t->has_id); add(L"  "); number(t->ms); add(L"ms  Why "); number(t->why);
+        add(L"\nSetup "); number(s->setup); add(L"  Alert "); number(s->alert);
+        add(L"\nState/T/M "); number(s->best_state); add(L"/"); number(s->best_type); add(L"/"); number(s->best_mode);
+        add(L"\nIP+LTE "); number(s->ip_lte); add(L"  Talk "); number(s->connected);
+        add(L"\nTalk "); number(s->talk); add(L"  End "); number(s->ended); add(L"  Why "); number(s->reason);
+        add(L"\nStop "); outcomes(&t->end,1);
+        add(t->manual ? L" tap" : t->timer ? L" auto" : L"");
+        add(L"  Idle "); number(t->empty);
+        add(L"\nEvents "); number(s->events); add(L"  Bad "); number(s->bad); add(L"  Mix "); number(s->mixed|s->other);
+    }
+    add(L"\nRel "); number(t->released); add(L"/"); number(t->opened);
+    if (t->requested) { add(L"  Gap "); number(s->gap); }
+}
+#elif STATUS_PROBE == 35
 static void format_status(void) {
     const CallWatch *s=&app.watch;
     if (app.exit_code==10 || app.exit_code==11) {
@@ -1313,10 +1344,12 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 35
-/* Cancel is both the default and the Back action. Only the exact Start
- * command returned by a completed dialog may launch the worker. */
-#if STATUS_PROBE == 35
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 36
+/* Cancel is the default and the Back action for confirmation dialogs.
+ * Verify the exact affirmative command returned by a completed dialog. */
+#if STATUS_PROBE == 36
+static int choose(Obj *dispatcher,int confirm) {
+#elif STATUS_PROBE == 35
 /* Switching apps can dismiss a dialog. Only Results should end a watch
  * early. Closing a dialog or selecting Wait leaves the timeout intact. */
 static int choose(Obj *dispatcher,int watching) {
@@ -1328,7 +1361,26 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 35
+#if STATUS_PROBE == 36
+    const Wide *caption=confirm ? L"Confirm one call" : L"LTE call 0.36";
+    if (!FAIL(rc) && !confirm)
+        rc=string(L"Spare 925 on SG home LTE. Choose your own second mobile. "
+            L"The next screen asks before calling. Normal charges may apply. "
+            L"No profile changes. Keep both phones ready.",&text);
+    if (!FAIL(rc) && confirm) {
+        add(L"Call ");
+        for (U32 i=0;i<11;++i) {
+            if (i==3 || i==7) add(L" ");
+            message[used++]=(Wide)app.trial.number[i];
+        }
+        add(L"?\nOnly your own phone. Charges possible. Direct modem call. "
+            L"Phone UI may be absent. Hang-up after 15 s may fail. Keep open. "
+            L"End on the second phone if needed.");
+        rc=string(message,&text);
+        for (U32 i=0;i<used;++i) ((volatile Wide *)message)[i]=0;
+        used=0;
+    }
+#elif STATUS_PROBE == 35
     const Wide *caption=watching ? L"Ready - 45 seconds" : L"Call watch 0.35";
     if (!FAIL(rc)) rc=string(watching ?
         L"Hold Back and switch to Phone. Call your own second phone once. Return promptly "
@@ -1431,7 +1483,10 @@ static int offer(Obj *dispatcher) {
     if (!FAIL(rc)) rc=string(caption,&title);
     if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
     if (!FAIL(rc)) rc=factory(L"Windows.UI.Popups.UICommand",&factory_iid,&make);
-#if STATUS_PROBE == 35
+#if STATUS_PROBE == 36
+    if (!FAIL(rc)) rc=string(L"Cancel",&no);
+    if (!FAIL(rc)) rc=string(confirm ? L"Call" : L"Choose",&yes);
+#elif STATUS_PROBE == 35
     if (!FAIL(rc)) rc=string(watching ? L"Wait" : L"Cancel",&no);
     if (!FAIL(rc)) rc=string(watching ? L"Results" : L"Start",&yes);
 #else
@@ -1470,7 +1525,9 @@ static int offer(Obj *dispatcher) {
     }
     return approved;
 }
-#if STATUS_PROBE == 35
+#if STATUS_PROBE == 36
+#include "trial_ui.h"
+#elif STATUS_PROBE == 35
 static int offer(Obj *dispatcher) { return choose(dispatcher,0); }
 #endif
 #endif
@@ -1507,10 +1564,20 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 35
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 36
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
+#if STATUS_PROBE == 36
+        EndBox box={0};
+        if (FAIL(arm_end(dispatcher,&box))) {
+            wipe_number(&app.trial);
+            close_end(dispatcher,&box);
+            add(L"No call. End control unavailable.");
+            rc=show(dispatcher,L"LTE test 0.36");
+            DROP(dispatcher); return rc;
+        }
+#endif
         Handle worker=CreateThread(0,0,run_probe,&app,0,0);
         if (!worker) { add(L"Worker error "); number(GetLastError()); }
         else {
@@ -1520,7 +1587,9 @@ static HR run_view(Obj *o) {
 #endif
             do {
                 wait=WaitForSingleObject(worker,0);
-#if STATUS_PROBE == 35
+#if STATUS_PROBE == 36
+                if (wait==258) check_end(dispatcher,&box);
+#elif STATUS_PROBE == 35
                 if (wait==258 && !shown && __atomic_load_n(&app.watch.ready,__ATOMIC_ACQUIRE)) {
                     shown=1;
                     if (choose(dispatcher,1))
@@ -1532,7 +1601,11 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 35
+#if STATUS_PROBE == 36
+        if (!worker) wipe_number(&app.trial);
+        close_end(dispatcher,&box);
+        rc=show(dispatcher,L"Lumia QMI Probe 0.36");
+#elif STATUS_PROBE == 35
         rc=show(dispatcher,L"Lumia QMI Probe 0.35");
 #elif STATUS_PROBE == 34
         rc=show(dispatcher,L"Lumia QMI Probe 0.34");
