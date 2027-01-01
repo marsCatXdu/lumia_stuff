@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.38](analysis.md#probe-038-on-the-rm-892) opened the stock call screen. The second phone did not ring. The attempt ended on its own and the probe result was unavailable.
+**[Probe 0.39 on the Lumia 925](analysis.md#probe-039-on-the-rm-892)** received a modem acknowledgement for an explicit IP voice request. The probe saw no alerting, conversation or IP voice record on LTE before it requested End at its 15-second limit. The terminal reason cannot explain the stalled setup.
 
-**[Probe 0.39](probe/) opens the last retained test report without dialing.** Use Update to keep the previous local data. Close exits. Keypad starts a separate, optional test of one manually confirmed IP voice request over LTE. Roaming and international charges may apply. Automatic hang-up may fail. [Read the limits](analysis.md#probe-039-design) before use. This build has only run in emulation.
+**Pause dial tests.** The next milestone is evidence of IMS registration and voice service on the 925. [Last test](probe/) reads the retained result without dialing. Use Close to exit.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

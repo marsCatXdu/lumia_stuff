@@ -1,6 +1,6 @@
 # Lumia QMI Probe 0.39
 
-**Start with Last test.** The 0.38 keypad worked, but the [stock call screen was the last visible UI](../analysis.md#probe-038-on-the-rm-892). A retained 0.38 report may show whether the modem accepted the request. Opening the report does not call anyone.
+**No repeat call is needed.** In the [RM-892 run](../analysis.md#probe-039-on-the-rm-892), the modem accepted the request and the probe's timer triggered End before any observed alerting or conversation. Use **Last test** and **Close** to review a result without dialing.
 
 ## Recover the previous result
 
@@ -10,7 +10,7 @@
 
 ## Optional IP voice test
 
-**This unsigned WP8.1 ARM build has only run in emulation.** The separate **Keypad** option requests IP voice explicitly on one call. It does not enable IMS or guarantee VoLTE. Check international and roaming rates. Keep both handsets within reach. The operating system may take over the screen or suspend the probe, and automatic hang-up can fail.
+The separate **Keypad** option in this unsigned WP8.1 ARM build requests IP voice explicitly on one call. It does not enable IMS or guarantee VoLTE. Check international and roaming rates. Keep both handsets within reach. The operating system may take over the screen or suspend the probe, and automatic hang-up can fail.
 
 1. Use an idle spare 925 RM-892 on LTE with Wi-Fi off. Select **Keypad**, enter your own second phone using `+`, country code and the rest of the international number, then press **review**. The app accepts 7 to 15 digits and adds no prefix. Do not use service codes or emergency numbers.
 2. Check the complete number and charges before pressing **Call**. Cancel exits without dialing. The app submits at most one request. Never start a parallel call in Phone.
@@ -26,7 +26,7 @@
 | R | 1 means roaming, 0 means home and ? means unknown. The indicator does not establish billing. |
 | Gate / NAS / List | Last gate, serving system response and first call list response. A successful list read can still find the phone busy. |
 | Dial / ID / ms / first Why | Single request result, usable call ID present, reply latency and optional immediate VOICE reason. ID is a boolean. |
-| Setup / Alert / State/T/M | Origination or call control, alerting and the selected call state, type and mode. |
+| Setup / Alert / State/T/M | Origination or call control, alerting and the highest-ranked record's state, type and mode. A later setup record can change type or mode without changing the displayed tuple. |
 | IP+LTE / Talk | Any IP voice record on LTE and a conversation in that combination. |
 | Talk / End / second Why | Any conversation, terminal state and optional reason matched to the call in a terminating record. |
 | Stop / Idle | End response and whether the post-call check saw three consecutive empty lists. A dash means no End request. |
@@ -106,4 +106,4 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 
 [0.38 tests](tests/test_roaming.py) run the touch handlers, graphics calls, confirmation and radio worker under ARM emulation. All user input, window events and network responses are synthetic.
 
-[0.39 tests](tests/test_call_record.py) check recovery from the previous ARM build, partial and covered results, consent, failure to save and both factory codecs with explicit IP voice.
+[0.39 tests](tests/test_call_record.py) check recovery from the previous ARM build, partial and covered results, consent, failure to save and both factory codecs with explicit IP voice. The timer replay also checks which setup transitions can produce the same retained result.

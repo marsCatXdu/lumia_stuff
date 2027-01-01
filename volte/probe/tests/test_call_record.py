@@ -8,7 +8,7 @@ from test_arm import tlv, word
 from test_call_watch import PRIVATE, row, snapshot
 from test_destinations import MAXIMUM, US, dial, select
 from test_directory import Q_PATH
-from test_lte_trial import DIAL, END, REJECT
+from test_lte_trial import DIAL, END, REJECT, VOICE
 from test_outgoing import CLIENT4, CLIENT8, S4, S800, Radio, codec
 from test_roaming import Client, Device, Manual
 from test_stock import DLL
@@ -86,6 +86,22 @@ class Session:
 
 class Current(Session, Device):
     pass
+
+
+class TimedAttempt(Current):
+    """One synthetic schedule consistent with the RM-892 totals, not a trace."""
+
+    def answer_for(self, key):
+        if key == DIAL:
+            self.clock += 31
+            self.rows = [snapshot(row(1, 0, 0))]
+        elif key == VOICE and DIAL in self.trace:
+            # With the worker's 250 ms sleeps this yields a 296 ms peak
+            # gap. Give the final empty response five more milliseconds.
+            self.clock += {0: 46, 60: 19}.get(self.reads, 14)
+        elif key == END:
+            self.remote.append(snapshot(row(9, 0, 0), event=True, reason=145))
+        return super().answer_for(key)
 
 
 class Original(Session, Client):
@@ -179,6 +195,33 @@ class RecoveryTests(unittest.TestCase):
         self.assertIn("Alert 0", out)
         self.assertIn("End 1  Why 145", out)
         self.assertIn("Idle 1", out)
+
+    def test_timer_and_equal_rank_setup(self):
+        # Same selected row even if type or mode changed during origination.
+        # Only an IP type and LTE mode together should raise the IP+LTE flag.
+        for kind, mode, seen in [(0, 0, 0), (2, 0, 0), (0, 4, 0), (2, 4, 1)]:
+            with self.subTest(kind=kind, mode=mode):
+                t = ip(TimedAttempt())
+                t.after = snapshot(row(1, kind, mode))
+                log = self.run_call(t, 3)
+                self.assertEqual(t.trace.count(END), 1)
+                self.assertEqual(t.end_at, 15125)
+                self.assertEqual(t.trace[-4:], [END, VOICE, VOICE, VOICE])
+                self.assertEqual(
+                    self.recovered(report(log)).splitlines(),
+                    [
+                        "Probe 0.39  Exit 3",
+                        "Dial accepted",
+                        "ms 31  Why ?",
+                        "Setup 1  Alert 0",
+                        "State/T/M 1/0/0",
+                        f"IP+LTE {seen}  Talk 0",
+                        "End 1  Why 145",
+                        "Stop timer  Hidden 0",
+                        "Time 15922  Gap 296",
+                        "Idle 1  Check 0",
+                    ],
+                )
 
     def test_partial_at_each_phase(self):
         log = self.run_call(ip(Current()), 0)

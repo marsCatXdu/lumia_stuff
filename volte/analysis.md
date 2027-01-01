@@ -1372,6 +1372,8 @@ The [0.38 tests](probe/tests/test_roaming.py) run the ARM UI with synthetic taps
 
 The keypad worked. The user saw the stock calling screen and the attempt ended on its own. The receiving handset did not ring. No probe result was visible. The [0.38 worker](https://github.com/marsCatXdu/lumia_stuff/blob/0388b86d2e46784d13735073bc36a4051368e4a7/volte/probe/src/lte_trial.c) could issue End after about 15 seconds or following dismissal of the End dialog. Modem or network clearing was also possible. Seeing the stock UI alone cannot establish the selected call type, alerting, IMS registration, or who cleared the call. No reason code was reported.
 
+Opening the retained 0.38 report in 0.39 later recovered `Dial accepted`, `Requested 1`, `Exit 3`, `Idle 1` and `Check 0`. This confirms modem acknowledgement and no observed IP voice conversation on LTE. The 0.38 file lacks the stop source, timing and end reason. The timer result below belongs only to the new 0.39 call.
+
 ### Probe 0.39 design
 
 **Read the last report first.** The [reader](probe/src/history.c) checks this package's LocalState for matching probe filenames and version headers, skips directories and reparse points, and selects the most recent readable 0.38 or 0.39 report by file write time. It examines at most 4,096 directory matches. It accepts only bounded numeric fields from completed lines. No file text can become a dial string, a command or consent. [Last test](probe/src/saved_ui.h) opens before the keypad or modem client. Close is the default and Back action.
@@ -1383,6 +1385,24 @@ The 0.38 log normally contains the request flag, response class, explicit idle o
 The [worker](probe/src/lte_trial.c) checks local logging before dialing. It flushes a preparation marker, checks the idle indications and consent again, and flushes the reply class, optional numeric rejection and latency as they become available. The first matching outgoing observation is provisional. The final summary replaces it. All writes run outside the indication callback. An interruption between submission and the first saved response leaves uncertainty. A timer or UI stop label means the app requested End. The UI can close without a deliberate tap. Hidden is set only if the running app saw loss of visibility. A suspended app may miss the transition. The client does not send an End request using an old saved identifier.
 
 [ARM recovery tests](probe/tests/test_call_record.py) use the preserved 0.38 executable to generate synthetic logs, feed them into 0.39, exercise a covered result window, reopen interrupted reports and verify that opening or closing a report cannot submit a call. Further tests check the explicit IP request using both factory codecs and the 925 client with intercepted transport. No hardware outcome is implied.
+
+### Probe 0.39 on the RM-892
+
+**The probe requested End at its 15-second limit.** The modem accepted the explicit IP voice request in 31 ms. The observation lasted 15,922 ms including cleanup. The longest interval between poll starts was 296 ms, down from 31,422 ms in [the stock dial test](#probe-035-on-the-rm-892). Neither run captured alerting or conversation.
+
+| Retained result | What it establishes |
+|---|---|
+| Dial accepted, first Why ? | The modem acknowledged the request. No immediate reason was saved. This gives no SIP or network response. |
+| Setup 1, Alert 0, State/T/M 1/0/0 | The selected record shows origination, ordinary voice and unknown mode. The mode cannot establish circuit-switched fallback. |
+| IP+LTE 0, Talk 0 | No qualifying record combined IP voice and LTE. No conversation was observed on any mode. |
+| End 1, Why 145, Stop timer | The [worker](probe/src/lte_trial.c) sent End for the tracked call. [Normal call clearing](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.VoiceCallEndReason.html) is consistent with that request. It cannot tell us whether setup would have progressed with more time. |
+| Idle 1, Check 0, Exit 3 | Three successive empty lists confirmed idle. The probe reported no cleanup conflict and no confirmed IP voice conversation on LTE. |
+
+The [summary](probe/src/call_reader.h) keeps the first of equally ranked setup records. In an [offline ARM replay](probe/tests/test_call_record.py), starting at `1/0/0` and remaining there, changing to `1/2/0`, or changing to `1/0/4` produced identical screens. A change to `1/2/4` set `IP+LTE 1` while the selected tuple stayed `1/0/0`. These are synthetic examples consistent with the timing totals. The actual sequence is unavailable.
+
+**Decision.** Pause dialing until the 925 shows IMS registration and voice service. The 0.39 preflight checks LTE packet attachment. It neither starts an IMS session nor checks registration. Earlier [NAS readings](#rm-892-handset-results) reported voice domain 3 (3GPP), distinct from 1 (IMS). The [temporary IPv4 session](#probe-027-on-the-rm-892) supplied no IPv4 proxy and Windows had no matching address on an eligible interface. Those observations predate this call.
+
+For a modem implementation, look for a successful IMSA registration response and full cellular voice service. [Q3 on both reads](#probe-023-on-the-rm-892) leaves both unknown. The [925 Windows status handler](#what-windows-receives) reports only SMS even in the successful replay. A host implementation would first need a usable IMS interface and proxy, then a successful SIP registration and confirmation of voice service. See [GSMA IR.92 sections 2.2.1, 4.3 and 4.4](https://www.gsma.com/newsroom/wp-content/uploads/IR.92-v11.0.pdf).
 
 ### Independent cross-check
 

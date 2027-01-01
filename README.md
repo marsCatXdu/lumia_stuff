@@ -6,9 +6,9 @@ Experiments and development tools for older Nokia Lumia phones.
 
 Can the [Lumia 1520 VoLTE kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE) work on Snapdragon S4 devices? The first tests cover twelve Windows Phone 8.1 firmware images and two Qualcomm client libraries running under ARM emulation.
 
-[Probe 0.38](volte/analysis.md#probe-038-on-the-rm-892) opened the stock call screen. The second phone did not ring. The attempt ended on its own and the probe result was unavailable.
+**[Probe 0.39 on the Lumia 925](volte/analysis.md#probe-039-on-the-rm-892)** received a modem acknowledgement for an explicit IP voice request. The probe saw no alerting, conversation or IP voice record on LTE before it requested End at its 15-second limit. The terminal reason cannot explain the stalled setup.
 
-**[Probe 0.39](volte/probe/) opens the last retained test report without dialing.** Use Update to keep the previous local data. Close exits. Keypad starts a separate, optional test of one manually confirmed IP voice request over LTE. Roaming and international charges may apply. Automatic hang-up may fail. [Read the limits](volte/analysis.md#probe-039-design) before use. This build has only run in emulation.
+**Pause dial tests.** The next milestone is evidence of IMS registration and voice service on the 925. [Last test](volte/probe/) reads the retained result without dialing. Use Close to exit.
 
 - [Build and run the WP8.1 Lumia 925 probe](volte/probe/)
 - [Findings and limitations](volte/analysis.md)
