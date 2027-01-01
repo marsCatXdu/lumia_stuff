@@ -44,6 +44,7 @@ def factory():
 
 class Trial:
     variant = "Paired"
+    create, fields = CREATE, FIELDS
     budget = 32_000_000
     frame_sizes = (7, 11, 12, 14, *(7 + len(x) for x in CREATE))
 
@@ -80,7 +81,7 @@ class Trial:
             assert i == 16 and len(self.commands) == k
             assert self.ids[k] not in self.profiles[k]
             self.commands.append((msg, k))
-            return CREATE[k]
+            return self.create[k]
         self.index = j = raw[4]
         assert j in self.profiles[k]
         if msg == 0x29:
@@ -108,7 +109,7 @@ class Trial:
         if msg == 0x2B:
             return profiles[j] + tlv(0x12, b"PRIVATE")
         if msg == 0x27:
-            profiles[self.ids[k]] = OK + FIELDS[k]
+            profiles[self.ids[k]] = OK + self.fields[k]
             if k:
                 self.pair = tuple(d.copy() for d in self.profiles)
             if self.case == f"lost-create-{k}":

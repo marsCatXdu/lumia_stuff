@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.31](analysis.md#probe-031-on-the-rm-892) verified both temporary IPv4 `ims` profiles together on the Lumia 925. [0.32](analysis.md#probe-032-on-the-rm-892) found three idle Windows cellular stacks and bound a UDP socket to the ordinary LTE address. The interface option results were ambiguous.
+[Probe 0.31](analysis.md#probe-031-on-the-rm-892) verified a pair of temporary IPv4 `ims` modem profiles. [0.33](analysis.md#probe-033-on-the-rm-892) verified that a bound socket could select an idle cellular interface and switch back. No secondary Windows address has been demonstrated.
 
-**[Probe 0.33](probe/) tests socket selection before and after binding on a spare WP8.1 RM-892.** It checks which stacks have IPv4 interface rows. It sends no packets and requests no profile changes or connections. This version has only run in emulation. [Windows activation, proxy discovery and IMS registration remain open](analysis.md#probe-033-design).
+**[Probe 0.34](probe/) requests one Windows-managed IPv4 data connection on a spare Lumia 925 RM-892.** It checks the address, local bind, proxy counts and cleanup in one run. This build has only run in emulation. Charges, service disruption and persistent profile changes are possible. [Activation risks and limits](analysis.md#probe-034-design) apply. It does not register for IMS or dial.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

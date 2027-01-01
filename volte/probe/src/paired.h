@@ -2,7 +2,13 @@
 #define LUMIA_PAIRED_H
 #include "secondary.h"
 
+#if STATUS_PROBE == 34
+#include "managed.h"
+#endif
 typedef struct {
+#if STATUS_PROBE == 34
+    Managed cm;
+#endif
     const U16 *gate;
     Outcome create[2],drop[2];
     U32 read[2],match[4],restored,primary,route,uncertain,opened,closed;

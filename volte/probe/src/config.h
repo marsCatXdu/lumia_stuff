@@ -16,6 +16,7 @@ _Static_assert(__builtin_offsetof(Config,provider)==0x104,"provider type");
 _Static_assert(__builtin_offsetof(Config,apn)==0x164,"APN field");
 _Static_assert(__builtin_offsetof(Config,oem)==0x3fc,"OEM ID field");
 
+#if STATUS_PROBE != 34
 static U32 oem_class(const Byte *p) {
     static const Byte ids[3][16]={
         {0x1d,0xc9,0x76,0x94,0x8f,0x60,0xb6,0x47,0x85,0x6a,0x1d,0x90,0xc1,0xbe,0xd3,0x33},
@@ -28,11 +29,13 @@ static U32 oem_class(const Byte *p) {
     return OEM_OTHER;
 }
 
+#endif
 static int valid_layout(const Config *record,U32 size) {
     return size==sizeof(*record) && record->version==4 &&
            record->length==0x2c0 && record->cellular_version==2;
 }
 
+#if STATUS_PROBE != 34
 static U32 config_group(const Config *record) {
     Byte ascii[64];
     U32 n=0;
@@ -45,5 +48,6 @@ static U32 config_group(const Config *record) {
     clear(ascii,sizeof(ascii));
     return group;
 }
+#endif
 
 #endif

@@ -89,7 +89,7 @@ def provision(apn="ims", second=0x32CB):
     return records[0]
 
 
-def method(blob):
+def method(blob, remove=False):
     """Capture the stock client's NDR method number and argument order."""
     u, base, traps = guest(NET)
     name, src = STOP + 0x1000, STOP + 0x2000
@@ -113,15 +113,20 @@ def method(blob):
             vm.mem_write(c, word(85))
         elif sym == "NdrClientCall2":
             sp = vm.reg_read(UC_ARM_REG_SP)
-            assert (c, d, get(vm, sp), get(vm, sp + 4)) == (85, name, src, len(blob))
+            assert (c, d) == (85, name)
+            if not remove:
+                assert (get(vm, sp), get(vm, sp + 4)) == (src, len(blob))
             found.append(int.from_bytes(vm.mem_read(b + 6, 2), "little"))
-            vm.mem_write(get(vm, sp + 8), word(0))
+            vm.mem_write(get(vm, sp if remove else sp + 8), word(0))
         else:
             assert sym in ("EnterCriticalSection", "LeaveCriticalSection"), sym
         vm.reg_write(UC_ARM_REG_R0, rc)
 
     u.hook_add(UC_HOOK_CODE, hook)
-    assert call(u, base + 0x5C7C, [name, src, len(blob)]) == 0
+    if remove:
+        assert call(u, base + 0x5EB8, [name]) == 0
+    else:
+        assert call(u, base + 0x5C7C, [name, src, len(blob)]) == 0
     assert len(found) == 1
     return found[0]
 
@@ -220,3 +225,37 @@ class ProvisionTests(unittest.TestCase):
         op = method(blob)
         self.assertEqual(op, 4)
         self.assertEqual(persistence(op, blob), ["delete-key", "serialize"])
+
+    def test_remove_by_name(self):
+        # No configuration buffer is sent on the delete path.
+        self.assertEqual(method(bytes(4), remove=True), 6)
+
+    def test_pending_wait_argument(self):
+        # Execute just the timeout data flow. No actual session, event or RPC.
+        import unicorn.arm_const as arm
+
+        for first in (True, False):
+            u, base, _ = guest(NET)
+            session, candidate = STOP + 0x1000, STOP + 0x2000
+            u.reg_write(UC_ARM_REG_SP, SP)
+
+            def step(a, b, u=u, base=base):
+                u.emu_start(base + a + 1, base + b, count=12)
+                self.assertEqual(u.reg_read(arm.UC_ARM_REG_PC), base + b)
+
+            u.reg_write(UC_ARM_REG_R4, session)
+            u.reg_write(UC_ARM_REG_R8, 15000)
+            step(0x559A, 0x559E)
+            self.assertEqual(get(u, session + 0x14), 15000)
+            u.reg_write(arm.UC_ARM_REG_R5, session)
+            if first:
+                step(0x3BF8, 0x3C00)
+            else:
+                step(0x3D92, 0x3D9C)
+            self.assertEqual(u.reg_read(arm.UC_ARM_REG_R3), 15000)
+            u.reg_write(arm.UC_ARM_REG_R6, u.reg_read(arm.UC_ARM_REG_R3))
+            u.reg_write(arm.UC_ARM_REG_R5, candidate)
+            step(0x8B46, 0x8B48)
+            self.assertEqual(get(u, candidate + 0x10), 15000)
+            step(0x83F6, 0x83F8)
+            self.assertEqual(u.reg_read(arm.UC_ARM_REG_R1), 15000)

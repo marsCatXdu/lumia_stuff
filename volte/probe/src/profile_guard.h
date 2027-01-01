@@ -69,13 +69,23 @@ static int baseline(Trial *t) {
         if (l->result[0].state!=ACCEPTED || l->link!=(i==3 ? 2u : 1u)) return 0;
     }
     const Link *p=links.channel+3;
+#if STATUS_PROBE == 34
+    if (!t->primary_ip) t->primary_ip=p->local4;
+    if (!t->primary_ip || p->local4!=t->primary_ip) return 0;
+#endif
     return p->result[1].state==ACCEPTED && p->profile==1 && p->family==4 && !p->im;
 }
 static int route(Trial *t,int first) {
     WindowsLinks w;
     zero(&w,sizeof(w));
+#if STATUS_PROBE == 34
+    w.compare[0]=t->primary_ip;
+#endif
     if (read_windows_links(t->log,&w) || w.v4!=1 || w.v6 || !w.route_index ||
         !(w.route_low || w.route_high)) return 0;
+#if STATUS_PROBE == 34
+    if (w.match[0]!=1) return 0;
+#endif
     if (first) {
         t->win.route_index=w.route_index;
         t->win.route_low=w.route_low;

@@ -1,5 +1,6 @@
-/* RM-892 foreground staging only. The only mutations are typed Create and
- * Delete on 1.16. The other endpoint can only read. Never connect or edit. */
+/* RM-892 foreground staging. Only typed Create and Delete on 1.16.
+ * 0.34 delegates a single acquisition to Windows. No raw WDS Start,
+ * Stop or Modify request is issued by the app. */
 #include "platform.h"
 #include "wds_slots.h"
 
@@ -17,6 +18,9 @@ typedef struct {
     void *h[2];
     Profile profile[2];
     U32 pending;
+#if STATUS_PROBE == 34
+    U32 tick,primary_ip;
+#endif
 } Trial;
 #include "profile_guard.h"
 
@@ -238,6 +242,10 @@ static int stage(Trial *t) {
     if (!radio(t)) return 0;
     s->gate=L"inventory";
     if (!snapshot(t)) return 0;
+#if STATUS_PROBE == 34
+    s->gate=L"CM pre";
+    if (!managed_prepare(&s->cm,t->tick,t->log)) return 0;
+#endif
     s->gate=L"recheck";
     if (!idle(t) || !radio(t) || !lists(t,0,0) || !lists(t,1,0)) return 0;
     s->gate=L"3GPP";
@@ -256,6 +264,76 @@ static int stage(Trial *t) {
     return 1;
 }
 
+#if STATUS_PROBE == 34
+/* Inspect every channel. Windows chooses the adapter, so a fixed 1.16
+ * assumption would miss a session. Only a unique, verified second IPv4
+ * address is eligible for a local bind. */
+static int observe(Trial *t) {
+    Managed *s=&t->s->cm;
+    for (U32 i=0;i<4;++i) {
+        if (i) Sleep(1000);
+        Links links;
+        zero(&links,sizeof(links));
+        U32 rc=read_links(t->api,t->log,&links);
+        t->s->opened+=links.opened;
+        t->s->closed+=links.opened-(links.release_fail!=0);
+        ++s->samples;
+        const Link *p=links.channel+3,*q=0;
+        U32 count=0;
+        for (U32 k=0;k<3;++k) {
+            const Link *r=links.channel+k;
+            if (r->result[0].state!=ACCEPTED || (r->link!=1 && r->link!=2)) rc=1;
+            if (r->link==2) { q=r; ++count; s->channel=16+k; }
+        }
+        if (rc || links.matched!=4 || links.opened!=4 || links.release_fail ||
+            count>1 || p->link!=2 || p->result[1].state!=ACCEPTED ||
+            p->profile!=1 || p->family!=4 || p->local4!=t->primary_ip) {
+            zero(&links,sizeof(links));
+            return 0;
+        }
+        s->channel=count ? s->channel : UNKNOWN;
+        s->profile=s->ims=s->v4=s->names=s->pco=s->im=UNKNOWN;
+        WindowsLinks *w=&links.win;
+        w->compare[0]=p->local4;
+        if (q && q->result[1].state==ACCEPTED) {
+            s->ims=q->apn_ims;
+            s->profile=q->profile;
+            s->v4=q->proxy.v4; s->names=q->proxy.names;
+            s->pco=q->proxy.pco; s->im=q->im;
+            if (q->apn_ims==1 && q->profile==t->profile[0].slot &&
+                q->family==4 && q->local4 && q->local4!=p->local4)
+                w->compare[1]=q->local4;
+        }
+        int valid=read_windows_links(t->log,w)==0 && w->v4==1 && !w->v6 &&
+            w->route_index==t->win.route_index && w->route_low==t->win.route_low &&
+            w->route_high==t->win.route_high && w->match[0]==1;
+        s->windows=valid ? w->match[1] : UNKNOWN;
+        if (valid && s->windows==2 && q) {
+            s->bind=bind_secondary(q->local4);
+            event(t->log,"secondary_bind",(S32)s->bind);
+            zero(&links,sizeof(links));
+            return s->bind==0;
+        }
+        zero(&links,sizeof(links));
+        if (!valid) return 0;
+    }
+    return 0;
+}
+static int run_managed(Trial *t) {
+    Paired *s=t->s;
+    s->gate=L"select";
+    if (!managed_select()) return 0;
+    s->gate=L"recheck";
+    if (!idle(t) || !radio(t) || !inspect(t,0,1) || !inspect(t,1,1)) return 0;
+    s->gate=L"acquire";
+    if (!managed_acquire()) return 0;
+    s->gate=L"address";
+    if (!observe(t)) return 0;
+    s->gate=L"OK";
+    return 1;
+}
+#endif
+
 U32 try_pair(const Client *api,Log log,Paired *s,U32 tick) {
     static U32 consumed;
     if (consumed) return 1;
@@ -263,11 +341,19 @@ U32 try_pair(const Client *api,Log log,Paired *s,U32 tick) {
     Trial t;
     zero(&t,sizeof(t));
     t.api=api; t.log=log; t.s=s;
+#if STATUS_PROBE == 34
+    t.tick=tick;
+    s->cm.pre=UNKNOWN;
+#define PAIR_PREFIX(k) ((k) ? "LB34-" : "LA34-")
+#else
+#define PAIR_PREFIX(k) ((k) ? "LB31-" : "LA31-")
+#endif
     s->primary=s->route=s->restored=UNKNOWN;
     for (U32 i=0;i<4;++i) s->match[i]=UNKNOWN;
     for (U32 k=0;k<2;++k) for (U32 i=0;i<MARK;++i)
-        t.profile[k].name[i]=i<5 ? (k ? "LB31-" : "LA31-")[i] :
+        t.profile[k].name[i]=i<5 ? PAIR_PREFIX(k)[i] :
             "0123456789abcdef"[(tick>>(4*(12-i)))&15];
+#undef PAIR_PREFIX
     s->gate=L"home LTE";
     if (!control(&t,HOME)) return 1;
     s->gate=L"call";
@@ -281,7 +367,21 @@ U32 try_pair(const Client *api,Log log,Paired *s,U32 tick) {
     if (!t.h[0]) return 1;
     t.h[1]=open_client(&t,&wds,3);
     int paired=t.h[1] && t.h[1]!=t.h[0] && stage(&t);
+#if STATUS_PROBE == 34
+    int success=paired && run_managed(&t);
+    int cleaned=managed_finish();
+    if (!cleaned) s->uncertain=1;
+    if (paired && s->cm.acquire!=UNKNOWN) {
+        /* Windows owns the link. Never force it down. Wait for the
+         * original four-link pattern before considering any modem delete. */
+        U32 tries=0;
+        while (!baseline(&t) && ++tries<12) Sleep(1000);
+        if (tries==12) s->uncertain=1;
+    }
+    if (s->create[0].state!=SKIPPED && !s->uncertain) {
+#else
     if (s->create[0].state!=SKIPPED) {
+#endif
         /* Separate cleanup decisions. A lost B reply cannot authorize
          * deleting B, nor does it prevent verifying and removing A. */
         remove_one(&t,1);
@@ -301,5 +401,10 @@ U32 try_pair(const Client *api,Log log,Paired *s,U32 tick) {
     if (s->uncertain || s->closed!=s->opened || !s->primary || !s->route) return 4;
     if (s->create[0].state==SKIPPED) return 1;
     if (s->create[0].state==REJECTED || s->create[1].state==REJECTED) return 2;
+#if STATUS_PROBE == 34
+    if (success) return 0;
+    return paired && !s->cm.acquire ? 3 : 2;
+#else
     return paired ? 0 : 3;
+#endif
 }

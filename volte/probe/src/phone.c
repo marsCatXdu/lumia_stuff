@@ -123,7 +123,43 @@ static void local_result(U32 rc) {
     else if (!rc) add(L"OK");
     else { add(L"E"); number(rc); }
 }
-#if STATUS_PROBE == 33
+#if STATUS_PROBE == 34
+static void done(U32 ok) {
+    if (ok==UNKNOWN) add(L"-");
+    else add(ok ? L"OK" : L"fail");
+}
+static void format_status(void) {
+    const Paired *s=&app.paired;
+    const Managed *m=&s->cm;
+    add(app.exit_code==4 ? L"CHECK CLEANUP " : L"Win IMS v4  ");
+    add(L"Exit "); number(app.exit_code);
+    if (app.exit_code>=10) {
+        add(L"\nLoader "); number(app.loader_error);
+        add(L" File "); number(app.file_error); return;
+    }
+    add(L"\nGate "); add(s->gate ? s->gate : L"-");
+    add(L"\nCM "); local_result(m->pre);
+    add(L"  Pair "); outcomes(s->create,2);
+    if (m->pre==0) {
+        add(L"\nAdd "); local_result(m->add); add(L"  Own "); local_result(m->own);
+        add(L"\nFind "); local_result(m->find); add(L" N"); number(m->seen);
+        add(L"  Up "); local_result(m->acquire);
+        if (m->acquire==0) {
+            add(L"\nLink "); number(m->channel); add(L" P"); number(m->profile);
+            add(L"  ims "); number(m->ims); add(L" R"); number(m->samples);
+            add(L"\nWin "); number(m->windows); add(L"  Bind "); local_result(m->bind);
+            add(L"\nPCO "); number(m->pco); add(L" IM "); number(m->im);
+            add(L"  4/N "); number(m->v4); add(L"/"); number(m->names);
+        }
+        add(L"\nRel "); local_result(m->release); add(L"/"); local_result(m->close);
+        add(L"  Del "); local_result(m->drop); add(L"/"); local_result(m->clean);
+    }
+    add(L"\nDrop "); outcomes(s->drop+1,1); add(L"/"); outcomes(s->drop,1);
+    add(L" Lists "); done(s->restored);
+    add(L"\nP1 "); done(s->primary); add(L" Rt "); done(s->route);
+    add(L" Q"); number(s->closed); add(L"/"); number(s->opened);
+}
+#elif STATUS_PROBE == 33
 static void show_option(const IfRead *v) {
     switch (v->kind) {
     case OPEN_ERROR: add(L"O"); number(v->detail); break;
@@ -1250,7 +1286,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 33
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 34
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -1259,7 +1295,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 33
+#if STATUS_PROBE == 34
+    const Wide *caption=L"Live IMS data 0.34";
+    if (!FAIL(rc)) rc=string(L"Spare RM-892 on home LTE only. Start adds modem and Windows profiles, "
+        L"requests one ims data session and tries to remove them. Charges, service loss "
+        L"and leftover profiles are possible. No calls. Keep open until done.",&text);
+#elif STATUS_PROBE == 33
     const Wide *caption=L"Local socket check 0.33";
     if (!FAIL(rc)) rc=string(L"RM-892 on LTE with Wi-Fi off. Reads link status and tests temporary "
         L"UDP ports on P1 and all local addresses. No packets sent, profile changes, "
@@ -1414,7 +1455,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 33
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 34
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1429,7 +1470,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 33
+#if STATUS_PROBE == 34
+        rc=show(dispatcher,L"Lumia QMI Probe 0.34");
+#elif STATUS_PROBE == 33
         rc=show(dispatcher,L"Lumia QMI Probe 0.33");
 #elif STATUS_PROBE == 32
         rc=show(dispatcher,L"Lumia QMI Probe 0.32");

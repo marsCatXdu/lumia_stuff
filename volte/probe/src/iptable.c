@@ -190,3 +190,49 @@ U32 read_windows_links(Log log,WindowsLinks *w) {
 #endif
     return w->if_error || w->route_error;
 }
+
+#if STATUS_PROBE == 34
+/* Bind to the new address only after a distinct nondefault WWAN row
+ * matched the temporary WDS profile. No peer, send or receive API. */
+U32 bind_secondary(U32 ip) {
+    static const WCHAR tail[]=L"\\WS2_32.DLL";
+    WCHAR path[512];
+    U32 n=GetSystemDirectoryW(path,512);
+    if (!ip || !n || n>512-sizeof(tail)/sizeof(*tail)) return 13;
+    for (U32 i=0;i<sizeof(tail)/sizeof(*tail);++i) path[n+i]=tail[i];
+    HMODULE lib=LoadLibraryExW(path,NULL,0);
+    if (!lib) return 126;
+#define SOCKET_FN(var,sym) __typeof__(&sym) var=(__typeof__(&sym))GetProcAddress(lib,#sym); if (!var) return 127
+    SOCKET_FN(start,WSAStartup);
+    SOCKET_FN(finish,WSACleanup);
+    SOCKET_FN(open_socket,socket);
+    SOCKET_FN(local_bind,bind);
+    SOCKET_FN(local,getsockname);
+    SOCKET_FN(close_socket,closesocket);
+    SOCKET_FN(error,WSAGetLastError);
+#undef SOCKET_FN
+    WSADATA d;
+    U32 rc=start(0x202,&d);
+    if (rc) return rc;
+    SOCKET h=open_socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    if (h==INVALID_SOCKET) rc=error() ?: 31;
+    else {
+        SOCKADDR_IN addr;
+        for (U32 i=0;i<sizeof(addr);++i) ((volatile Byte *)&addr)[i]=0;
+        addr.sin_family=AF_INET;
+        addr.sin_addr.s_addr=__builtin_bswap32(ip);
+        if (local_bind(h,(const SOCKADDR *)&addr,sizeof(addr))) rc=error() ?: 31;
+        else {
+            int len=sizeof(addr);
+            addr.sin_addr.s_addr=0;
+            if (local(h,(SOCKADDR *)&addr,&len)) rc=error() ?: 31;
+            else if (len!=sizeof(addr) || addr.sin_family!=AF_INET || !addr.sin_port ||
+                     addr.sin_addr.s_addr!=__builtin_bswap32(ip)) rc=13;
+        }
+        for (U32 i=0;i<sizeof(addr);++i) ((volatile Byte *)&addr)[i]=0;
+        if (close_socket(h)) rc=error() ?: 31;
+    }
+    if (finish()) rc=error() ?: 31;
+    return rc;
+}
+#endif

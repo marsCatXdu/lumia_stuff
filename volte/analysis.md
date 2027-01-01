@@ -1257,6 +1257,36 @@ This is a precise match to the device error and a plausible explanation. The pri
 
 **Decision point.** If the bound P1 / idle / P1 control works and the IPv4 row exists, local interface selection becomes a candidate for a Windows-owned secondary session. That still requires a distinct address and a reversible acquisition path. If P1 succeeds but idle fails, the next meaningful comparison requires an interface brought up by Windows. If P1 itself cannot be selected, investigate source-address binding as the control. None of the outcomes maps an idle interface to a modem channel, establishes packet delivery, discovers an IMS proxy or proves voice support.
 
+### Probe 0.33 on the RM-892
+
+**Windows retained the selected interface before and after binding.** The [0.33 handset build](https://github.com/marsCatXdu/lumia_stuff/tree/3675c586d6c3ed9ea4da1381f7837182cc786faf/volte/probe) returned Exit 0. The host-order case in the [ARM regression](probe/tests/test_socket_order.py) reproduces the screen with synthetic tables.
+
+| Observed | Interpretation |
+|---|---|
+| WDS OK, P1 OK, IP OK, Pairs 4/3 | The ordinary LTE address matched. Three of four cellular stacks were idle. |
+| v4 OK, Map/up 4/1, I1 | Four IPv4 rows mapped. One was connected. The selected spare had a row. |
+| P1 H OK H, Idle H OK H | Both binds succeeded. Setting the index in network byte order gave a host-order readback before and after bind on this build. |
+| Bind first OK, P1/I/P1 H/H/H | A wildcard-bound socket tracked both transitions on readback. |
+| Close OK, Rel 4/4 | Local close and client release checks passed. |
+
+The getter format explains how 0.32 could report E13 twice despite functional setters. The wildcard bind gave no evidence of an assigned secondary address or the actual route of a packet. The next experiment requests the address from Windows.
+
+### Probe 0.34 design
+
+**One Windows-managed activation with a local bind to the resulting address.** Earlier direct WDS requests brought up a modem IPv4 session without a matching Windows address. The [new path](probe/src/managed.c) uses the phone's CmNet client. The five on-demand request wrappers (open, start, query state, cancel and close) inspected in the SG 925 factory `connectivityhelper.dll` share a routine at RVA 0x8E70 returning 5. This is a static observation on SHA-256 `7316c9532723ae3af03a3ace229ad6a80dc0ceb80dc5bcd9489c7696c10d3156`, outside the replay input manifest. It says nothing about whether CmNet will grant the request.
+
+1. Require foreground opt-in and a local report. Check home LTE, no active call, WDS links 16–19 in states 1/1/1/2, P1 on 4.19 and an IPv4 address matching the original Windows default. Require the [0.31 inventory](#probe-031-on-the-rm-892) on both WDS views. Read all 17 entries in each view and the four Windows cellular provider lists. Stop on an existing `ims` APN, a prior Windows test prefix, name conflict or missing evidence.
+2. [Stage the two labeled profiles](probe/src/paired.c) and verify both on both channels. The requests ask for nonpersistence. Add a new Windows cellular record named `LQ34-` plus eight hexadecimal digits, corresponding to `LA34-` and `LB34-` on the modem. The record uses IPv4, APN `ims`, no credentials and no OEM slot override. Never call Update or change selection policy.
+3. Verify the new record and retain the readback in memory. Search for the exact cellular name using the OEM session criteria, then a fresh session with empty criteria if needed. Inspect at most 32 candidates per pass. Recheck the modem pair, radio state, handle identity and full saved configuration. Only that handle can reach the single `CmAcquireConnection` call. The 15-second timeout covers the pending Windows wait. Other calls and cleanup take additional time.
+4. After acceptance, inspect all four links up to four times one second apart. Require one new active link with the exact APN, staged 3GPP index and distinct IPv4 address. P1 must retain its address and default route. [Match the secondary address](probe/src/iptable.c) to a preferred unicast row on an up nondefault cellular interface. Bind an ephemeral UDP socket to that address, confirm the exact local endpoint and close. There is no peer or application traffic. Record proxy counts without values.
+5. Release a successful acquisition and close the session. Delete the Windows entry only after a successful add, clean session teardown and unchanged readback. Check for absence. After an acquisition attempt check the original link pattern up to twelve times. Never force a disconnect. Require idle conditions, the expected index sets, exact labels and APN on both channels before deleting each modem entry in reverse order. Check the lists, ordinary data, route and client releases.
+
+**Residual risk.** Windows can persist a configuration, keep a link active or [modify a cached fallback](#where-the-fallback-indices-come-from). A lost reply, interruption, name reuse or simultaneous change can defeat cleanup. The APIs do not make verification and deletion atomic. A matching final index set says nothing about changes within existing entries. A failed ownership or release check can leave test entries in place. Stop on Exit 4 or a missing final result.
+
+**Validation boundary.** The [ARM test](probe/tests/test_managed.py) passes the app's proposed configuration through the factory WWAN converter and uses both staged inventories with the factory miniport. With simulated LTE and modem responses the 0x418-byte record matches the factory initializer and the proposed Start selects both returned profile indices. [Client tests](probe/tests/test_cm_save.py) check add and delete RPC argument layouts and trace the pending wait. No real Windows service or carrier has accepted this request in these tests.
+
+**Decision after the run.** Exit 0 with a positive proxy count supplies a candidate for IMS registration work. With zero proxy counts the missing piece is proxy discovery. A denied request or missing Windows address leaves the host path unresolved. None of these results proves registration, voice service or audio.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

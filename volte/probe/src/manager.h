@@ -2,11 +2,12 @@
 #define LUMIA_MANAGER_H
 #include "platform.h"
 
-#if STATUS_PROBE == 12
+#if STATUS_PROBE == 12 || STATUS_PROBE == 34
 /* The ARM client takes this 16-byte type by value in r0-r3. */
 typedef struct { U32 part[4]; } CmType;
 _Static_assert(sizeof(CmType)==16,"CM type");
-#else
+#endif
+#if STATUS_PROBE != 12 && STATUS_PROBE != 34
 /* Fixed selectors and temporary session criteria shared across builds. */
 static const Wide *const names[]={
     L"Internet",L"IMS-probe.invalid-v4",L"IMS-ims-v4",L"IMS-ims-v6"
@@ -25,6 +26,17 @@ typedef struct {
 #if STATUS_PROBE == 12
     U32 (*list)(CmType,void *,U32 *);
 #else
+#if STATUS_PROBE == 34
+    U32 (*list)(CmType,void *,U32 *);
+    U32 (*config)(const Wide *,void *,U32 *);
+    U32 (*add)(const Wide *,const void *,U32);
+    U32 (*remove)(const Wide *);
+    U32 (*timeout)(Handle,U32);
+    U32 (*next)(Handle,Handle *);
+    U32 (*details)(Handle,void *,U32 *,U32);
+    U32 (*acquire)(Handle);
+    U32 (*release)(Handle);
+#endif
     Handle (*create)(void);
     U32 (*requirements)(Handle,const U32 *,U32);
     U32 (*first)(Handle,const Wide *,U32,Handle *);
@@ -57,6 +69,17 @@ static U32 load_manager(Manager *api) {
 #if STATUS_PROBE == 12
     RESOLVE(list,CmEnumConnectionsConfigByType);
 #else
+#if STATUS_PROBE == 34
+    RESOLVE(list,CmEnumConnectionsConfigByType);
+    RESOLVE(config,CmGetConnectionConfig);
+    RESOLVE(add,CmAddConnectionConfig);
+    RESOLVE(remove,CmDeleteConnectionConfig);
+    RESOLVE(timeout,CmSetAcquireTimeout);
+    RESOLVE(next,CmGetNextCandidateConnection);
+    RESOLVE(details,CmGetConnectionDetailsByHandleWithDetailsLevel);
+    RESOLVE(acquire,CmAcquireConnection);
+    RESOLVE(release,CmReleaseConnection);
+#endif
     RESOLVE(create,CmCreateSession);
     RESOLVE(requirements,CmSetRequirements);
     RESOLVE(first,CmGetFirstCandidateConnection);

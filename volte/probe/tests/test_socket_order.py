@@ -27,7 +27,7 @@ class PriorResult(previous.Sim):
 
 
 class Order:
-    variant = ""
+    variant = "SocketOrder"
 
     def __init__(self, *args):
         super().__init__(*args)

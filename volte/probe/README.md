@@ -1,34 +1,34 @@
-# Lumia QMI Probe 0.33
+# Lumia QMI Probe 0.34
 
-**Can a socket select a second cellular interface after Windows has bound a local port?** The [0.32 handset result](../analysis.md#probe-032-on-the-rm-892) confirmed an ordinary LTE address and three idle stacks. Both socket options returned an ambiguous E13. The [0.33 changes](../analysis.md#probe-033-design) distinguish setter errors, getter errors, byte order and deferred validation.
+**Can Windows bring up a second IPv4 connection for the `ims` APN and let an app bind to its address while ordinary LTE stays up?** [0.33](../analysis.md#probe-033-on-the-rm-892) confirmed local interface selection. [0.34](../analysis.md#probe-034-design) combines profile staging, a Windows connection request, address verification, proxy counts and cleanup in one run.
 
-This unsigned ARM build has only run in emulation. It reads WDS status and Windows network tables. It briefly binds UDP ports to the primary IPv4 address and to the wildcard address (all local IPv4 interfaces). There is no peer, send or receive operation. It skips the private WWAN device handle. No profile, route, service, connection or call changes are requested.
+**Live network test on a spare Lumia 925 RM-892 only.** This unsigned ARM build has only run in emulation. Start can add two modem profiles and one Windows connection record and request service from the network. Charges, service loss and persistent changes are possible. Windows may also modify cached profiles. The app attempts cleanup. It does not send an application payload, register for IMS or dial.
 
 ## Run once
 
-1. Close 0.32. Extract the ZIP on the PC, connect the unlocked phone by USB and choose **Update** in the same deployment tool. Select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep the previous package and note the error.
-2. Use a spare Lumia 925 RM-892 with Wi-Fi off and no call in progress. Verify that a fresh page loads over LTE. Keep the SIM and APN settings unchanged.
-3. Check the prompt says **Local socket check 0.33**. Back or Cancel exits before modem access. Tap **Start** once and keep the app in front. A quick return is normal.
-4. Share just the result screen. No logs, addresses or carrier details are needed.
+1. Close 0.33. Extract the ZIP on the PC, connect the unlocked phone over USB and choose **Update** in the same deployment tool. Select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep the previous app and note the error.
+2. Use home LTE with Wi-Fi off and no call in progress. Verify a fresh page loads. Keep SIM and APN settings unchanged.
+3. Check for **Live IMS data 0.34**. Back or Cancel exits before modem access. If you accept the risks, tap **Start** once. Keep the phone awake with the app in front until it displays the result. The 15-second Windows pending wait does not bound the total runtime.
+4. Capture the result screen. After the app finishes, load a fresh page with Wi-Fi still off. Only the screen and whether browsing still works are needed. Keep device reports private.
+
+**CHECK CLEANUP, no final result or service changes** — stop testing. Keep the app and its local report. Avoid reinstalling, repeating the test or deleting profiles by hand. If service stays down after the app ends, restart the spare phone. A restart cannot verify profile removal.
 
 ## Reading the result
 
 | Field | Meaning |
 |---|---|
-| WDS / P1 | Modem runtime read on 4.19 and an exact address match to the ordinary Windows IPv4 default. |
-| IP / Pairs | IP Helper snapshot status and total/idle cellular pairs. |
-| v4 / Map/up | IPv4 table status, number of matches on the same layer as P1 and number connected. I1 means the idle candidate has an IPv4 row. I0 means it is absent. |
-| Pre / Bind / Post | Set and read an interface index before binding. Bind a local port. Read the same option again without setting it. |
-| P1 / Idle | First socket uses the ordinary address. Second uses a wildcard bind with the idle index selected. The bind itself does not confirm which interface would carry a packet. |
-| Bind first | Wildcard bind result on a third socket before any interface selection. |
-| P1/I/P1 | Set and read P1, then the idle interface, then P1 again on that third socket. |
-| Close / Rel | Local cleanup and WDS clients released/opened. |
+| Gate / CM | Last stage reached or OK, and the Windows configuration inventory check. |
+| Pair | Creation replies for 3GPP and 3GPP2. Both are verified before Windows selection. |
+| Add / Own | Windows config creation and readback checks. |
+| Find / N / Up | Exact cellular candidate, count examined and result of the one acquisition request. |
+| Link / P / ims / R | Secondary WDS instance, active 3GPP index, exact APN match and sample count. |
+| Win 2 / Bind OK | The verified secondary address appeared on a nondefault cellular interface that was up. A UDP socket bound locally to that address, passed readback and closed. The 2 is a mask, not an interface number. |
+| PCO / IM / 4/N | Runtime P-CSCF request and IM CN flags, then counts of IPv4 proxy addresses and names. No proxy values are displayed. |
+| Rel / Del | Release and session close, then Windows record deletion and confirmation of absence. |
+| Drop / Lists | Modem deletion replies in reverse order B/A and verification of the original index sets. |
+| P1 / Rt / Q | Primary link, ordinary default route and QMI clients released/opened. |
 
-**N** matches the index in network byte order. **H** matches host order. **B** matches both. **Z** is zero and **X** is a different value. **L** gives an unexpected length. **O**, **S** and **G** identify socket open, set and get errors. **E**, **Q** and **T** denote local, modem and transport errors. A dash means unavailable.
-
-**Exit 0** requires post-bind matches, consistent switching and four IPv4 rows with only P1 connected. A pre-bind zero or getter error can coexist with a pass. **1** means missing P1 or Windows evidence. **2** means incomplete socket checks or no eligible spare. **3** means sockets passed but IPv4 mapping was incomplete. **4** means a release or close failed. **10/11** indicate a QMI loader or export error.
-
-An idle IPv4 row can exist without an address. Even a complete pass leaves Windows session activation, actual packet routing, IMS proxy discovery and registration open.
+A dash or question mark indicates missing evidence. **E**, **Q** and **T** identify local, modem and transport errors. **Exit 0** requires a secondary address and bind plus successful cleanup checks. It leaves packet delivery, proxy reachability, IMS registration and calling unproven. **1** stops before modem creation. **2** means staging, selection or acquisition failed. **3** means Windows accepted the request but the local path was unconfirmed. **4** means uncertain cleanup, release or baseline. **10/11/15** are library load, export lookup and local report errors.
 
 ## Build and test
 
@@ -45,7 +45,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.33 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired and HostPath are regression targets for 0.3 through 0.32.
+Only 0.34 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath and SocketOrder are regression targets for 0.3 through 0.33.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -90,3 +90,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.32 tests](tests/test_host_path.py) check the ARM app with synthetic Windows tables, mismatched addresses, denied access, ambiguous interfaces, failed cleanup and per-socket errors. [List replay](tests/test_wwan_list.py) passes a synthetic inventory through the stock driver and provider. [Adapter tests](tests/test_adapter_slots.py) track the driver's two startup allocations into later LTE profile lookups. These tests use memory-only guest I/O.
 
 [0.33 tests](tests/test_socket_order.py) reproduce 0.32 under several simulated readback formats and exercise the bind order, interface changes, IPv4 matching, partial failures and cleanup. The [driver open replay](tests/test_wwan_open.py) models two process identities and feeds the driver's return value into the factory Windows error converter. The [IPv4 tests](tests/test_ip_interface.py) execute the WP8.1 IP Helper row builder and pass its synthetic rows to the ARM app.
+
+[0.34 tests](tests/test_managed.py) cover consent, candidate identity, a simulated acquisition, address and bind checks, denied access, lost replies, a changed record and a retained link. The factory path compares the generated configuration to the ARM cellular initializer and checks both profile indices in the proposed activation. [Client replay](tests/test_cm_save.py) checks add, delete and pending timeout behavior with simulated RPC and storage.
