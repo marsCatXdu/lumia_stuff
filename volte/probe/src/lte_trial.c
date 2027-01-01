@@ -89,6 +89,9 @@ typedef struct {
     LteTrial *t;
     void *h;
     U32 id,start,active_seen,conflict;
+#if STATUS_PROBE == 39
+    Log log;
+#endif
 } Job;
 
 /* Only request, response and status fields used by this trial. A returned
@@ -104,7 +107,7 @@ static int exchange(Job *j,void *h,U32 msg,Byte *data,U32 n,Outcome *o,U32 timeo
 static int control(Job *j,U32 msg,void *h,Byte *data,U32 n,Outcome *o) {
     if (!exchange(j,h,msg,data,n,o,msg==32 ? 5000 : 2000)) return 0;
     U32 result=UNKNOWN,error=0,id=UNKNOWN,cause=UNKNOWN,cc=UNKNOWN;
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
     U32 serving=0,roaming=UNKNOWN,seen=0;
 #else
     U32 serving=0,home=0,plmn=0,seen=0;
@@ -129,7 +132,7 @@ static int control(Job *j,U32 msg,void *h,Byte *data,U32 n,Outcome *o) {
                 if (len<5 || len!=5u+v[4]) return 0;
                 if (v[0]==1 && v[2]==1)
                     for (U32 k=5;k<len;++k) if (v[k]==8) serving=1;
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
             } else if (tag==16) {
                 if (len!=1) return 0;
                 if (v[0]<=1) roaming=v[0]==0;
@@ -159,7 +162,7 @@ static int control(Job *j,U32 msg,void *h,Byte *data,U32 n,Outcome *o) {
     if (msg==0x24) {
         o->state=ACCEPTED;
         if (!serving) j->t->gate=L"LTE";
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
         /* Both home and roaming are covered by the explicit rate warning.
          * Only registration, packet attachment and LTE are required. */
         j->t->roaming=roaming;
@@ -222,10 +225,45 @@ static int continuous(Job *j) {
     return 1;
 }
 
+#if STATUS_PROBE == 39
+/* Persist the first verified observation promptly. Only the worker writes
+ * the log. Never block the indication callback or copy a number / call ID. */
+static void first_observation(Job *j,U32 *saved) {
+    if (*saved || !j->t->has_id || j->conflict || !READ(capture.used)) return;
+    const Row *r=capture.rows;
+    if (!READ(r->valid) || r->ignore || r->ambiguous || r->id!=j->id) return;
+    *saved=1;
+    event(j->log,"state",(S32)r->state);
+    event(j->log,"kind",(S32)r->type);
+    event(j->log,"mode",(S32)r->mode);
+}
+static void save_outcome(Log log,const LteTrial *t) {
+    const CallWatch *w=&t->watch;
+    if (t->requested) {
+        event(log,"why",(S32)w->reason);
+        event(log,"state",(S32)w->best_state);
+        event(log,"kind",(S32)w->best_type);
+        event(log,"mode",(S32)w->best_mode);
+        event(log,"setup",(S32)w->setup);
+        event(log,"alert",(S32)w->alert);
+        event(log,"ip",(S32)w->ip_lte);
+        event(log,"talk",(S32)w->talk);
+        event(log,"ended",(S32)w->ended);
+        event(log,"elapsed",(S32)w->elapsed);
+        event(log,"gap",(S32)w->gap);
+        event(log,"hidden",(S32)READ(t->hidden));
+        if (t->end.state==SKIPPED) event(log,"stop",0);
+    }
+}
+#endif
 static void observe(Job *j) {
     LteTrial *t=j->t;
     CallWatch *w=&t->watch;
     U32 empties=0,last=GetTickCount(),clearing=0;
+#if STATUS_PROBE == 39
+    U32 saved=0;
+    if (last-j->start>3500) j->conflict=1;
+#endif
     for (U32 k=0;k<86;++k) {
         U32 now=GetTickCount();
         if (k && now-last>w->gap) w->gap=now-last;
@@ -257,7 +295,13 @@ static void observe(Job *j) {
             Byte target[4]={1,1,0,(Byte)j->id};
             control(j,0x21,j->h,target,sizeof(target),&t->end);
             erase(reply,sizeof(reply));
+#if STATUS_PROBE == 39
+            event(j->log,"stop",t->manual ? 1 : 2);
+#endif
         }
+#if STATUS_PROBE == 39
+        first_observation(j,&saved);
+#endif
         /* Prompt the user immediately if the call cannot safely be
          * controlled. A release does not itself terminate a voice call. */
         if (j->conflict || (t->manual && !t->has_id && state!=EMPTY) ||
@@ -277,9 +321,21 @@ static void attempt(Job *j) {
         if (before!=INVALID || READ(capture.used)) t->gate=L"busy";
         return;
     }
+#if STATUS_PROBE == 39
+    /* Change exactly the voice type from 0 (automatic) to 2 (IP voice).
+     * Same LTE service, TX/RX audio and manually confirmed number. */
+    static const Byte tail[]={16,1,0,2,22,4,0,6,0,0,0,24,8,0,3,0,0,0,0,0,0,0};
+    t->gate=L"report";
+    if (!local_report_ok()) return;
+    event(j->log,"armed",1);
+    if (!local_report_ok()) return;
+    if (READ(capture.used) || READ(capture.bad)) { t->gate=L"busy"; return; }
+    if (READ(t->hidden)) { t->gate=L"hidden"; return; }
+#else
     /* The dialer uses the same local destination shown at confirmation.
      * Type=ordinary voice, service=LTE, audio=TX and RX. */
     static const Byte tail[]={16,1,0,0,22,4,0,6,0,0,0,24,8,0,3,0,0,0,0,0,0,0};
+#endif
 #if STATUS_PROBE == 36
     Byte data[36]={1,11,0};
     _Static_assert(sizeof(data)==3+11+sizeof(tail),"dial body");
@@ -307,16 +363,26 @@ static void attempt(Job *j) {
     control(j,0x20,j->h,data,size,&t->dial);
     t->ms=GetTickCount()-j->start;
     erase(reply,sizeof(reply));
+#if STATUS_PROBE == 39
+    event(j->log,"dial_state",(S32)t->dial.state);
+    if (t->dial.state==REJECTED) event(j->log,"qmi",t->dial.code);
+    if (t->why!=UNKNOWN) event(j->log,"dial_why",(S32)t->why);
+    event(j->log,"ms",(S32)t->ms);
+#endif
     observe(j);
 }
 U32 try_lte_call(const Client *api,Log log,LteTrial *t) {
     static U32 consumed;
     if (consumed) return 1;
     consumed=1;
+#if STATUS_PROBE == 39
+    Job j={api,t,0,UNKNOWN,0,0,0,log};
+#else
     Job j={api,t,0,UNKNOWN,0,0,0};
+#endif
     CallWatch *w=&t->watch;
     w->reason=w->best_type=w->best_state=w->best_mode=t->why=UNKNOWN;
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
     t->gate=L"service";
     t->roaming=UNKNOWN;
 #else
@@ -339,6 +405,9 @@ U32 try_lte_call(const Client *api,Log log,LteTrial *t) {
         (t->dial.state!=REJECTED && (!t->has_id || !w->seen)) ||
         (t->end.state!=SKIPPED && t->end.state!=ACCEPTED))) t->check=1;
     if (t->opened!=t->released) t->check=1;
+#if STATUS_PROBE == 39
+    save_outcome(log,t);
+#endif
     event(log,"requested",(S32)t->requested);
     event(log,"dial_state",(S32)t->dial.state);
     event(log,"empty",(S32)t->empty);

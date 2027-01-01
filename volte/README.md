@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.35](analysis.md#probe-035-on-the-rm-892) captured an outgoing call attempt from the stock Phone app. The second phone never rang. The user ended the attempt. No IP voice conversation was observed.
+[Probe 0.38](analysis.md#probe-038-on-the-rm-892) opened the stock call screen. The second phone did not ring. The attempt ended on its own and the probe result was unavailable.
 
-**[Probe 0.38](probe/) opens a keypad for one manually confirmed LTE call.** Enter the second handset's full international number directly and tap **review**. This avoids switching to People. Any country is accepted, including roaming LTE. Check roaming and international rates before pressing **Call**. The usual Phone controls may be absent and automatic hang-up may fail. [Read the limits](analysis.md#probe-038-design) before use. This version has only run in emulation.
+**[Probe 0.39](probe/) opens the last retained test report without dialing.** Use Update to keep the previous local data. Close exits. Keypad starts a separate, optional test of one manually confirmed IP voice request over LTE. Roaming and international charges may apply. Automatic hang-up may fail. [Read the limits](analysis.md#probe-039-design) before use. This build has only run in emulation.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

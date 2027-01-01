@@ -124,7 +124,11 @@ int pad_draw(const U16 *digits,U32 down,U32 ready,U32 overflow) {
     ID2D1RenderTarget_BeginDraw(canvas);
     ID2D1RenderTarget_Clear(canvas,&dark);
     label(L"LUMIA QMI   " LTE_VERSION,SMALL,&head,&accent,0);
+#if STATUS_PROBE == 39
+    label(L"IP voice test",DISPLAY,&sub,&bright,0);
+#else
     label(L"test call",DISPLAY,&sub,&bright,0);
+#endif
     label(*digits ? (const WCHAR *)digits : L"enter number",DISPLAY,&value,*digits ? &bright : &muted,0);
     label(overflow ? L"Too many digits. Delete and check." : L"Roaming? Use + and the country code.",SMALL,&hint,&faint,0);
     for (U32 i=0;i<COUNT;++i) {

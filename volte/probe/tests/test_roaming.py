@@ -21,7 +21,7 @@ def key(k):
 
 
 class Touch:
-    variant = ""
+    variant = "Keypad"
     scale = 1.0
 
     def setup(self, case="normal"):

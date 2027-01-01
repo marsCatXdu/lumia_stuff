@@ -1,6 +1,6 @@
 #ifndef LUMIA_TRIAL_UI_H
 #define LUMIA_TRIAL_UI_H
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
 #include "pad_input.h"
 #endif
 /* WP8.1 WinRT ABI from the RM-892 Windows.winmd. Only the selected
@@ -77,7 +77,7 @@ done:
 }
 
 static int offer(Obj *dispatcher) {
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
     U32 mode=enter_number(dispatcher);
     if (mode==PAD_CANCEL) return 0;
     /* Never open People as an automatic side effect of graphics failure. */
@@ -111,7 +111,7 @@ static int offer(Obj *dispatcher) {
         return 0;
     }
     app.trial.stamp=GetTickCount();
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
     /* After consent, losing the foreground cancels the pending request.
      * Time spent dismissing the dialog counts toward the five-second gate. */
     for (U32 i=0;i<5;++i) {
@@ -150,7 +150,7 @@ static HR arm_end(Obj *dispatcher,EndBox *box) {
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     U32 status=UNKNOWN;
     if (!FAIL(rc)) rc=CALL(box->info,7,&status);
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
     if (!FAIL(rc) && !visible()) rc=(HR)0x800704c7;
 #endif
     DROP(items); DROP(item); DROP(make); DROP(dialogs);
@@ -159,6 +159,9 @@ static HR arm_end(Obj *dispatcher,EndBox *box) {
 }
 static void check_end(Obj *dispatcher,EndBox *box) {
     U32 status=UNKNOWN;
+#if STATUS_PROBE == 39
+    if (!visible()) __atomic_store_n(&app.trial.hidden,1u,__ATOMIC_RELEASE);
+#endif
     if (FAIL(CALL(dispatcher,7,3)) || FAIL(CALL(box->info,7,&status)) || status)
         __atomic_store_n(&app.trial.watch.finish,1u,__ATOMIC_RELEASE);
 }

@@ -8,8 +8,10 @@ enum { MAX_DEST=11 };
 #else
 #if STATUS_PROBE == 37
 #define LTE_VERSION "0.37"
-#else
+#elif STATUS_PROBE == 38
 #define LTE_VERSION "0.38"
+#else
+#define LTE_VERSION "0.39"
 #endif
 /* The optional '+' counts as a byte in the QMI string. */
 enum { MAX_DIGITS=15, MAX_DEST=1+MAX_DIGITS };
@@ -17,8 +19,11 @@ enum { MAX_DIGITS=15, MAX_DEST=1+MAX_DIGITS };
 
 typedef struct {
     Byte number[MAX_DEST+1];
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
     U32 roaming;
+#endif
+#if STATUS_PROBE == 39
+    U32 hidden;
 #endif
     U32 confirmed,stamp;
     const U16 *gate;

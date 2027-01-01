@@ -42,6 +42,11 @@ static void write_line(const char *s) {
     }
 }
 
+#if STATUS_PROBE == 39
+int local_report_ok(void) {
+    return file!=BAD && !run->file_error && !run->used_temp;
+}
+#endif
 static void open_log(const Wide *folder) {
     Wide path[PATH_CAP];
     path[0] = 0;

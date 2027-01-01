@@ -1,21 +1,28 @@
-# Lumia QMI Probe 0.38
+# Lumia QMI Probe 0.39
 
-**Live, manually confirmed LTE call test on a spare Lumia 925 RM-892.** The [stock dialer attempt](../analysis.md#probe-035-on-the-rm-892) never rang the second handset. This version asks the modem for LTE service and bidirectional audio on one ordinary outgoing call. It does not provision IMS, change an APN, establish registration or guarantee which service the modem uses.
+**Start with Last test.** The 0.38 keypad worked, but the [stock call screen was the last visible UI](../analysis.md#probe-038-on-the-rm-892). A retained 0.38 report may show whether the modem accepted the request. Opening the report does not call anyone.
 
-**This is an unsigned WP8.1 ARM experiment tested only in emulation.** The call can incur charges, including roaming, international calls and voicemail. The usual Phone screen, hang-up controls and audio routing may be absent. Keep both handsets available. The app attempts to end an active, verified call after about 15 seconds. Suspension, an uncertain call ID or a lost reply can prevent this. Closing the app does not end a call.
+## Recover the previous result
 
-## One manual attempt
+1. Check both phones for an active call. If 0.38 is still available in the app switcher, return to it first. Save any visible result.
+2. Keep the app installed. Extract the ZIP and use **Update** over USB with the intact `LumiaQmiProbe.appx`. Uninstalling can remove the report. The optional [update.cmd](update.cmd) needs the WP8.1 SDK.
+3. Launch 0.39 and read **Last test**. Check the version. **Close** exits. If sharing a screenshot, crop out any banners. A partial file may have only a header. A question mark means unknown. 0.38 saved no call-end reasons. There is no need to repeat a call to read the report.
 
-1. Use a spare 925 registered on LTE with Wi-Fi off and no other call. Keep your own second phone beside you. The test permits roaming. Check your rates first. It does not require or enable a data roaming switch.
-2. Close the old probe. Extract the ZIP on the PC. Choose **Update** in your USB deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) needs the WP8.1 SDK.
-3. Use the keypad directly. Enter **+** followed by the country code and the rest of the international number. Tap **review** and verify every digit before pressing **Call**. Cancel exits without dialing. The app accepts 7 to 15 digits. It adds no prefix. After an extra digit, tap **delete** and recheck. Avoid `00`, optional `(0)`, extensions and service or emergency numbers. **People** is optional. It requires a contact with a single number. The keypad avoids the switch that preceded the [0.37 exit](../analysis.md#probe-037-on-the-rm-892).
-4. Stay in the app. If the other phone rings, answer briefly, check both audio directions and hang up. **End** requests a stop and can show results. If needed, decline or hang up from the second phone. Verify both phones are idle.
-5. **CHECK CALL**, an interrupted run or a missing result means check the handsets immediately. End any remaining test call. Do not retry. Share only the final result, cropped to exclude any phone banner, and whether ringing, answer and audio worked. Keep the keypad, picker, confirmation and logs private. The app excludes numbers from reports. The operating system or network may still keep call records.
+## Optional IP voice test
+
+**This unsigned WP8.1 ARM build has only run in emulation.** The separate **Keypad** option requests IP voice explicitly on one call. It does not enable IMS or guarantee VoLTE. Check international and roaming rates. Keep both handsets within reach. The operating system may take over the screen or suspend the probe, and automatic hang-up can fail.
+
+1. Use an idle spare 925 RM-892 on LTE with Wi-Fi off. Select **Keypad**, enter your own second phone using `+`, country code and the rest of the international number, then press **review**. The app accepts 7 to 15 digits and adds no prefix. Do not use service codes or emergency numbers.
+2. Check the complete number and charges before pressing **Call**. Cancel exits without dialing. The app submits at most one request. Never start a parallel call in Phone.
+3. If the second phone rings, answer briefly and check audio each way. Hang up in Phone, tap **End** in the probe, or end the call from your second phone. The app attempts to end an identified active call after about 15 seconds. Closing the app cannot ensure hang-up. Verify both phones are idle.
+4. If the result is covered, return through the app switcher or open the probe again. Check **Last test** without dialing. Share only a cropped status screen. Keep the keypad, confirmation, phone UI, numbers and logs private.
 
 ## Reading the screen
 
 | Field | Meaning |
 |---|---|
+| Last test | Latest readable local 0.38 or 0.39 report. Partial means no complete outcome. Prepared means the request was being prepared and the reply was not saved. |
+| Stop / Hidden / Time | UI or timer triggered an End request. UI includes dismissal. Hidden records visibility loss observed by the app. Time is elapsed observation time in ms. |
 | R | 1 means roaming, 0 means home and ? means unknown. The indicator does not establish billing. |
 | Gate / NAS / List | Last gate, serving system response and first call list response. A successful list read can still find the phone busy. |
 | Dial / ID / ms / first Why | Single request result, usable call ID present, reply latency and optional immediate VOICE reason. ID is a boolean. |
@@ -26,7 +33,7 @@
 | Events / Bad / Mix | Valid notifications, failed or malformed reads or notifications, and ambiguous or unrelated observations. |
 | Rel / Gap | Released and opened clients, then longest post-dial poll interval in milliseconds. |
 
-**Exit 0** indicates observed IP voice conversation on LTE with the final checks passed. Audio needs human confirmation. **1** stops before dialing. **2** means modem rejection. **3** means no confirmed IP voice conversation on LTE. **4** means call state, identity or cleanup requires manual checking. **10/11/15** identify library, export or report errors. A question mark means unavailable. Q is a modem error and T is a transport error. See the [design and limitations](../analysis.md#probe-038-design).
+**Exit 0** indicates observed IP voice conversation on LTE with the final checks passed. Audio needs human confirmation. **1** stops before dialing. **2** means modem rejection. **3** means no confirmed IP voice conversation on LTE. **4** means call state, identity or cleanup requires manual checking. **10/11/15** identify library, export or report errors. A question mark means unavailable. Q is a modem error and T is a transport error. See the [design and limitations](../analysis.md#probe-039-design).
 
 ## Build and test
 
@@ -43,7 +50,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.38 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath, SocketOrder, Managed, CallWatch, LteTrial and International are regression targets for 0.3 through 0.37.
+Only 0.39 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath, SocketOrder, Managed, CallWatch, LteTrial, International and Keypad are regression targets for 0.3 through 0.38.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -98,3 +105,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.37 tests](tests/test_destinations.py) compare the confirmation and dial payload at variable lengths, test formatting and invalid inputs, check privacy and call controls, and exercise both factory codecs and intercepted QCCI transport.
 
 [0.38 tests](tests/test_roaming.py) run the touch handlers, graphics calls, confirmation and radio worker under ARM emulation. All user input, window events and network responses are synthetic.
+
+[0.39 tests](tests/test_call_record.py) check recovery from the previous ARM build, partial and covered results, consent, failure to save and both factory codecs with explicit IP voice.

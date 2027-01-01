@@ -132,7 +132,7 @@ static void format_status(void) {
     add(L"  Exit "); number(app.exit_code);
     add(L"\nGate "); add(t->gate ? t->gate : L"-");
     add(L"  NAS "); outcomes(&t->home,1);
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
     add(L"  R"); number(t->roaming);
 #endif
     add(L"\nList "); outcomes(&t->idle,1);
@@ -144,7 +144,11 @@ static void format_status(void) {
         add(L"\nIP+LTE "); number(s->ip_lte); add(L"  Talk "); number(s->connected);
         add(L"\nTalk "); number(s->talk); add(L"  End "); number(s->ended); add(L"  Why "); number(s->reason);
         add(L"\nStop "); outcomes(&t->end,1);
+#if STATUS_PROBE == 39
+        add(t->manual ? L" UI" : t->timer ? L" auto" : L"");
+#else
         add(t->manual ? L" tap" : t->timer ? L" auto" : L"");
+#endif
         add(L"  Idle "); number(t->empty);
         add(L"\nEvents "); number(s->events); add(L"  Bad "); number(s->bad); add(L"  Mix "); number(s->mixed|s->other);
     }
@@ -1347,7 +1351,10 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 38
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 39
+#if STATUS_PROBE == 39
+#include "saved_ui.h"
+#endif
 /* Cancel is the default and the Back action for confirmation dialogs.
  * Verify the exact affirmative command returned by a completed dialog. */
 #if STATUS_PROBE >= 36
@@ -1365,7 +1372,12 @@ static int offer(Obj *dispatcher) {
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
 #if STATUS_PROBE >= 36
+#if STATUS_PROBE == 39
+    const Wide *caption=confirm==2 ? L"Last test" :
+        (confirm ? L"Confirm IP call" : L"IP call " LTE_VERSION);
+#else
     const Wide *caption=confirm ? L"Confirm one call" : L"LTE call " LTE_VERSION;
+#endif
 #if STATUS_PROBE == 36
     if (!FAIL(rc) && !confirm)
         rc=string(L"Spare 925 on SG home LTE. Choose your own second mobile. "
@@ -1381,7 +1393,7 @@ static int offer(Obj *dispatcher) {
             L"Phone UI may be absent. Hang-up after 15 s may fail. Keep open. "
             L"End on the second phone if needed.");
 #else
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
     if (!FAIL(rc) && !confirm)
         rc=string(L"Keypad unavailable. Choose your own second phone in People. "
             L"Use + and the country code when roaming. You will confirm before calling.",&text);
@@ -1391,16 +1403,31 @@ static int offer(Obj *dispatcher) {
             L"For international calls save one number with + and the country code. "
             L"Check charges. You will confirm before calling.",&text);
 #endif
+#if STATUS_PROBE == 39
+    if (!FAIL(rc) && confirm==2) {
+        last_call();
+        rc=string(message,&text);
+        message[0]=0; used=0;
+    }
+    if (!FAIL(rc) && confirm==1) {
+#else
     if (!FAIL(rc) && confirm) {
+#endif
         add(L"Call ");
         for (U32 i=0;i<MAX_DEST && app.trial.number[i];++i)
             message[used++]=(Wide)app.trial.number[i];
         add(L"?\n");
         if (app.trial.number[0]!='+') add(L"No country code added. ");
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
+#if STATUS_PROBE == 39
+        add(L"Only your own phone. Roaming and international rates may apply. "
+            L"One IP voice request. Hang-up after 15 s may fail. Check both phones. "
+            L"Reopen for saved results.");
+#else
         add(L"Only your own phone. Roaming and international rates may apply. "
             L"Direct modem call. Phone UI may be absent. Hang-up after 15 s may fail. "
             L"Keep open. End on the other phone if needed.");
+#endif
 #else
         add(L"Only your own phone. Direct modem call. International rates may apply. "
             L"Phone UI may be absent. Hang-up after 15 s may fail. "
@@ -1515,8 +1542,13 @@ static int offer(Obj *dispatcher) {
     if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
     if (!FAIL(rc)) rc=factory(L"Windows.UI.Popups.UICommand",&factory_iid,&make);
 #if STATUS_PROBE >= 36
+#if STATUS_PROBE == 39
+    if (!FAIL(rc)) rc=string(confirm==2 ? L"Close" : L"Cancel",&no);
+    if (!FAIL(rc)) rc=string(confirm==2 ? L"Keypad" : (confirm ? L"Call" : L"Choose"),&yes);
+#else
     if (!FAIL(rc)) rc=string(L"Cancel",&no);
     if (!FAIL(rc)) rc=string(confirm ? L"Call" : L"Choose",&yes);
+#endif
 #elif STATUS_PROBE == 35
     if (!FAIL(rc)) rc=string(watching ? L"Wait" : L"Cancel",&no);
     if (!FAIL(rc)) rc=string(watching ? L"Results" : L"Start",&yes);
@@ -1595,10 +1627,17 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 38
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 39
+#if STATUS_PROBE == 39
+        local_folder();
+        previous_report(&app);
+        if (!choose(dispatcher,2)) { DROP(dispatcher); return 0; }
+#endif
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
+#if STATUS_PROBE != 39
         local_folder();
+#endif
 #if STATUS_PROBE >= 36
         EndBox box={0};
         if (FAIL(arm_end(dispatcher,&box))) {
@@ -1635,10 +1674,17 @@ static HR run_view(Obj *o) {
 #if STATUS_PROBE >= 36
         if (!worker) wipe_number(&app.trial);
         close_end(dispatcher,&box);
-#if STATUS_PROBE == 38
+#if STATUS_PROBE >= 38
+#if STATUS_PROBE == 39
+        if (settle(dispatcher,6))
+            rc=show(dispatcher,L"Lumia QMI Probe " LTE_VERSION);
+#else
         settle(dispatcher,6);
-#endif
         rc=show(dispatcher,L"Lumia QMI Probe " LTE_VERSION);
+#endif
+#else
+        rc=show(dispatcher,L"Lumia QMI Probe " LTE_VERSION);
+#endif
 #elif STATUS_PROBE == 35
         rc=show(dispatcher,L"Lumia QMI Probe 0.35");
 #elif STATUS_PROBE == 34
