@@ -117,12 +117,57 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 32
+#if STATUS_PROBE >= 32
 static void local_result(U32 rc) {
     if (rc==UNKNOWN) add(L"-");
     else if (!rc) add(L"OK");
     else { add(L"E"); number(rc); }
 }
+#if STATUS_PROBE == 33
+static void show_option(const IfRead *v) {
+    switch (v->kind) {
+    case OPEN_ERROR: add(L"O"); number(v->detail); break;
+    case SET_ERROR: add(L"S"); number(v->detail); break;
+    case GET_ERROR: add(L"G"); number(v->detail); break;
+    case SHORT_VALUE: add(L"L"); number(v->detail); break;
+    case ZERO_INDEX: add(L"Z"); break;
+    case NATIVE_INDEX: add(L"H"); break;
+    case NETWORK_INDEX: add(L"N"); break;
+    case BOTH_ORDERS: add(L"B"); break;
+    case OTHER_INDEX: add(L"X"); break;
+    default: add(L"-"); break;
+    }
+}
+static void show_bind(const BindTrial *t) {
+    show_option(&t->before); add(L"  "); local_result(t->bind);
+    add(L"  "); show_option(&t->after);
+}
+static void format_status(void) {
+    const HostPath *s=&app.path;
+    add(L"Socket IF  Exit "); number(app.exit_code);
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(L"\nQMI loader E"); number(app.loader_error); return;
+    }
+    add(L"\nWDS "); outcomes(&s->runtime,1); add(L"  P1 "); local_result(s->p1);
+    add(L"\nIP "); local_result(s->tables); add(L"  Pairs "); number(s->pairs);
+    add(L"/"); number(s->idle);
+    add(L"\nv4 "); local_result(s->v4); add(L"  Map/up "); number(s->matched);
+    add(L"/"); number(s->live); add(L"  I");
+    if (s->spare_row==UNKNOWN) add(L"-"); else number(s->spare_row);
+    add(L"\nPre  Bind  Post");
+    add(L"\nP1  "); show_bind(&s->primary);
+    add(L"\nIdle  "); show_bind(&s->idle_test);
+    if (s->startup && s->startup!=UNKNOWN) {
+        add(L"\nWinsock "); local_result(s->startup);
+    } else {
+        add(L"\nBind first "); local_result(s->wild);
+        add(L"\nP1/I/P1  "); show_option(&s->first); add(L"/"); show_option(&s->second);
+        add(L"/"); show_option(&s->back);
+    }
+    add(L"\nClose "); local_result(s->close); add(L"  Rel ");
+    number(s->released); add(L"/"); number(s->opened);
+}
+#else
 static void format_status(void) {
     const HostPath *s=&app.path;
     add(L"Host path  Exit "); number(app.exit_code);
@@ -140,6 +185,7 @@ static void format_status(void) {
     add(L"\nClose "); local_result(s->close); add(L"  Rel ");
     number(s->released); add(L"/"); number(s->opened);
 }
+#endif
 #elif STATUS_PROBE == 31
 static void pair_check(U32 n) {
     if (n==UNKNOWN) add(L"-");
@@ -1204,7 +1250,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 32
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 33
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -1213,7 +1259,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 32
+#if STATUS_PROBE == 33
+    const Wide *caption=L"Local socket check 0.33";
+    if (!FAIL(rc)) rc=string(L"RM-892 on LTE with Wi-Fi off. Reads link status and tests temporary "
+        L"UDP ports on P1 and all local addresses. No packets sent, profile changes, "
+        L"connection requests or calls. Reports counts and status only.",&text);
+#elif STATUS_PROBE == 32
     const Wide *caption=L"Local path check 0.32";
     if (!FAIL(rc)) rc=string(L"RM-892 on LTE with Wi-Fi off. Start reads modem and Windows link "
         L"status and tests local UDP sockets. No packets sent, profile changes, connection "
@@ -1363,7 +1414,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 32
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 33
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1378,7 +1429,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 32
+#if STATUS_PROBE == 33
+        rc=show(dispatcher,L"Lumia QMI Probe 0.33");
+#elif STATUS_PROBE == 32
         rc=show(dispatcher,L"Lumia QMI Probe 0.32");
 #elif STATUS_PROBE == 31
         rc=show(dispatcher,L"Lumia QMI Probe 0.31");

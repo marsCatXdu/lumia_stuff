@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.31](analysis.md#probe-031-on-the-rm-892) verified two temporary IPv4 `ims` profiles together on the Lumia 925. Both modem views passed the cleanup checks. [ARM replay](analysis.md#where-the-fallback-indices-come-from) traced the driver's fallback indices to its own startup allocations.
+[Probe 0.31](analysis.md#probe-031-on-the-rm-892) verified both temporary IPv4 `ims` profiles together on the Lumia 925. [0.32](analysis.md#probe-032-on-the-rm-892) found three idle Windows cellular stacks and bound a UDP socket to the ordinary LTE address. The interface option results were ambiguous.
 
-**[Probe 0.32](probe/) tests local Windows interface selection on a spare WP8.1 RM-892.** It checks the ordinary LTE address and a second, idle interface with local UDP sockets. It sends no packets and requests no profile changes or connections. This version has only run in emulation. [Windows activation, proxy discovery and IMS registration remain open](analysis.md#probe-032-design).
+**[Probe 0.33](probe/) tests socket selection before and after binding on a spare WP8.1 RM-892.** It checks which stacks have IPv4 interface rows. It sends no packets and requests no profile changes or connections. This version has only run in emulation. [Windows activation, proxy discovery and IMS registration remain open](analysis.md#probe-033-design).
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 
@@ -23,7 +23,7 @@ diff -u results/lengths.csv reproduced/lengths.csv
 diff -u results/encode.csv reproduced/encode.csv
 ```
 
-The preparation step retrieves about 13.0 MiB over HTTPS. It reads twenty-six ranges from four public factory FFUs and three Mi 4 DLLs from a pinned GitHub commit. Each of the twenty-nine input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
+The preparation step retrieves about 14.3 MiB over HTTPS. It reads twenty-seven ranges from four public factory FFUs and three Mi 4 DLLs from a pinned GitHub commit. Each of the thirty input files must match the SHA-256 in [inputs.json](replay/inputs.json). The manifest uses zero-based byte offsets and lengths for those exact releases.
 
 For a completely local run after installing dependencies, put the four factory FFUs and the three Mi 4 DLLs under `originals/` with the filenames in the manifest. Replace the preparation command with `python replay/prepare.py inputs --source originals`. Use a new input directory when preparing files and a new output directory for each replay. The original five files still suffice for the replay. For complete [probe tests](probe/#build-and-test), prepare a fresh directory with the additional Windows drivers and libraries, RM-892 ACPI table and MBB registry package, Singapore carrier cabinet, T-Mobile 925 radio and Wi-Fi Calling components and Mi 4 data and RTP components. Entries flagged `probe_only` are optional for the replay. Run Python with assertions enabled.
 

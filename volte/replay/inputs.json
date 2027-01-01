@@ -341,5 +341,17 @@
       ]
     ],
     "sha256": "9fb68f0321620c8a9e33a64452d166af1f0a61366484df15dc2960351260af5d"
+  },
+  "925sg/NTDLL.DLL": {
+    "probe_only": true,
+    "url": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "file": "RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "ranges": [
+      [
+        1294565376,
+        1360448
+      ]
+    ],
+    "sha256": "4cc177d9984dbfa358031fdd9634d5469e83ae06f921abe1393fd20d7d90d269"
   }
 }

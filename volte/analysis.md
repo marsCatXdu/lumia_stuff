@@ -1226,6 +1226,37 @@ A separate VM runs the factory `CmCspWwan.dll` consumer at 0x2A55C with those by
 
 The [ARM app tests](probe/tests/test_host_path.py) include the original QMI client and a list serialized by the original driver, simulated modem replies, Windows tables and Winsock calls. The app reports only counts and status. **Even a full pass would show local option acceptance only.** A failure on a down interface leaves behavior after activation open. A pass still needs a distinct Windows address after activation, independent evidence of the path to an IMS proxy and actual registration before testing voice.
 
+### Probe 0.32 on the RM-892
+
+**Windows can bind a UDP socket to the ordinary LTE address.** The [0.32 handset test](https://github.com/marsCatXdu/lumia_stuff/tree/c5d678b9c41e3c8e22dca13866fafcc33ddde40f/volte/probe) exited with code 2. It made no secondary connection attempt.
+
+| Handset result | Evidence |
+|---|---|
+| WDS OK, P1 OK, IP tables OK | The active WDS address matched a preferred unicast address on the up Windows cellular IPv4 default by index and LUID. |
+| Pairs 4, Idle 3 | The eight cellular rows formed four disjoint pairs. The three idle pairs had both layers down or lower-layer-down and no valid IPv4 default. |
+| WWAN E570, N 0, Mapped 0, Live 0 | No usable WWAN inventory. The zeros are unpopulated counts. |
+| UDP P1 IF E13, Spare IF E13 | Both attempts returned the same code. The app used 13 for a length or value mismatch and also passed through socket errors. |
+| P1 bind OK, Close OK, Rel 4/4 | Binding to the P1 address and checking the assigned port succeeded. Cleanup and all four QMI releases passed. |
+
+**Correction to the 0.32 interpretation.** The [Winsock documentation](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-ip-socket-options) specifies network byte order for the setter. The old check required the getter to echo those same bytes on an unbound socket. Moreover, [setsockopt](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-setsockopt) can defer TCP/IP validation until bind. In the [regression](probe/tests/test_socket_order.py) the archived 0.32 ARM app reproduced the full screen with a host-order echo, with zero, and with an unrelated value. The screenshot cannot distinguish these cases or a native error 13. No conclusion about the idle interface's ability to carry traffic follows.
+
+### Why the WWAN query can return 570
+
+The factory [driver replay](probe/tests/test_wwan_open.py) runs `NDISUIO.SYS` device open at RVA 0xA0B8 with a synthetic WWAN device, kernel callbacks and process tokens. The handler at 0x4990 accounts for open references under a lock. Two opens by the same modeled process succeeded. An open by a different process returned 0xC0000136 and left the reference count and owner unchanged. The stock `NTDLL.DLL` export `RtlNtStatusToDosErrorNoTeb` mapped this to [ERROR_NET_OPEN_FAILED (570)](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--500-999-). The access-denied control produced 5.
+
+This is a precise match to the device error and a plausible explanation. The prior screen combined open, list and conversion failures. It did not identify the failing call or the live owner. The device handle is unnecessary for a local IP test and 0.33 omits it entirely.
+
+### Probe 0.33 design
+
+**Can a single already-bound UDP socket track a change from P1 to an idle interface and back?** The [app](probe/src/host_path.c) keeps the same ordinary WDS and Windows controls. It uses no private WWAN device operation, profile command, connection acquisition, peer, send or receive call. Indices, addresses and interface identities stay local.
+
+1. Query [GetIpInterfaceTable](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getipinterfacetable) for IPv4. Match the P1 layer and its three idle counterparts by both LUID and index. Reject duplicate or conflicting matches. Count [Connected](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_ipinterface_row) rows and check that only P1 is connected. Track whether the first eligible idle counterpart has its own IPv4 row. The IP tables are sequential snapshots. An incomplete extra table leaves the earlier P1 and stack evidence available for the independent socket checks.
+2. On two fresh IPv4 UDP sockets request an interface index in network byte order and read it back. Bind port zero, then read the option again without changing it. The primary control requests the P1 address and verifies it with `getsockname`. The idle test uses a wildcard bind because no secondary address is available. A failed setter leaves the local bind as a separate control and suppresses that socket's post-bind reading.
+3. Bind a third socket to the wildcard address with port zero first. Set and read P1, the idle candidate, then P1 again. This controls for a fixed or stale getter. For a pass each read must match its target under one consistent byte order. The first two sockets must also match after binding. A pre-bind zero or getter failure alone cannot rule out later validation. Each socket closes before the next opens.
+4. Distinguish a missing interface row from a failed option. Use the [screen legend](probe/README.md#reading-the-result) to separate Winsock open, set and get errors, length, zero, byte order and a different index. The [IP Helper replay](probe/tests/test_ip_interface.py) checks the allocator calculation at 0xD9C0, row placement at 0xD9F6 and converter at 0x4DC4 in the pinned RM-892 DLL. It verifies the 168-byte stride, 8-byte header and connected flag at +156 using invented state and a simulated index lookup, then passes those rows to the ARM app with the stock QMI client and simulated Winsock.
+
+**Decision point.** If the bound P1 / idle / P1 control works and the IPv4 row exists, local interface selection becomes a candidate for a Windows-owned secondary session. That still requires a distinct address and a reversible acquisition path. If P1 succeeds but idle fails, the next meaningful comparison requires an interface brought up by Windows. If P1 itself cannot be selected, investigate source-address binding as the control. None of the outcomes maps an idle interface to a modem channel, establishes packet delivery, discovers an IMS proxy or proves voice support.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

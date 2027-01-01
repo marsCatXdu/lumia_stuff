@@ -243,7 +243,7 @@ U32 read_links(const Client *api,Log log,Links *s) {
 #if STATUS_PROBE >= 23
         r->proxy.pco=r->proxy.v4=r->proxy.v6=r->proxy.names=UNKNOWN;
         int complete=read_one(api,h,log,r,0);
-#if STATUS_PROBE == 32
+#if STATUS_PROBE >= 32
         /* Keep the connected interface address in memory for one local
          * comparison. Step 3 uses the already tested P1 selector. */
         if (complete && r->link==2) complete=read_one(api,h,log,r,3);

@@ -22,7 +22,7 @@ LOWER = [42, 55, 57, 61]
 
 
 class Host:
-    variant = ""
+    variant = "HostPath"
 
     def __init__(self, *args):
         super().__init__(*args)

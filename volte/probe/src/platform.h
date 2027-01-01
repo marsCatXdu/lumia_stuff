@@ -33,7 +33,7 @@ typedef struct {
 #if STATUS_PROBE == 7 || STATUS_PROBE == 8 || STATUS_PROBE == 17 || STATUS_PROBE == 18
 #include "catalog.h"
 #endif
-#if STATUS_PROBE == 32
+#if STATUS_PROBE >= 32
 #include "host_path.h"
 #elif STATUS_PROBE == 31
 #include "paired.h"
@@ -76,7 +76,7 @@ typedef struct {
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 32
+#if STATUS_PROBE >= 32
     HostPath path;
 #elif STATUS_PROBE == 31
     Paired paired;
