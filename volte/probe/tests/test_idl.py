@@ -428,6 +428,54 @@ class StockLayouts(unittest.TestCase):
             [(1, 0, 0x27, bytes(new), CREATE), (1, 1, 0x2B, bytes(reply), OK + PROFILE)],
         )
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_secondary_profile(self):
+        from test_secondary import (
+            APN,
+            CREATE,
+            EMPTY,
+            FIELDS,
+            LABEL,
+            LTE,
+            OK,
+            slot,
+            system,
+        )
+
+        # Assign fields in the stock IDL structures independently of the
+        # raw app requests. The PDN label differs from the profile name.
+        new = bytearray(1976)
+        new[:4] = word(1)
+        new[0x3E8] = 1
+        new[0x532] = 1
+        new[0x533 : 0x533 + len(APN)] = APN
+        new[0x5CA] = 1
+        new[0x71A] = 1
+        new[0x71B : 0x71B + len(LABEL)] = LABEL
+        read = bytearray(1984)
+        for offset, length in [
+            (0x532, len(APN) + 1),
+            (0x5CA, 6),
+            (0x71A, len(LABEL) + 1),
+        ]:
+            read[offset + 4 : offset + length + 4] = new[offset : offset + length]
+        ident = word(1) + word(103)
+        state = bytearray(0xD4)
+        state[8] = 1
+        state[16:20] = word(2)
+        state[20:44] = struct.pack("<6I", *LTE, 0, *EMPTY, 0)
+        self.encode_cases(
+            MBB,
+            MBB_HASH,
+            [
+                (1, 0, 0x27, bytes(new), CREATE),
+                (1, 0, 0x2B, ident, slot(103)),
+                (1, 0, 0x29, ident, slot(103)),
+                (1, 1, 0x2B, bytes(read), OK + FIELDS),
+                (1, 1, 0x6B, bytes(state), system(LTE, EMPTY)),
+            ],
+        )
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

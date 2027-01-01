@@ -117,7 +117,38 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 29
+#if STATUS_PROBE == 30
+static void profile_result(const Outcome *o) {
+    outcomes(o,1);
+    if (o->has_detail) { add(L" X"); number(o->detail); }
+}
+static void system_rows(const DataRows *r) {
+    if (!r->valid) { add(L"?"); return; }
+    number(r->count); add(L"/"); number(r->lte); add(L"/"); number(r->other);
+}
+static void condition(U32 n) {
+    if (n==UNKNOWN) add(L"-");
+    else add(n ? L"OK" : L"fail");
+}
+static void format_status(void) {
+    const Secondary *s=&app.secondary;
+    add(s->uncertain ? L"CHECK CLEANUP" : L"3GPP2 test");
+    add(L"  Exit "); number(app.exit_code);
+    add(L"\nGate "); add(s->gate ? s->gate : L"-");
+    add(L"\nRows / LTE / other");
+    add(L"\n1.16 "); system_rows(&s->sys[0]);
+    add(L"   4.19 "); system_rows(&s->sys[1]);
+    add(L"\nCreate "); profile_result(&s->create);
+    add(L"\nNew "); number(s->unique); add(L"  Own "); number(s->owned);
+    add(L"\nv4 "); number(s->v4); add(L"  Label "); number(s->label);
+    add(L"\nDrop "); profile_result(&s->drop); add(L"  Lists "); condition(s->restored);
+    add(L"\nP1 "); condition(s->primary); add(L"  Route "); condition(s->route);
+    add(L"\nRelease "); number(s->closed); add(L"/"); number(s->opened);
+    if (s->last.state && s->last.state!=ACCEPTED) {
+        add(L"  "); outcomes(&s->last,1);
+    }
+}
+#elif STATUS_PROBE == 29
 static void measured(const Outcome *o,U32 value) {
     if (o->state==ACCEPTED) number(value);
     else outcomes(o,1);
@@ -1131,7 +1162,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 29
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 30
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -1140,7 +1171,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 29
+#if STATUS_PROBE == 30
+    const Wide *caption=L"Temporary profile 0.30";
+    if (!FAIL(rc)) rc=string(L"Spare RM-892 on home LTE only. Start requests one temporary modem profile "
+        L"with a dummy APN, checks its label and tries to remove it. No connection or call. "
+        L"Data may drop. Failure or interruption may leave a profile. Keep open until results.",&text);
+#elif STATUS_PROBE == 29
     const Wide *caption=L"Read-only check 0.29";
     if (!FAIL(rc)) rc=string(L"RM-892 test phone on LTE. Start reads link status and profile lists, "
         L"then checks up to 16 secondary profiles. Only counts and status are reported. "
@@ -1275,7 +1311,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 29
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 30
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1290,7 +1326,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 29
+#if STATUS_PROBE == 30
+        rc=show(dispatcher,L"Lumia QMI Probe 0.30");
+#elif STATUS_PROBE == 29
         rc=show(dispatcher,L"Lumia QMI Probe 0.29");
 #elif STATUS_PROBE == 28
         rc=show(dispatcher,L"Lumia QMI Probe 0.28");

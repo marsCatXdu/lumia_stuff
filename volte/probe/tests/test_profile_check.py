@@ -34,7 +34,7 @@ def commands(ids):
 
 
 class Fixture:
-    variant = ""
+    variant = "Check"
     budget = 5500000
 
     def __init__(self, *args):
@@ -263,3 +263,33 @@ class CheckTests(unittest.TestCase):
         t = Sim("no-primary")
         self.assertIn("Release 1/1", self.check(t, 13))
         self.assertEqual(t.opens, [16])
+
+    def test_observed_029(self):
+        # This screen is consistent with several different network arrays.
+        from test_secondary import EMPTY, IDS, LTE, system
+
+        for rows in ((LTE, EMPTY), (EMPTY,), ()):
+            t = Sim()
+            t.ids2 = IDS
+            t.profiles = {
+                i: settings(1, b"APN", 2) if k < 3 else settings(1, b"PRIVATE", 0)
+                for k, i in enumerate(IDS)
+            }
+            for i in (16, 19):
+                t.override[i, 0x6B, b""] = system(*rows)
+            self.assertEqual(
+                self.check(t).splitlines(),
+                [
+                    "1.16 / 4.19  Exit 0",
+                    "Link 1/2",
+                    "LTE row 0/0",
+                    "P1-5 only 1",
+                    "3GPP2 12/12  Same 1",
+                    "Read 12/12",
+                    "Missing 0",
+                    "ims v4 0  Off 0",
+                    "APN dual 3",
+                    "Release 2/2",
+                ],
+            )
+            self.assertEqual(t.calls, commands(sorted(IDS)))

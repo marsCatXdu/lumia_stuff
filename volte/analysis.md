@@ -1107,6 +1107,44 @@ The [read-only app](probe/src/profile_check.c) checks whether the live modem exp
 
 **Decision rule.** With a single LTE row, stable IDs and complete fields, zero eligible type 1 matches means the stock request could target a fallback. Keep Windows activation disabled and investigate whether two independently owned transient profiles can be established and removed safely. A positive match only supports the selector hypothesis. It confers no ownership, and an incomplete or changing inventory cannot rule out a write. Continue to require a distinct provider connection and protection against failed or stale lookups. The proxy question remains open even if the data path works.
 
+### Probe 0.29 on the RM-892
+
+**The quick return is consistent with a complete run.** [0.29](https://github.com/marsCatXdu/lumia_stuff/tree/69ebd4bc71cb39aecc2edc8efa4287c29956cb27/volte/probe) waits for each reply, with no deliberate sampling interval. The [screen test](probe/tests/test_profile_check.py) reproduces the reported rows with 19 simulated WDS requests. The screenshot does not measure elapsed time or identify the actual profile indices.
+
+| Screen | Finding |
+|---|---|
+| Exit 0, Link 1/2, Release 2/2 | 1.16 was disconnected, 4.19 connected. Both client releases succeeded. |
+| P1-5 only 1 | 1.16 reported exactly those five 3GPP indices. |
+| 3GPP2 12/12 Same 1, Read 12/12, Missing 0 | The sets of type 1 indices agreed. All 12 settings reads on 1.16 supplied APN and PDN type. The app did not read type 1 settings on 4.19. |
+| ims v4 0 Off 0, APN dual 3 | No exact lowercase `ims` and IPv4 match, including disabled entries. Three settings responses had the same literal `APN` and PDN 2 pattern as the factory initializer. Ownership and the contents of the remaining profiles are unknown. |
+| LTE row 0/0 | Neither system status response satisfied the narrow single-row criterion. Both were well formed under the parser. Several possible arrays can produce this output. It does not contradict LTE service. |
+
+### Replaying more than one data system
+
+The [extended driver test](probe/tests/test_activation.py) varies the **ordered** system status array in WDS 0x6B. The decoder accepts these synthetic responses. In the modeled activation a matching 3GPP profile exists and there is no matching 3GPP2 profile. The [RAT mask definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L757-L792) distinguish LTE (3GPP, 0x20), an unused row (0 or 0x8000) and a CDMA 1x row (3GPP2, 1).
+
+| Synthetic ordered rows | 0.29 LTE row | Driver +0x8FF4 and +0x8F20 | First proposed request |
+|---|---|---|---|
+| LTE only | 1 | 1, 0x20 | Modify type 1 fallback |
+| LTE then unused, or unused then LTE | 0 | 1, 0x20 | Modify type 1 fallback |
+| CDMA 1x then LTE | 0 | 1, 0x20 | Modify type 1 fallback |
+| LTE then CDMA 1x | 0 | 2, 0x10000 | Start using a cached type 1 selector |
+| Unused only, or no rows | 0 | 0, 0 | Modify type 1 fallback |
+
+For the tested rows the loop at 0x277B8 skips inactive rows and can overwrite the prior state with a later active row. Other radio masks, service options and adapter settings have additional branches. This test does not reconstruct the live array.
+
+A second replay uses an LTE row, an unused row, six synthetic type 0 entries including matching P6, and twelve synthetic type 1 entries with three placeholders. The first proposed command was Modify. Adding an eligible type 1 entry with a separate PDN label at a synthetic index changed it to Start with both selected indices. The modeled success replies reached the link-up indication. No real request was queued. There is still a window for a missing, stale or failed profile read to trigger fallback. Windows activation remains disabled.
+
+### Probe 0.30 design
+
+**Can the modem return a separate marker on a new 3GPP2 profile and let us remove that entry?** A future real `ims` APN would be a poor ownership marker. The [test](probe/src/secondary.c) uses a disposable APN ending in `.invalid` so it can recognize the new profile even if the [PDN label](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L3600-L3613) is lost. No real IMS APN is requested. This build never asks Windows or the modem to activate a data session.
+
+1. Require a local report, user opt-in, home LTE packet attachment, an empty call list, the 1/1/1/2 link pattern, P1 IPv4 with IM CN clear, and one stable IPv4 default cellular route with no IPv6 default. Check both profile families on 1.16 and 4.19. Require exactly P1–P5 and the same set of twelve type 1 indices. Reject active 3GPP2 rows. The new display reports total, LTE and active 3GPP2 row counts for each channel. The independent NAS check establishes the LTE prerequisite.
+2. After rechecking controls, request one type 1 profile on 1.16. The request has type 1, [persistence](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L3300-L3307) 0, a per-run dummy APN at 0xA1, [IPv4](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L5092-L5102) 0 at 0xA2 and the distinct marker at 0xB0. The [ARM encoder test](probe/tests/test_idl.py) checks Create, Get Settings, Delete, the settings response and a two-row system reply.
+3. Require a successful creation with a type 1 index outside the initial set, excluding zero and 255. Require the sole new index in both views, unchanged type 0 inventory and exact APN readback. Recheck link, route and idle controls, repeat the inventory and APN checks and only then request deletion of the new index. Label and IPv4 failures still allow cleanup of an independently identified dummy entry. Verify restoration of both index sets, primary link, route and releases.
+4. The [app tests](probe/tests/test_secondary.py) exercise cancellation, the factory 925 client, partial reads, collision, changed membership, rejection, lost creation reply, marker loss and failed cleanup. The checks cannot make separate requests atomic. An interrupted run, reordered responses or failed deletion could leave a profile behind. Requested nonpersistence cannot establish actual lifetime.
+
+**Decision rule.** A clean Exit 0 would establish the type 1 lifecycle for the dummy profile. The next work would be to validate the two-family path with a distinct Windows connection and prevent fallback writes even if a lookup fails. Exit 2 is a definite creation rejection with unchanged lists. Exit 3 means that label or IPv4 verification failed despite cleanup. An uncertain outcome is a stop condition. No result measures proxy discovery, IMS registration or voice.
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

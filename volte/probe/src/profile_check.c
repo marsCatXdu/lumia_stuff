@@ -7,30 +7,13 @@ enum { STATUS=0x22, LIST=0x2a, SETTINGS=0x2b, SYSTEM=0x6b, LIMIT=16 };
 static const Service wds={4,1,1,MAX_REPLY,{0}};
 static Byte buffer[MAX_REPLY];
 
-typedef struct { U32 bits[8], count; } Slots;
+#include "wds_slots.h"
 typedef struct {
     Slots slots;
     U32 link, lte, name, family, enabled;
 } Reply;
 
 static U32 le16(const Byte *p) { return p[0] | (U32)p[1]<<8; }
-
-/* The driver compares profile types and indices, including the technology
- * byte. Index 255 doubles as its no-match sentinel. Permit 3GPP2 index 0. */
-static int parse_list(Slots *s,const Byte *p,U32 n,U32 kind) {
-    if (!n) return 0;
-    U32 at=1;
-    for (U32 i=0;i<p[0];++i) {
-        if (n-at<3 || p[at]!=kind) return 0;
-        U32 id=p[at+1], len=p[at+2], mask=1u<<(id&31);
-        if ((!kind && !id) || id==255 || len>50 || len>n-at-3) return 0;
-        if (s->bits[id>>5]&mask) return 0;
-        s->bits[id>>5]|=mask;
-        at+=3+len;
-    }
-    s->count=*p;
-    return at==n;
-}
 
 static void decode(Outcome *o,Reply *r,U32 msg,U32 kind,U32 size) {
     U32 seen[8]={0},result=UNKNOWN,error=0,have=0;

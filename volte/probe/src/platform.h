@@ -33,7 +33,9 @@ typedef struct {
 #if STATUS_PROBE == 7 || STATUS_PROBE == 8 || STATUS_PROBE == 17 || STATUS_PROBE == 18
 #include "catalog.h"
 #endif
-#if STATUS_PROBE == 29
+#if STATUS_PROBE == 30
+#include "secondary.h"
+#elif STATUS_PROBE == 29
 #include "profile_check.h"
 #elif STATUS_PROBE >= 24
 #include "session.h"
@@ -70,7 +72,9 @@ typedef struct {
 #endif
 
 typedef struct {
-#if STATUS_PROBE == 29
+#if STATUS_PROBE == 30
+    Secondary secondary;
+#elif STATUS_PROBE == 29
     ProfileCheck check;
 #elif STATUS_PROBE >= 24
     Session session;

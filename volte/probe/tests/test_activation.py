@@ -185,19 +185,18 @@ class Activation(Publication):
         u.reg_write(UC_ARM_REG_R0, ret)
         u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
 
-    def network(self):
+    def network(self, wire=LTE):
         u = self.u
-        self.decode_reply(0x6B, LTE)
+        self.decode_reply(0x6B, wire)
         for reg, val in zip(REGS, [ADAPTER, TXN, 0, 0]):
             u.reg_write(reg, val)
         u.reg_write(UC_ARM_REG_SP, SP)
         u.emu_start(self.base + 0x167C9, STOP, count=50000)
         assert u.reg_read(UC_ARM_REG_PC) == self.base + 0x27DAA
-        assert get(u, ADAPTER + 0x8FF4) == 1
-        assert get(u, ADAPTER + 0x8F20) == 0x20
+        return get(u, ADAPTER + 0x8FF4), get(u, ADAPTER + 0x8F20)
 
-    def activate(self, collision=False):
-        self.network()
+    def activate(self, collision=False, wire=LTE, expected=(1, 0x20)):
+        assert self.network(wire) == expected
         u = self.u
         # Idle, ready, attached. All IDs, cached slots and list nodes are
         # invented. A second synthetic adapter owns a different connection.
@@ -223,7 +222,7 @@ class Activation(Publication):
         ]:
             u.reg_write(reg, val)
         pc = self.base + 0x240FD
-        for _ in range(24):
+        for _ in range(40):
             u.emu_start(pc, self.base + 0x24862, count=50000)
             assert get(u, peer + 0xAC) == (42 if collision else 41)
             if u.reg_read(UC_ARM_REG_PC) == self.base + 0x24862:
@@ -357,3 +356,55 @@ class ActivationTests(unittest.TestCase):
             msg, proposed = m.activate()
             self.assertEqual(msg, 0x28)
             self.assertEqual(proposed[1], b"\0\4")
+
+    def test_non_singleton_radio_reports(self):
+        # All of these produce "LTE row 0" on 0.29. Include control cases
+        # that really do take the separate reuse path. No live-state inference.
+        from test_secondary import CDMA, EMPTY, system
+        from test_secondary import LTE as lte
+
+        cases = (
+            ((lte, EMPTY), (1, 0x20), 0x28),
+            ((EMPTY, lte), (1, 0x20), 0x28),
+            ((lte, (1, 0)), (1, 0x20), 0x28),
+            ((CDMA, lte), (1, 0x20), 0x28),
+            ((lte, CDMA), (2, 0x10000), 0x20),
+            ((EMPTY,), (0, 0), 0x28),
+            ((), (0, 0), 0x28),
+        )
+        for rows, state, msg in cases:
+            with self.subTest(rows=rows):
+                m = Activation({8: settings(1, b"APN", 2)})
+                got, body = m.activate(wire=system(*rows), expected=state)
+                self.assertEqual(got, msg)
+                self.assertEqual((1, None) in m.reads, msg == 0x28)
+                if msg == 0x28:
+                    self.assertEqual(body[1], b"\1\r")
+                else:
+                    self.assertEqual(body[0x32], b"\1")
+
+    def test_twelve_secondary_records_then_one_exact_match(self):
+        # Synthetic population reproduces the counts only. Adding an
+        # eligible 13th row changes the first proposed operation.
+        from test_secondary import EMPTY, IDS, LABEL, system
+        from test_secondary import LTE as lte
+
+        entries = {
+            i: settings(1, b"APN", 2) if k < 3 else settings(1, b"net", 0)
+            for k, i in enumerate(IDS)
+        }
+        for added in (False, True):
+            with self.subTest(added=added):
+                if added:
+                    entries[103] = self.match + tlv(0xB0, LABEL)
+                m = Activation(entries)
+                msg, body = m.activate(wire=system(lte, EMPTY))
+                self.assertEqual(len(m.reads), 20 + int(added))
+                if added:
+                    self.assertEqual(msg, 0x20)
+                    self.assertEqual((body[0x31], body[0x32]), (b"\6", bytes([103])))
+                    m.finish(True)
+                    self.assertEqual(m.links, [1])
+                else:
+                    self.assertEqual(msg, 0x28)
+                    self.assertEqual(body[1], bytes([1, m.fallback]))
