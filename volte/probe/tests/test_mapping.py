@@ -265,4 +265,5 @@ class MappingTests(unittest.TestCase):
             mapping[key] = messages[val]
         self.assertEqual(mapping[13003], "CMRE_INVALID_CONNECTION")
         self.assertEqual(mapping[13012], "CMRE_NO_CONNECTIONS")
+        self.assertEqual(mapping[13029], "CMRE_ACCESS_DENIED")
         self.assertNotEqual(mapping[13003], "CMRE_CONNECTION_DOES_NOT_EXIST")

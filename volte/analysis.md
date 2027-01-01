@@ -1287,6 +1287,38 @@ The getter format explains how 0.32 could report E13 twice despite functional se
 
 **Decision after the run.** Exit 0 with a positive proxy count supplies a candidate for IMS registration work. With zero proxy counts the missing piece is proxy discovery. A denied request or missing Windows address leaves the host path unresolved. None of these results proves registration, voice service or audio.
 
+### Probe 0.34 on the RM-892
+
+**Windows denied the configuration add before any acquisition.** The [0.34 handset build](https://github.com/marsCatXdu/lumia_stuff/tree/a5f29c136d33aa6843e930e8f27dad46ea8ff98b/volte/probe) returned Exit 2. The [factory message table](probe/tests/test_mapping.py) maps 13029 to `CMRE_ACCESS_DENIED`. The [ARM regression](probe/tests/test_managed.py) reconstructs every line with a simulated denial.
+
+| Screen | Interpretation |
+|---|---|
+| Gate select, CM OK, Pair OK/OK | Both modem entries were staged and verified. Windows inventory reads succeeded. |
+| Add E13029, Own -, Find - N0, Up - | The configuration write was denied. The app never searched for an eligible handle or asked Windows to connect. This result cannot be attributed to the carrier. |
+| Rel -/-, Del -/OK | There was no connection to release. The probe skipped deletion and confirmed the proposed Windows name was absent. |
+| Drop OK/OK, Lists OK, P1 OK, Rt OK, Q36/36 | Both test entries were removed. Original index sets, primary and default route checks passed. All 36 clients reported a successful release. |
+
+No independent browsing or continuity result was supplied. This ends the Windows profile creation experiment. The result does not establish which particular permission is missing or whether the stock Phone app can place a call.
+
+### Probe 0.35 design
+
+**One ordinary outgoing call, placed by the user in Phone.** The [stock driver comparison](#outgoing-voice-from-windows-to-qmi) found that the tested 925 request builder left service selection to the modem. The [idle test](#probe-015-on-the-rm-892) demonstrated a working VOICE query. Neither observed a real call. A baseline dial can answer which call mode the device actually reports, even without a working IMS registration query.
+
+The [observer](probe/src/call_watch.c) uses a single VOICE v2 client on 1.16. It makes empty Get All Call Info requests (0x2F) and takes any All Call Status indications (0x2E) delivered to that client. No event registration change is requested. No dial, hangup, network acquisition or profile operation is included. The stock Phone app remains responsible for call control.
+
+| VOICE field | 0x2F response | 0x2E indication |
+|---|---|---|
+| Counted list of 7-byte call records | 0x10, optional | 0x01, required |
+| Counted call ID and 16-bit end reason pairs | 0x18 | 0x14 |
+
+The [wire definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/voice_service_v02.c) and [enums](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/voice_service_v02.h) supply the field names. [Tests with the stock 925 decoder](probe/tests/test_call_watch.py) confirm both layouts, including a reason above 255. The callback skips numbers and names and stores only bounded status fields. Raw replies are cleared. No call ID is reported.
+
+- Select one outgoing conventional or IP voice call. Reject overlapping calls, changed IDs, conference calls, conflicting reasons and mixed observations. Match the reason by ID only within a disconnecting or ended record. A missing reason stays unknown. Its numeric domain is VOICE, separate from Windows and WDS errors.
+- Require conversation state 3, IP voice type 2, outgoing direction 1 and LTE mode 4 **in one record** for the positive result. Type 0 in conversation on mode 2 or 3 identifies ordinary voice over GSM or UMTS. The best displayed state prioritizes conversation, then alerting, setup and other states. A setup indication on LTE followed by conventional voice on UMTS fails the VoLTE check.
+- Sleep 500 ms between queries. Stop on Results, a short wait after a terminal record, repeated errors or a nominal 45-second deadline. The [UI handoff test](probe/tests/test_call_handoff.py) switches emulator stacks between polls. A simulated dialog dismissal or Wait leaves the timer running. A real suspension or delayed modem reply can leave a gap or extend elapsed time. The experiment makes no background execution guarantee.
+
+**Interpretation.** A conversation on LTE is evidence about that call, independent of the data icon. Audio in each direction needs a human check. A terminal reason can identify the failure stage when captured. No outgoing record leaves both modem behavior and network disposition unknown. The app makes no claim to have enabled VoLTE.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

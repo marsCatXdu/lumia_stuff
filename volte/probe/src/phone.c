@@ -117,7 +117,34 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE >= 32
+#if STATUS_PROBE == 35
+static void format_status(void) {
+    const CallWatch *s=&app.watch;
+    if (app.exit_code==10 || app.exit_code==11) {
+        add(L"QMI load error "); number(app.loader_error); return;
+    }
+    if (app.exit_code==1) add(L"No usable call list");
+    else if (s->mixed) add(L"Ambiguous calls");
+    else if (s->other) add(L"Other call ignored");
+    else if (s->connected) add(L"IP voice on LTE");
+    else if (s->legacy) add(L"GSM/UMTS voice");
+    else if (s->talk) add(L"Other voice mode");
+    else if (s->seen) add(L"No talk observed");
+    else add(L"No call observed");
+    add(L"\nFirst "); outcomes(&s->first,1);
+    add(L"  Lists "); number(s->lists); add(L"/"); number(s->polls);
+    add(L"\nEvents "); number(s->events); add(L"  Bad "); number(s->bad);
+    add(L"  Miss "); number(s->missing);
+    add(L"\nSetup "); number(s->setup); add(L"  Alert "); number(s->alert);
+    add(L"\nTalk "); number(s->talk); add(L"  End "); number(s->ended);
+    add(L"\nState/T/M "); number(s->best_state); add(L"/");
+    number(s->best_type); add(L"/"); number(s->best_mode);
+    add(L"\nIP+LTE "); number(s->ip_lte); add(L"  Talk "); number(s->connected);
+    add(L"\nG/U talk "); number(s->legacy); add(L"  Why "); number(s->reason);
+    add(L"\nms "); number(s->elapsed); add(L"  Gap "); number(s->gap);
+    add(L"\nRel "); number(s->release); add(L"  Exit "); number(app.exit_code);
+}
+#elif STATUS_PROBE >= 32
 static void local_result(U32 rc) {
     if (rc==UNKNOWN) add(L"-");
     else if (!rc) add(L"OK");
@@ -1286,16 +1313,30 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 34
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 35
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
+#if STATUS_PROBE == 35
+/* Switching apps can dismiss a dialog. Only Results should end a watch
+ * early. Closing a dialog or selecting Wait leaves the timeout intact. */
+static int choose(Obj *dispatcher,int watching) {
+#else
 static int offer(Obj *dispatcher) {
+#endif
     static const Guid factory_iid={0xa21a8189,0x26b0,0x4676,{0xae,0x94,0x54,0x04,0x1b,0xc1,0x25,0xe8}};
     Obj *dialogs=0,*dialog=0,*commands=0,*make=0,*cancel=0,*start=0;
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 34
+#if STATUS_PROBE == 35
+    const Wide *caption=watching ? L"Ready - 45 seconds" : L"Call watch 0.35";
+    if (!FAIL(rc)) rc=string(watching ?
+        L"Hold Back and switch to Phone. Call your own second phone once. Return promptly "
+        L"and tap Results after the attempt. Wait hides this message. Hang up in Phone." :
+        L"Observe an outgoing call for up to 45 seconds. No dialing or profile changes. "
+        L"No numbers saved. Prepare your own test number in Phone first. "
+        L"Normal call charges may apply. Start and wait for Ready.",&text);
+#elif STATUS_PROBE == 34
     const Wide *caption=L"Live IMS data 0.34";
     if (!FAIL(rc)) rc=string(L"Spare RM-892 on home LTE only. Start adds modem and Windows profiles, "
         L"requests one ims data session and tries to remove them. Charges, service loss "
@@ -1390,8 +1431,13 @@ static int offer(Obj *dispatcher) {
     if (!FAIL(rc)) rc=string(caption,&title);
     if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
     if (!FAIL(rc)) rc=factory(L"Windows.UI.Popups.UICommand",&factory_iid,&make);
+#if STATUS_PROBE == 35
+    if (!FAIL(rc)) rc=string(watching ? L"Wait" : L"Cancel",&no);
+    if (!FAIL(rc)) rc=string(watching ? L"Results" : L"Start",&yes);
+#else
     if (!FAIL(rc)) rc=string(L"Cancel",&no);
     if (!FAIL(rc)) rc=string(L"Start",&yes);
+#endif
     if (!FAIL(rc)) rc=CALL(make,6,no,&cancel);
     if (!FAIL(rc)) rc=CALL(make,6,yes,&start);
     if (!FAIL(rc)) rc=CALL(dialog,8,&commands);
@@ -1415,12 +1461,18 @@ static int offer(Obj *dispatcher) {
     DROP(commands); DROP(cancel); DROP(start); DROP(make); DROP(dialog); DROP(dialogs);
     WindowsDeleteString(yes); WindowsDeleteString(no);
     WindowsDeleteString(title); WindowsDeleteString(text);
+#if STATUS_PROBE == 35
+    if (watching) return approved;
+#endif
     if (FAIL(rc)) {
         add(L"Dialog failed. No test run.");
         show(dispatcher,caption);
     }
     return approved;
 }
+#if STATUS_PROBE == 35
+static int offer(Obj *dispatcher) { return choose(dispatcher,0); }
+#endif
 #endif
 
 static int same(const Guid *a,const Guid *b) {
@@ -1455,7 +1507,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 34
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 35
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1463,14 +1515,26 @@ static HR run_view(Obj *o) {
         if (!worker) { add(L"Worker error "); number(GetLastError()); }
         else {
             U32 wait;
+#if STATUS_PROBE == 35
+            U32 shown=0;
+#endif
             do {
                 wait=WaitForSingleObject(worker,0);
+#if STATUS_PROBE == 35
+                if (wait==258 && !shown && __atomic_load_n(&app.watch.ready,__ATOMIC_ACQUIRE)) {
+                    shown=1;
+                    if (choose(dispatcher,1))
+                        __atomic_store_n(&app.watch.finish,1u,__ATOMIC_RELEASE);
+                }
+#endif
                 if (wait==258) { CALL(dispatcher,7,3); Sleep(33); }
             } while (wait==258);
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 34
+#if STATUS_PROBE == 35
+        rc=show(dispatcher,L"Lumia QMI Probe 0.35");
+#elif STATUS_PROBE == 34
         rc=show(dispatcher,L"Lumia QMI Probe 0.34");
 #elif STATUS_PROBE == 33
         rc=show(dispatcher,L"Lumia QMI Probe 0.33");

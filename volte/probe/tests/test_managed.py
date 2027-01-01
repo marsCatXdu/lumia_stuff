@@ -39,7 +39,7 @@ EXPORTS = [
 
 
 class Managed:
-    variant = ""
+    variant = "Managed"
     budget = 70_000_000
     create = tuple(x.replace(b"31-", b"34-") for x in pair.CREATE)
     fields = tuple(x.replace(b"31-", b"34-") for x in pair.FIELDS)
@@ -337,6 +337,24 @@ class ManagedTests(unittest.TestCase):
             self.assertFalse(t.record34 or t.active)
             self.assertEqual(t.profiles, pair.factory())
         return out
+
+    def test_034_on_rm892(self):
+        t = Sim("add-denied")
+        self.assertEqual(
+            self.check(t, 2).splitlines(),
+            [
+                "Win IMS v4  Exit 2",
+                "Gate select",
+                "CM OK  Pair OK/OK",
+                "Add E13029  Own -",
+                "Find - N0  Up -",
+                "Rel -/-  Del -/OK",
+                "Drop OK/OK Lists OK",
+                "P1 OK Rt OK Q36/36",
+            ],
+        )
+        self.assertFalse(t.requested or t.ws)
+        self.assertNotIn("CmDeleteConnectionConfig", t.cm)
 
     def test_success(self):
         t = Sim()

@@ -1,34 +1,31 @@
-# Lumia QMI Probe 0.34
+# Lumia QMI Probe 0.35
 
-**Can Windows bring up a second IPv4 connection for the `ims` APN and let an app bind to its address while ordinary LTE stays up?** [0.33](../analysis.md#probe-033-on-the-rm-892) confirmed local interface selection. [0.34](../analysis.md#probe-034-design) combines profile staging, a Windows connection request, address verification, proxy counts and cleanup in one run.
+**First test with the stock Windows Phone dialer.** [0.34](../analysis.md#probe-034-on-the-rm-892) stopped at a denied Windows configuration write. 0.35 observes one manually placed call using the [VOICE client](src/call_watch.c). It can identify a connected IP voice call on LTE, a conventional GSM/UMTS conversation, or an attempt with no observed conversation. It cannot enable VoLTE or force a particular call mode.
 
-**Live network test on a spare Lumia 925 RM-892 only.** This unsigned ARM build has only run in emulation. Start can add two modem profiles and one Windows connection record and request service from the network. Charges, service loss and persistent changes are possible. Windows may also modify cached profiles. The app attempts cleanup. It does not send an application payload, register for IMS or dial.
+Unsigned WP8.1 ARM build for a spare Lumia 925 RM-892. Tested in emulation only. The probe never dials, hangs up, sets up IMS, changes settings or records audio. The Windows Phone app controls the actual call. Standard call charges may apply. The probe discards number and name fields and reports status only.
 
-## Run once
+## One manual test
 
-1. Close 0.33. Extract the ZIP on the PC, connect the unlocked phone over USB and choose **Update** in the same deployment tool. Select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep the previous app and note the error.
-2. Use home LTE with Wi-Fi off and no call in progress. Verify a fresh page loads. Keep SIM and APN settings unchanged.
-3. Check for **Live IMS data 0.34**. Back or Cancel exits before modem access. If you accept the risks, tap **Start** once. Keep the phone awake with the app in front until it displays the result. The 15-second Windows pending wait does not bound the total runtime.
-4. Capture the result screen. After the app finishes, load a fresh page with Wi-Fi still off. Only the screen and whether browsing still works are needed. Keep device reports private.
-
-**CHECK CLEANUP, no final result or service changes** — stop testing. Keep the app and its local report. Avoid reinstalling, repeating the test or deleting profiles by hand. If service stays down after the app ends, restart the spare phone. A restart cannot verify profile removal.
+1. Close 0.34 and extract the ZIP on the PC. Select **Update** in the usual USB deployment tool and choose the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK.
+2. On home LTE with Wi-Fi off and no active calls, confirm a fresh page loads. Prepare an ordinary number for your own second handset in **Phone**. Leave it undialed. Press the Windows key to open the probe.
+3. Tap **Start** and wait for **Ready**. Leave that dialog open. Hold Back to switch to **Phone**. Place the call manually. If it rings, answer on the other phone. Return to the probe promptly, ideally during the conversation. If setup fails, return immediately.
+4. Check audio in each direction if connected. Hang up on either phone. Tap **Results** in the probe. **Wait** hides the dialog and leaves the timer running. Capture only the final probe screen with any call banner cropped out. No numbers, subscriber details or logs are needed.
+5. The watch runs for about 45 seconds at most under normal scheduling. An observed end starts a short final wait. Windows suspension or modem timeouts can delay completion or hide the entire attempt. A missing result gives no reason to redial.
 
 ## Reading the result
 
 | Field | Meaning |
 |---|---|
-| Gate / CM | Last stage reached or OK, and the Windows configuration inventory check. |
-| Pair | Creation replies for 3GPP and 3GPP2. Both are verified before Windows selection. |
-| Add / Own | Windows config creation and readback checks. |
-| Find / N / Up | Exact cellular candidate, count examined and result of the one acquisition request. |
-| Link / P / ims / R | Secondary WDS instance, active 3GPP index, exact APN match and sample count. |
-| Win 2 / Bind OK | The verified secondary address appeared on a nondefault cellular interface that was up. A UDP socket bound locally to that address, passed readback and closed. The 2 is a mask, not an interface number. |
-| PCO / IM / 4/N | Runtime P-CSCF request and IM CN flags, then counts of IPv4 proxy addresses and names. No proxy values are displayed. |
-| Rel / Del | Release and session close, then Windows record deletion and confirmation of absence. |
-| Drop / Lists | Modem deletion replies in reverse order B/A and verification of the original index sets. |
-| P1 / Rt / Q | Primary link, ordinary default route and QMI clients released/opened. |
+| First / Lists | First query result and usable replies divided by attempts. Explicit empty lists count. |
+| Events / Bad / Miss | Valid indications, failed or malformed messages and successful replies without a list. |
+| Setup / Alert / Talk / End | Whether each stage was observed for an outgoing voice call. |
+| State/T/M | State, type and mode from one record. The display prioritizes conversation over alerting, setup and other states. |
+| IP+LTE / Talk | Any IP voice record on LTE, then whether one such record was in conversation. Only the second flag confirms that combination. |
+| G/U talk / Why | Conventional GSM/UMTS conversation and optional decimal VOICE end reason from a matching terminating record. |
+| ms / Gap | Elapsed observation time and maximum interval between poll attempts in milliseconds. A large interval can hide a short call. |
+| Rel | QMI client release status. Zero is success. |
 
-A dash or question mark indicates missing evidence. **E**, **Q** and **T** identify local, modem and transport errors. **Exit 0** requires a secondary address and bind plus successful cleanup checks. It leaves packet delivery, proxy reachability, IMS registration and calling unproven. **1** stops before modem creation. **2** means staging, selection or acquisition failed. **3** means Windows accepted the request but the local path was unconfirmed. **4** means uncertain cleanup, release or baseline. **10/11/15** are library load, export lookup and local report errors.
+**Exit 0** requires conversation, IP voice and LTE in the same outgoing record. Audio needs a separate human check. **1** means no usable status. **2** means no outgoing call was seen. **3** means a call was observed without that combination. **4** indicates release failure. **5** means mixed or unrelated calls. **10/11/15** indicate library, export or report errors. A question mark means unavailable. The [design notes](../analysis.md#probe-035-design) describe the limits of this evidence.
 
 ## Build and test
 
@@ -45,7 +42,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.34 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath and SocketOrder are regression targets for 0.3 through 0.33.
+Only 0.35 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath, SocketOrder and Managed are regression targets for 0.3 through 0.34.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -92,3 +89,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.33 tests](tests/test_socket_order.py) reproduce 0.32 under several simulated readback formats and exercise the bind order, interface changes, IPv4 matching, partial failures and cleanup. The [driver open replay](tests/test_wwan_open.py) models two process identities and feeds the driver's return value into the factory Windows error converter. The [IPv4 tests](tests/test_ip_interface.py) execute the WP8.1 IP Helper row builder and pass its synthetic rows to the ARM app.
 
 [0.34 tests](tests/test_managed.py) cover consent, candidate identity, a simulated acquisition, address and bind checks, denied access, lost replies, a changed record and a retained link. The factory path compares the generated configuration to the ARM cellular initializer and checks both profile indices in the proposed activation. [Client replay](tests/test_cm_save.py) checks add, delete and pending timeout behavior with simulated RPC and storage.
+
+[0.35 tests](tests/test_call_watch.py) check outgoing call records, early failure, missed samples, mixed calls, malformed lists and cleanup. The factory path includes a synthetic incoming status indication through the original QCCI client, plus independent decoding of both event and response records. [UI tests](tests/test_call_handoff.py) check the Ready and Results controls between polls.
