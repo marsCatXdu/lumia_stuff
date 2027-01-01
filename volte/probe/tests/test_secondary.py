@@ -28,7 +28,7 @@ def slot(i):
 
 
 class Lifecycle:
-    variant = ""
+    variant = "Secondary"
     frame_sizes = (7, 11, 12, 14, 7 + len(CREATE))
 
     def __init__(self, *args):
@@ -143,7 +143,7 @@ class SecondaryTests(unittest.TestCase):
                 "v4 1  Label 1",
                 "Drop OK  Lists OK",
                 "P1 OK  Route OK",
-                f"Release {len(t.closed)}/{len(t.opened)}",
+                "Release 26/26",
             ],
         )
         self.assertEqual(t.reads[16, 0x2A, 1], 6)

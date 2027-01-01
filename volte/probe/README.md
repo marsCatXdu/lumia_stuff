@@ -1,36 +1,34 @@
-# Lumia QMI Probe 0.30
+# Lumia QMI Probe 0.31
 
-**Optional live profile test for a spare Lumia 925 RM-892 running Windows Phone 8.1.** This unsigned build has only been tested in ARM emulation. It requests one nonpersistent 3GPP2 profile with a dummy APN, checks whether a separate label survives and attempts to remove the new entry. **A service interruption or leftover profile is possible.** Skip this test if you depend on the phone for service or cannot accept those risks.
+**Optional paired profile test on a spare Lumia 925 RM-892 with Windows Phone 8.1.** This unsigned ARM build has only run in emulation. It requests two nonpersistent IPv4 modem profiles for the `ims` APN and tries to remove both. **Mobile data may drop and either profile may remain after a failure or interruption.** Skip this test if you depend on the phone for service.
 
-[0.29](../analysis.md#probe-029-on-the-rm-892) reported twelve secondary profiles with no exact IPv4 `ims` match. In the [driver replay](../analysis.md#replaying-more-than-one-data-system), adding a matching profile let the driver proceed to Start without first requesting a fallback modification. This app checks whether we can identify and remove an extra profile on the actual phone. It uses a dummy APN ending in `.invalid`. It sends no Start, Stop, Modify, Windows activation, SIP or call request.
+The [0.30 handset result](../analysis.md#probe-030-on-the-rm-892) showed the modem could retain a separate label on a new 3GPP2 profile with a dummy APN. The next question is whether the modem can show both required profiles together with the real APN. This version sends no data session Start or Stop, profile Modify, Windows configuration change, IMS registration or call request. The [Windows experiments](../analysis.md#saving-a-cellular-connection-in-windows) run in the VM only.
 
 ## Run once
 
-1. Close 0.29. Extract the ZIP on the PC, connect the unlocked phone by USB and use **Update** in the same deployment tool. Select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep the previous package and note the error.
-2. Use home LTE with Wi-Fi off, no active call and no dependent data sessions. Keep SIM and APN settings unchanged. Check that a fresh page loads on ordinary mobile data.
-3. Open **0.30**. Cancel or Back at the prompt leaves the modem untouched. If you accept the risk, tap **Start** once. Keep the phone unlocked and the app in front until the result. It can return quickly. Allow up to two minutes for slow replies.
-4. Capture only the result screen and check whether a new page still loads. No carrier details, raw logs, addresses, profile names or identifiers are needed.
+1. Close 0.30. Extract the ZIP on the PC, connect the unlocked phone by USB and choose **Update** in the same deployment tool. Select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep the previous package and note the error.
+2. Use home LTE with Wi-Fi off, no call and no dependent data sessions. Keep the SIM and APN settings unchanged. Verify that a fresh page loads over mobile data.
+3. Check the prompt says **Two IMS profiles 0.31**. Cancel or Back exits before modem access. If you accept the risks, tap **Start** once. Keep the phone unlocked and the app in front until the result appears. It may return quickly. Allow several minutes for a slow modem.
+4. Capture only the result screen. Check a fresh page over LTE again. No carrier, device identifiers, addresses, profile names or logs are needed.
 
-**If the screen says CHECK CLEANUP or Exit 4, the result screen never appears, or service is affected, stop. Do not repeat the test or delete profiles by hand.** Keep any result screen. If mobile data stays down after the app finishes, restart the spare phone and check service. Restarting does not verify profile removal.
+**If you see CHECK CLEANUP or Exit 4, get no result or lose service, stop.** Do not repeat the test or remove entries manually. Keep any result screen. If data stays down after the app finishes, restart the spare phone and check ordinary service. A restart cannot verify profile removal.
 
-## Read the result
+## Reading the result
 
-| Field | Meaning |
+| Display | Meaning |
 |---|---|
-| Gate | OK means the preflight passed. Another description identifies where the test stopped. |
-| Rows / LTE / other | For each channel, total rows, 3GPP rows with the LTE bit, and active 3GPP2 rows. Inactive rows count only toward total. |
-| Create | OK for an accepted fresh type 1 index. Q is a modem rejection, X an extended code, T a transport error, bad an invalid or ambiguous reply. |
-| New / Own | 1 for the expected index change in both views. 2 for two exact dummy APN readbacks. |
-| v4 / Label | Both should be 1 after two reads. A missing or different PDN label can be detected while the disposable APN still allows safe identification. |
-| Drop / Lists | Deletion status and whether both sets of profile IDs returned to baseline. |
-| P1 / Route | Sampled Internet link and default cellular route checks. |
-| Release | Successful client releases over clients opened. |
+| Gate | Last stage reached. OK means the paired check passed. |
+| Read 17/17 | Five 3GPP and twelve 3GPP2 profiles checked on each channel before creation. An existing `ims` APN in either family blocks creation. |
+| 3GPP / 3GPP2 | Create results for A and B respectively. A dash means no result. Q is a modem error and T is a transport error. |
+| 1.16 and 4.19 A/B | Label, exact APN, IPv4 and relevant flags for A and B. If B was never created, A refers to the earlier individual check. |
+| Drop B / A | Removal results in reverse order. A successful reply alone cannot prove cleanup. |
+| Lists | Both sets of profile indices compared with each channel's initial inventory. The app does not compare every field on the original profiles. |
+| P1 / Route | Ordinary profile and Windows default route checks. Neither proves browsing works. |
+| Release | Number of successful client releases and total opens. |
 
-A dash indicates a skipped step. A question mark means unknown. Exit 0 means the dummy profile passed verification and the cleanup checks. Exit 1 indicates a preflight refusal. Exit 2 means creation was rejected and both lists were unchanged. Exit 3 indicates cleanup passed but IPv4 or label readback did not. Exit 4 indicates an uncertain profile, primary data, route or release result. Exit 10, 11 or 15 indicates a loader or report problem.
+**Exit 0** means both channels verified the pair and the final checks passed. **1** means no creation was attempted. **2** indicates a rejected creation with restored lists. **3** means the paired test was incomplete despite cleanup. **4** flags uncertain cleanup, client release or ordinary service state.
 
-## Scope and privacy
-
-The [implementation](src/secondary.c) requires the earlier twelve type 1 indices by count and compares the actual sets within the run. It only accepts one new type 1 index outside both baseline lists for that family. A timed-out allocation is never retried or followed by a guessed deletion. The app wipes its raw reply buffers. The report contains status and numeric diagnostics. No returned APNs, profile names, IP addresses or raw replies are logged or uploaded. See [design and limitations](../analysis.md#probe-030-design).
+The [app](src/paired.c) sends mutations only through 1.16. Creation and deletion are separate operations. It never guesses an index after a timeout. It wipes raw replies and records only diagnostic codes and counts. See the [test criteria](../analysis.md#probe-031-design) for the limits of this evidence.
 
 ## Build and test
 
@@ -47,7 +45,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.30 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only and Check are regression targets for 0.3 through 0.29.
+Only 0.31 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check and Secondary are regression targets for 0.3 through 0.30.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -86,3 +84,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.29 app tests](tests/test_profile_check.py) check the GET allowlist, the real RM-892 client with synthetic I/O, refusal of ambiguous inputs, incomplete evidence, response erasure and cancellation. [Activation tests](tests/test_activation.py) exercise the provider's device picker and the miniport's LTE, profile selection and link indication paths offline. They stop before queuing a real command.
 
 [0.30 app tests](tests/test_secondary.py) simulate successful and failed temporary profile operations, including lost replies and ownership changes. The [codec checks](tests/test_idl.py) use the RM-892 ARM encoder. The [activation replay](tests/test_activation.py) also tests different network arrays and the effect of one additional type 1 match.
+
+[0.31 app tests](tests/test_paired.py) check coexistence and cleanup, including identical numeric indices in different families, changing labels, partial failures and lost replies. [Windows save tests](tests/test_cm_save.py) cover provisioning, a name collision, RPC dispatch and the service storage branch with mocked I/O. The driver replay takes the staged synthetic pair and checks both successful and failed lookups.

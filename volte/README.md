@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-[Probe 0.29](analysis.md#probe-029-on-the-rm-892) read all twelve 3GPP2 profiles on the RM-892 test channel. None matched the pinned driver's IPv4 `ims` criteria. [ARM replay](analysis.md#replaying-more-than-one-data-system) showed why this can cause a Windows activation to attempt a fallback profile modification even on LTE.
+[Probe 0.30](analysis.md#probe-030-on-the-rm-892) created, verified and removed a labeled 3GPP2 profile with a dummy APN. [Offline Windows tests](analysis.md#saving-a-cellular-connection-in-windows) show that adding a connection can reach registry storage and that a single failed profile lookup can lead to a fallback write.
 
-**[Probe 0.30](probe/) is an optional live profile test on a spare WP8.1 RM-892.** It requests one temporary secondary profile with a dummy APN, checks its independent label and tries to remove the new entry. No connection or call is requested. This build has only run in emulation. Data service could be interrupted or a profile left behind. Windows activation, proxy discovery and IMS registration remain unresolved.
+**[Probe 0.31](probe/) is an optional live test on a spare WP8.1 RM-892.** It checks whether two temporary IPv4 `ims` profiles can coexist, then tries to remove them. It requests no connection or call. Only ARM emulation has been tested for this version. Service interruption or leftover profiles are possible. A usable Windows IMS data path, proxy discovery and registration remain unresolved.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

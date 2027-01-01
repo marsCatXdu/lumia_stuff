@@ -117,7 +117,26 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 30
+#if STATUS_PROBE == 31
+static void pair_check(U32 n) {
+    if (n==UNKNOWN) add(L"-");
+    else add(n ? L"OK" : L"fail");
+}
+static void format_status(void) {
+    const Paired *s=&app.paired;
+    add(s->uncertain ? L"CHECK CLEANUP" : L"IPv4 pair");
+    add(L"  Exit "); number(app.exit_code);
+    add(L"\nGate "); add(s->gate ? s->gate : L"-");
+    add(L"\nRead "); number(s->read[0]); add(L"/"); number(s->read[1]);
+    add(L"\n3GPP "); outcomes(s->create,1); add(L"  3GPP2 "); outcomes(s->create+1,1);
+    add(L"\n1.16 A/B "); pair_check(s->match[0]); add(L"/"); pair_check(s->match[1]);
+    add(L"\n4.19 A/B "); pair_check(s->match[2]); add(L"/"); pair_check(s->match[3]);
+    add(L"\nDrop B "); outcomes(s->drop+1,1); add(L"  A "); outcomes(s->drop,1);
+    add(L"\nLists "); pair_check(s->restored);
+    add(L"\nP1 "); pair_check(s->primary); add(L"  Route "); pair_check(s->route);
+    add(L"\nRelease "); number(s->closed); add(L"/"); number(s->opened);
+}
+#elif STATUS_PROBE == 30
 static void profile_result(const Outcome *o) {
     outcomes(o,1);
     if (o->has_detail) { add(L" X"); number(o->detail); }
@@ -1162,7 +1181,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 30
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 31
 /* Cancel is both the default and the Back action. Only the exact Start
  * command returned by a completed dialog may launch the worker. */
 static int offer(Obj *dispatcher) {
@@ -1171,7 +1190,12 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 30
+#if STATUS_PROBE == 31
+    const Wide *caption=L"Two IMS profiles 0.31";
+    if (!FAIL(rc)) rc=string(L"Spare RM-892 on home LTE only. Start requests two temporary modem profiles "
+        L"for ims, checks both and tries to remove them. No connection or call. "
+        L"Data may drop. Failure or interruption may leave profiles. Keep open until results.",&text);
+#elif STATUS_PROBE == 30
     const Wide *caption=L"Temporary profile 0.30";
     if (!FAIL(rc)) rc=string(L"Spare RM-892 on home LTE only. Start requests one temporary modem profile "
         L"with a dummy APN, checks its label and tries to remove it. No connection or call. "
@@ -1311,7 +1335,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 30
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 31
         if (!offer(dispatcher)) { DROP(dispatcher); return 0; }
 #endif
         local_folder();
@@ -1326,7 +1350,9 @@ static HR run_view(Obj *o) {
             if (wait==0) format_status(); else add(L"Cannot observe worker.");
             CloseHandle(worker);
         }
-#if STATUS_PROBE == 30
+#if STATUS_PROBE == 31
+        rc=show(dispatcher,L"Lumia QMI Probe 0.31");
+#elif STATUS_PROBE == 30
         rc=show(dispatcher,L"Lumia QMI Probe 0.30");
 #elif STATUS_PROBE == 29
         rc=show(dispatcher,L"Lumia QMI Probe 0.29");

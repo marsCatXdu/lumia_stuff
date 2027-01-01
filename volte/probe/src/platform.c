@@ -105,7 +105,13 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 30
+#if STATUS_PROBE == 31
+    write_line("LumiaQmiProbe 0.31 | WP8.1 ARM | paired profiles only");
+    Client api;
+    if (file==BAD || run->file_error || run->used_temp) run->exit_code=15;
+    else if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;
+    else run->exit_code=try_pair(&api,write_line,&run->paired,tick);
+#elif STATUS_PROBE == 30
     write_line("LumiaQmiProbe 0.30 | WP8.1 ARM | secondary profile only");
     Client api;
     if (file==BAD || run->file_error || run->used_temp) run->exit_code=15;

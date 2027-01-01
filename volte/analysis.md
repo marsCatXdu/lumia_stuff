@@ -1145,6 +1145,43 @@ A second replay uses an LTE row, an unused row, six synthetic type 0 entries inc
 4. The [app tests](probe/tests/test_secondary.py) exercise cancellation, the factory 925 client, partial reads, collision, changed membership, rejection, lost creation reply, marker loss and failed cleanup. The checks cannot make separate requests atomic. An interrupted run, reordered responses or failed deletion could leave a profile behind. Requested nonpersistence cannot establish actual lifetime.
 
 **Decision rule.** A clean Exit 0 would establish the type 1 lifecycle for the dummy profile. The next work would be to validate the two-family path with a distinct Windows connection and prevent fallback writes even if a lookup fails. Exit 2 is a definite creation rejection with unchanged lists. Exit 3 means that label or IPv4 verification failed despite cleanup. An uncertain outcome is a stop condition. No result measures proxy discovery, IMS registration or voice.
+
+### Probe 0.30 on the RM-892
+
+**A new 3GPP2 entry retained both its IPv4 setting and independent label.** The [0.30 app](https://github.com/marsCatXdu/lumia_stuff/tree/6f5988c7c9ef661a7f189a190a87307ddb5f2410/volte/probe) reported Exit 0. Both WDS channels reported two rows, one with the LTE bit and zero active 3GPP2 rows. This explains [0.29's single-row check](#replaying-more-than-one-data-system). The screen does not identify the other row, order, preferred network, exact RAT masks or service options.
+
+| Result | Evidence |
+|---|---|
+| Create OK, New 1 | The new typed index appeared as the only addition to both inventories. |
+| Own 2, v4 1, Label 1 | Two reads on 1.16 matched the run-specific dummy APN, PDN type zero and independent PDN label. |
+| Drop OK, Lists OK | The modem acknowledged deletion and both channels reported their starting index sets for both families. |
+| P1 OK, Route OK, Release 26/26 | The primary link and route checks passed and all opened clients were released. |
+
+The [regression](probe/tests/test_secondary.py) reconstructs these screen fields from synthetic inputs. The handset report does not establish persistence across restart, uninterrupted browsing, a working Windows IMS connection or a VoLTE call.
+
+### Saving a cellular connection in Windows
+
+**A normal Windows Add can reach persistent storage.** The [offline tests](probe/tests/test_cm_save.py) run three separate stock ARM images with invented input and modeled Windows services. Addresses below are RVAs in the pinned RM-892 files.
+
+1. The provisioning component `CfgSPCellular.dll` at 0x3590 initializes a type 0 context for a synthetic name. A modeled missing record leads to 0x3720. The test fills the staging APN with `ims`. The routine at 0x37DC builds a 0x418-byte record with an outer version of 4, the cellular provider GUID at +0x104, a 0x2C0-byte version 2 block at +0x158 and the APN at +0x164. The provider converter in `CmCspWwan.dll` produces the same 0x4E4-byte body as the earlier synthetic IPv4 case. No live connection ID, adapter assignment or IMS-specific binding follows from this conversion.
+2. The save routine queries the name again. Missing at save time leads to `CmAddConnectionConfig`. A successful lookup on the second check leads to `CmUpdateConnectionConfig` instead. The provisioning routine cannot guarantee create-only behavior. Both calls terminate at memory-only test doubles.
+3. The CM client in `CmNet.dll` selects RPC method 4 for Add. The matching dispatch entry in `CmService.dll` reaches 0x1A02C, which passes mode 1 to 0x13B10. The test then separately exercises the post-admission branch at 0x13FC8 with that mode and the full record. It observes a registry key deletion attempt for the synthetic name and the record entering the storage routine at 0x61A0. Registry handles and lookup results are simulated. The harness stops before storage. It does not demonstrate authorization or successful persistence on hardware.
+
+This rules out treating a successful stock Add as process-local. A future live design must address the connection's lifetime, unique routing, recovery after interruption and the modem fallback behavior below. The app includes no Windows Add, Update, Delete or Acquire operation.
+
+### Probe 0.31 design
+
+**Can both Windows profile searches see a distinct temporary IPv4 `ims` match at the same time?** The [paired test](probe/src/paired.c) uses the type 0 settings of 0.28 and the independent type 1 label of 0.30. Both requests use the same APN and ask for nonpersistence. Using 3GPP2 as a second profile namespace follows the stock driver's LTE search behavior. There is no CDMA connection request.
+
+- Require consent, a local report, home LTE, no calls, the expected four-link pattern and a stable ordinary P1 IPv4 route. Require the 0.30 row counts on 1.16 and 4.19. Check P1 through P5 and twelve type 1 indices on both channels. Read both families in both views. Abort before Create on incomplete fields, an existing `ims` APN regardless of case or a matching run label.
+- Create A on 1.16, check it on both channels, then recheck conditions before requesting B. Require the original sets plus exactly the assigned new index per family. Numeric indices can overlap across technologies. Check the exact lowercase APN, separate labels, IPv4, no explicit disable or persistence indication and the P-CSCF via PCO and IM CN request flags on A. Each read is a separate snapshot.
+- Attempt cleanup in reverse order. For each family require the original set plus its own fresh index on both channels, stable service checks and fresh APN and label comparisons on both channels. An identity conflict blocks deletion for that family. Losing B's reply does not authorize guessing B. A can still be independently verified and removed. No mutation is retried.
+- Check both original index sets, client release, P1 and route. Stop if cleanup or service is uncertain. The phone could ignore nonpersistence or another client could change state between reads. The checks do not provide a transaction or compare original profile contents byte for byte.
+
+**Evidence in the VM.** The [paired tests](probe/tests/test_paired.py) run the ARM app against synthetic replies with both a simulated client and the stock QMI client, and check both raw Create requests against the [stock encoder](probe/tests/test_idl.py). A separate test passes the synthetic inventories captured while both entries exist, the provisioner's cellular block and a modeled LTE plus inactive row through the WWAN converter and pinned miniport. With both reads successful the first proposed operation was Start with both assigned indices. Modeled success inputs led to a link-up indication. Failing just the selected A or B read changed the first proposal to Modify the corresponding cached fallback. No command went to hardware.
+
+**Decision rule.** A clean pair would establish the staging prerequisite. It would still leave the stock fallback branch reachable on a read failure. Continue offline with a data path that can stop on lookup failure, validate a Windows interface distinct from P1 and independently establish a proxy discovery method. This test does not attempt IMS registration or establish voice support.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

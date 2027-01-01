@@ -195,7 +195,7 @@ class Activation(Publication):
         assert u.reg_read(UC_ARM_REG_PC) == self.base + 0x27DAA
         return get(u, ADAPTER + 0x8FF4), get(u, ADAPTER + 0x8F20)
 
-    def activate(self, collision=False, wire=LTE, expected=(1, 0x20)):
+    def activate(self, collision=False, wire=LTE, expected=(1, 0x20), record=None):
         assert self.network(wire) == expected
         u = self.u
         # Idle, ready, attached. All IDs, cached slots and list nodes are
@@ -211,7 +211,7 @@ class Activation(Publication):
         u.mem_write(head, word(peer) * 2)
         u.mem_write(peer, word(head) * 2)
         u.mem_write(peer + 0xAC, word(42 if collision else 41))
-        u.mem_write(INPUT, from_provider(0))
+        u.mem_write(INPUT, from_provider(0, record))
         u.mem_write(INPUT + 4, word(42) + word(1))
         for reg, val in [
             (UC_ARM_REG_SP, SP),

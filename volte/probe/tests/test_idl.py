@@ -476,6 +476,26 @@ class StockLayouts(unittest.TestCase):
             ],
         )
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_paired_creates(self):
+        from test_paired import CREATE, A, B
+
+        # Construct both typed inputs in the stock encoder layout. Here the
+        # APN is identical across technologies and the ownership labels differ.
+        a, b = bytearray(1976), bytearray(1976)
+        a[4], a[5:18], a[0x38] = 1, A, 1
+        a[0x50:0x54] = b"\1ims"
+        a[0x29C:0x29E] = a[0x2A6:0x2A8] = b"\1\1"
+        a[0x3E8] = b[0x3E8] = 1
+        b[:4] = word(1)
+        b[0x532:0x536] = b"\1ims"
+        b[0x5CA] = b[0x71A] = 1
+        b[0x71B:0x728] = B
+        self.encode_cases(
+            MBB, MBB_HASH,
+            [(1, 0, 0x27, bytes(a), CREATE[0]), (1, 0, 0x27, bytes(b), CREATE[1])],
+        )
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

@@ -48,13 +48,17 @@ NDIS_STATUS_LINK_STATE = 0x40010017
 PACKET, COMPLETION, SETTINGS = 0x8D34, 0x9060, 0x8EF8
 
 
-def from_provider(proto):
+def from_provider(proto, record=None):
     """Convert a synthetic CM version-2 cellular block to the connect body."""
     u, base, traps = guest(WWAN)
     src, dst = STOP + 0x1000, STOP + 0x2000
-    u.mem_write(src, word(2))
-    u.mem_write(src + 12, wide("ims"))
-    u.mem_write(src + 0x29C, word(proto))
+    if record is not None:
+        assert len(record) == 0x2C0 and record[0x29C:0x2A0] == word(proto)
+        u.mem_write(src, record)
+    else:
+        u.mem_write(src, word(2))
+        u.mem_write(src + 12, wide("ims"))
+        u.mem_write(src + 0x29C, word(proto))
 
     def helper(vm, pc, size, ctx):
         if pc not in traps:
