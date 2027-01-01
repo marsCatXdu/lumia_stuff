@@ -1404,6 +1404,28 @@ The [summary](probe/src/call_reader.h) keeps the first of equally ranked setup r
 
 For a modem implementation, look for a successful IMSA registration response and full cellular voice service. [Q3 on both reads](#probe-023-on-the-rm-892) leaves both unknown. The [925 Windows status handler](#what-windows-receives) reports only SMS even in the successful replay. A host implementation would first need a usable IMS interface and proxy, then a successful SIP registration and confirmation of voice service. See [GSMA IR.92 sections 2.2.1, 4.3 and 4.4](https://www.gsma.com/newsroom/wp-content/uploads/IR.92-v11.0.pdf).
 
+### Probe 0.40 design
+
+**The 925 has a registration control even though it rejects the later VoLTE voice switch.** The [Windows driver tests](probe/tests/test_dm.py) showed that item 25 is outside the 925 handler's range. Item 7 is in range. We executed the SET path for both Boolean values in each of the pinned RM-892 and RM-937 radio libraries. Both handlers produced a 264-byte IMS registration manager request with just one optional field. Their own QCCI codecs independently gave the same wire bytes.
+
+| Operation | Service / message in hex | Input or returned field |
+|---|---|---|
+| Read test mode | IMS settings 12 / 26 | Empty request. Successful response TLV 13, one byte |
+| Request registration | IMS settings 12 / 21 | `12 01 00 00` turns test mode off |
+| Restore a known 1 | IMS settings 12 / 21 | `12 01 00 01` turns test mode back on |
+| Read registration | IMS application 21 / 20 | Boolean 10, optional numeric failure 11, optional extended state 12 |
+| Read voice service | IMS application 21 / 21 | Voice status 11 and access network 14 |
+
+The [Qualcomm settings definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_settings_v01.h#L446-L473) associates turning test mode off with initiating registration. It gives no assurance that this firmware implements the backend. The [legacy registration reply](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_application_v01.h#L128-L155) supplies a Boolean and possible failure code. The 1520 codec also preserves the [extended state](https://distributions.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.ImsaImsRegistrationStatus.html). A response with a failed QMI result cannot supply positive registration or voice evidence.
+
+**Check and confirmation.** The [worker](probe/src/ims_registration.c) reads status from QMUX 1.16, NAS LTE service and the VOICE call list. It requires packet-attached LTE, an explicitly empty call list, stable test mode and a fresh foreground confirmation. A seven-byte manager Q3 triggers the [Windows item 7 fallback](probe/src/ims_mode.c). Windows has its own client but ultimately issues the same IMS GET. It might fail too. Registration is offered only with a known 1 and no positive evidence of existing IMS service. If the value remains unknown, the app stops. A second worker repeats the checks before submitting any change on the same manager handle as its last direct read.
+
+**Interruption and recovery.** The app creates and flushes a local marker before submitting one request. It never replays a prior approval. A missing reply cannot be retried from that installation. Acknowledgement is marked separately. A subsequent Check can offer a separate manual Restore with an acknowledged change from 1 and a confirmed current 0. The app records no SIM identity and cannot detect a swap. Keeping the original SIM and app data is important. The procedure cannot guarantee recovery after lost replies, interrupted storage or a later external change.
+
+**Evidence.** After an explicit rejection there is one immediate observation. Otherwise the worker samples registration and voice up to twelve times with two-second sleeps, stopping early on two consecutive registered cellular voice samples or a communication problem. A restore can stop at an unregistered Boolean. No second SET is sent. The last sample, earlier positive flags and latest nonzero registration error are separate. An acknowledged SET, an LTE support flag or an APN address alone cannot establish registration.
+
+The [ARM tests](probe/tests/test_ims_registration.py) intercept all I/O. They cover confirmation, loss of visibility, changed preconditions, malformed replies, a transient registration, a Windows-only read, local persistence, transport timeouts, explicit rejection and manual restoration. They also execute the original 925 client with virtual QMUX and check the 1520 registration and service response layouts. There is no hardware result for 0.40 yet.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

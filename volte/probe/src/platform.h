@@ -33,7 +33,9 @@ typedef struct {
 #if STATUS_PROBE == 7 || STATUS_PROBE == 8 || STATUS_PROBE == 17 || STATUS_PROBE == 18
 #include "catalog.h"
 #endif
-#if STATUS_PROBE >= 36
+#if STATUS_PROBE == 40
+#include "ims_registration.h"
+#elif STATUS_PROBE >= 36
 #include "lte_trial.h"
 #if STATUS_PROBE == 39
 #include "call_record.h"
@@ -85,7 +87,9 @@ typedef struct {
 #endif
 
 typedef struct {
-#if STATUS_PROBE >= 36
+#if STATUS_PROBE == 40
+    Registration ims;
+#elif STATUS_PROBE >= 36
     LteTrial trial;
 #if STATUS_PROBE == 39
     CallRecord last;

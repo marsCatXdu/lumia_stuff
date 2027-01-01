@@ -117,7 +117,9 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE >= 36
+#if STATUS_PROBE == 40
+#include "ims_ui.h"
+#elif STATUS_PROBE >= 36
 static void format_status(void) {
     const LteTrial *t=&app.trial;
     const CallWatch *s=&t->watch;
@@ -1351,7 +1353,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 39
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 40
 #if STATUS_PROBE == 39
 #include "saved_ui.h"
 #endif
@@ -1371,7 +1373,15 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE >= 36
+#if STATUS_PROBE == 40
+    const Wide *caption=confirm==RESTORE ? L"Restore IMS setting" :
+        (confirm ? L"Confirm registration" : L"IMS check 0.40");
+    if (!FAIL(rc)) {
+        prompt_ims(confirm);
+        rc=string(message,&text);
+        used=0; message[0]=0;
+    }
+#elif STATUS_PROBE >= 36
 #if STATUS_PROBE == 39
     const Wide *caption=confirm==2 ? L"Last test" :
         (confirm ? L"Confirm IP call" : L"IP call " LTE_VERSION);
@@ -1541,7 +1551,11 @@ static int offer(Obj *dispatcher) {
     if (!FAIL(rc)) rc=string(caption,&title);
     if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
     if (!FAIL(rc)) rc=factory(L"Windows.UI.Popups.UICommand",&factory_iid,&make);
-#if STATUS_PROBE >= 36
+#if STATUS_PROBE == 40
+    if (!FAIL(rc)) rc=string(confirm ? L"Cancel" : L"Close",&no);
+    if (!FAIL(rc)) rc=string(confirm==RESTORE ? L"Restore" :
+                             (confirm ? L"Register" : L"Check"),&yes);
+#elif STATUS_PROBE >= 36
 #if STATUS_PROBE == 39
     if (!FAIL(rc)) rc=string(confirm==2 ? L"Close" : L"Cancel",&no);
     if (!FAIL(rc)) rc=string(confirm==2 ? L"Keypad" : (confirm ? L"Call" : L"Choose"),&yes);
@@ -1588,7 +1602,7 @@ static int offer(Obj *dispatcher) {
     }
     return approved;
 }
-#if STATUS_PROBE >= 36
+#if STATUS_PROBE >= 36 && STATUS_PROBE <= 39
 #include "trial_ui.h"
 #elif STATUS_PROBE == 35
 static int offer(Obj *dispatcher) { return choose(dispatcher,0); }
@@ -1627,6 +1641,41 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
+#if STATUS_PROBE == 40
+        if (!choose(dispatcher,INSPECT)) { DROP(dispatcher); return 0; }
+        local_folder();
+        for (U32 phase=0; phase<2; ++phase) {
+            if (!pump(dispatcher)) break;
+            Handle w=CreateThread(0,0,run_probe,&app,0,0);
+            if (!w) { add(L"Worker error "); number(GetLastError()); }
+            else {
+                U32 wait;
+                do {
+                    wait=WaitForSingleObject(w,0);
+                    if (wait==258) {
+                        if (FAIL(CALL(dispatcher,7,3)) || !foreground())
+                            __atomic_store_n(&app.ims.hidden,1u,__ATOMIC_RELEASE);
+                        Sleep(33);
+                    }
+                } while (wait==258);
+                CloseHandle(w);
+                if (wait) add(L"Worker result unknown.");
+                else if (!phase && app.ims.offer && app.exit_code<10 && app.saved &&
+                         !app.file_error && !app.ims.hidden) {
+                    if (!pump(dispatcher)) break;
+                    if (choose(dispatcher,app.ims.offer)) {
+                        app.ims.stamp=GetTickCount();
+                        app.ims.approved=app.ims.offer;
+                        continue;
+                    }
+                    app.ims.gate=L"cancelled";
+                    format_status();
+                } else format_status();
+            }
+            if (pump(dispatcher)) rc=show(dispatcher,L"Lumia QMI Probe 0.40");
+            break;
+        }
+#else
 #if STATUS_PROBE >= 17 && STATUS_PROBE <= 39
 #if STATUS_PROBE == 39
         local_folder();
@@ -1756,6 +1805,7 @@ static HR run_view(Obj *o) {
             CALL(dispatcher,7,3);
             rc=show(dispatcher,L"QMI details");
         }
+#endif
 #endif
     }
     DROP(dispatcher);

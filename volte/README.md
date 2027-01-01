@@ -2,9 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-**[Probe 0.39 on the Lumia 925](analysis.md#probe-039-on-the-rm-892)** received a modem acknowledgement for an explicit IP voice request. The probe saw no alerting, conversation or IP voice record on LTE before it requested End at its 15-second limit. The terminal reason cannot explain the stalled setup.
+**[Probe 0.40](probe/) can request IMS registration on an idle Lumia 925.** Start with Check. A separate confirmation lets the 925 disable its own IMS test mode when two checks establish the original value. This can affect service and persist after reboot. [Read the conditions and limits](analysis.md#probe-040-design). The ARM tests use simulated modem replies. Registration on the phone remains unverified.
 
-**Pause dial tests.** The next milestone is evidence of IMS registration and voice service on the 925. [Last test](probe/) reads the retained result without dialing. Use Close to exit.
+[Probe 0.39](analysis.md#probe-039-on-the-rm-892) saw no alerting or conversation before its own timer ended the attempt. Further dialing is on hold. The new package has no dialer.
 
 The offline experiment checks whether the stock Snapdragon S4 client can interpret the IMS message definitions used in the [Lumia 1520 kit](https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e). It runs two Qualcomm functions under ARM emulation. No phone, Windows installation or cellular network is required.
 

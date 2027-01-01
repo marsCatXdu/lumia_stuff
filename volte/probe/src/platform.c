@@ -42,7 +42,7 @@ static void write_line(const char *s) {
     }
 }
 
-#if STATUS_PROBE == 39
+#if STATUS_PROBE == 39 || STATUS_PROBE == 40
 int local_report_ok(void) {
     return file!=BAD && !run->file_error && !run->used_temp;
 }
@@ -99,6 +99,10 @@ U32 run_probe(void *context) {
 #if defined(PHONE_APP) && !defined(STATUS_PROBE)
     previous_report(run);
 #endif
+#if STATUS_PROBE == 40
+    /* Inspection and the separately approved change run on different workers. */
+    run->file_error=run->used_temp=run->saved=run->filename[0]=0;
+#endif
     U32 tick = GetTickCount();
     append(run->filename, 48, L"LumiaQmiProbe-");
     for (U32 j=0;j<8;j++) run->filename[14+j] = "0123456789abcdef"[(tick>>(28-4*j)) & 15];
@@ -110,7 +114,12 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE >= 36
+#if STATUS_PROBE == 40
+    write_line("LumiaQmiProbe 0.40 | IMS registration | numeric status");
+    Client api;
+    if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;
+    else run->exit_code=ims_run(&api,write_line,run->folder,&run->ims);
+#elif STATUS_PROBE >= 36
     write_line("LumiaQmiProbe " LTE_VERSION " | manual LTE call | status only");
     Client api;
     if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;

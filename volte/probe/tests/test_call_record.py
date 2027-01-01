@@ -34,7 +34,7 @@ def ip(t, value=US):
 
 
 class Session:
-    variant = ""
+    variant = "LastCall"
     open_keypad = False
     flushes = 0
 

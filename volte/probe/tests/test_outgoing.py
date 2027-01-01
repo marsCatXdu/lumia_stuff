@@ -135,10 +135,10 @@ def radio(path, data):
     return 0, bytes(u.mem_read(cmd + 0x7D0, 0x858))
 
 
-def codec(path, mid=32, di=0):
+def codec(path, mid=32, di=0, service=9):
     dll = path.with_name("qccium8960.dll" if path == S4 else "qccium8974.dll")
     table, base, entry, u, buf = initialize(dll, path, b"qmi_idl_message_encode")
-    svc = next(t for t in scan_bytes(path.read_bytes()) if t["service"] == "0x9")
+    svc = next(t for t in scan_bytes(path.read_bytes()) if t["service"] == hex(service))
     off = table.get_rva_from_offset(int(svc["offset"], 16))
     ix, n = next((ix, n) for m, ix, n in svc["resps" if di else "reqs"] if m == mid)
     size = static_size(buf, base, off, ix)
