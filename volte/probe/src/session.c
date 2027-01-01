@@ -94,12 +94,16 @@ static int default4(const WindowsLinks *w) {
     return w->v4==1 && !w->v6 && w->route_index && (w->route_low || w->route_high);
 }
 
+static int matches_route(Job *j,WindowsLinks *now) {
+    const WindowsLinks *base=&j->s->win;
+    return !read_windows_links(j->log,now) && default4(now) &&
+           base->route_index==now->route_index && base->route_low==now->route_low &&
+           base->route_high==now->route_high;
+}
+
 static int same_route(Job *j) {
     WindowsLinks now; clear_record(&now,sizeof(now));
-    const WindowsLinks *base=&j->s->win;
-    return !read_windows_links(j->log,&now) && default4(&now) &&
-           base->route_index==now.route_index && base->route_low==now.route_low &&
-           base->route_high==now.route_high;
+    return matches_route(j,&now);
 }
 
 static int down(Job *j,U32 count) {
@@ -115,14 +119,14 @@ static int down(Job *j,U32 count) {
     return 0;
 }
 
-/* The trial client sees its selected family. On 0.26 explicitly check
+/* The trial client sees its selected family. Since 0.26 explicitly check
  * IPv6 on a separate read client. Never switch the trial client itself.
  * Older versions used a fresh default client alongside the IPv6 trial. */
 static int other_down(Job *j) {
     Link state; clear_record(&state,sizeof(state));
     void *h=open_pair(j,&wds,0,j->other);
     if (!h) return 0;
-#if STATUS_PROBE == 26
+#if STATUS_PROBE >= 26
     session_request(j->api,h,j->log,CHECK_V6,&j->ticket,&j->a);
     if (j->a.result.state!=ACCEPTED) {
         j->s->last=j->a.result;
@@ -140,11 +144,8 @@ static int checked_slot(Job *j) {
     return request(j,VERIFY_TEMP) && j->a.owned;
 }
 
-static void after_start(Job *j) {
+static void read_trial(Job *j) {
     Session *s=j->s;
-    /* Never return early between receiving the scoped handle and Stop.
-     * A malformed runtime reply still requires teardown on this client. */
-    j->ticket.handle=j->a.handle;
     session_link(j->api,j->trial,j->log,&s->live,2);
     event(j->log,"live_link",(S32)s->live.link);
     if (s->live.result[1].state==ACCEPTED) {
@@ -159,8 +160,98 @@ static void after_start(Job *j) {
         event(j->log,"proxy6",(S32)r->proxy.v6);
         event(j->log,"names",(S32)r->proxy.names);
     }
+}
+
+#if STATUS_PROBE == 27
+/* Match against the existing path as a positive control. Missing local
+ * address evidence is inconclusive and must never obstruct Stop. */
+static void compare_live(Job *j,Sample *sample) {
+    Session *s=j->s;
+    WindowsLinks now; clear_record(&now,sizeof(now));
+    Link main; clear_record(&main,sizeof(main));
+    void *h=open_pair(j,&wds,3,j->other);
+    int ok=0;
+    if (h) {
+        int read=session_link(j->api,h,j->log,&main,3);
+        ok=close_client(j,h) && read && primary(&main);
+    }
+    if (!ok) s->base=0;
+    now.compare[0]=ok ? main.local4 : 0;
+    now.compare[1]=s->live.local4;
+    clear_record(&main,sizeof(main));
+    clear_record(&s->live.local4,sizeof(U32));
+    sample->equal=now.compare[0] ? now.compare[0]==now.compare[1] : UNKNOWN;
+    if (!matches_route(j,&now)) s->route=0;
+    sample->main_match=now.match[0];
+    sample->trial_match=now.match[1];
+    event(j->log,"same_ip",(S32)sample->equal);
+    event(j->log,"win_main",(S32)sample->main_match);
+    event(j->log,"win_trial",(S32)sample->trial_match);
+}
+
+static void live_status(Job *j) {
+    static const Service imsa={4,1,0x21,MAX_REPLY,{0}};
+    Snapshot *v=&j->s->imsa;
+    void *h=open_pair(j,&imsa,0,j->other);
+    if (!h) return;
+    for (U32 k=0;k<2;++k) {
+        status_get(j->api,h,v,k);
+        event(j->log,"imsa_state",v->result[k].state);
+        if (v->result[k].state==REJECTED) event(j->log,"imsa_q",v->result[k].code);
+        else if (v->result[k].state!=ACCEPTED) break;
+    }
+    close_client(j,h);
+    event(j->log,"registered",(S32)v->registered);
+    event(j->log,"registration",(S32)v->registration);
+    event(j->log,"voice",(S32)v->voice);
+}
+
+/* One owned handle. Space the reads from Start completion, including the
+ * cost of the previous queries. Skip further sampling if we fall behind. */
+static void observe(Job *j) {
+    static const U32 due[SAMPLES]={0,1000,4000};
+    Session *s=j->s;
+    U32 begin=GetTickCount();
+    s->imsa.registered=s->imsa.registration=s->imsa.voice=s->imsa.rat=UNKNOWN;
+    for (U32 k=0;k<SAMPLES;++k) {
+        if (k) {
+            U32 age=GetTickCount()-begin;
+            if (age<due[k]) Sleep(due[k]-age);
+            if (GetTickCount()-begin>6000) return;
+        }
+        Link *r=&s->live;
+        clear_record(r,sizeof(*r));
+        read_trial(j);
+        s->read_ms=GetTickCount()-begin;
+        event(j->log,"read_ms",(S32)s->read_ms);
+        if (r->result[1].state!=ACCEPTED || r->link!=2 || r->profile!=s->slot ||
+            r->family!=4 || r->apn_ims!=1 || r->address!=1) {
+            clear_record(&r->local4,sizeof(U32));
+            return;
+        }
+        Sample *v=&s->samples[k];
+        v->proxy=r->proxy;
+        v->im=r->im;
+        compare_live(j,v);
+        ++s->observed;
+        if (!s->base || !s->route || GetTickCount()-begin>6000) return;
+    }
+    live_status(j);
+}
+#endif
+
+static void after_start(Job *j) {
+    Session *s=j->s;
+    /* Never return early between receiving the scoped handle and Stop.
+     * A malformed runtime reply still requires teardown on this client. */
+    j->ticket.handle=j->a.handle;
+#if STATUS_PROBE == 27
+    observe(j);
+#else
+    read_trial(j);
     if (!same_route(j)) s->route=0;
     if (!check_primary(j)) s->base=0;
+#endif
     int stopped=request(j,STOP_OWN);
     s->stop=j->a.result;
     j->ticket.handle=0;
@@ -176,7 +267,7 @@ static int limits(Job *j,U32 post) {
     int ok=request(j,THROTTLE);
     v->result=j->a.result; v->limited=j->a.limited;
     event(j->log,post ? "limit_after" : "limit_before",(S32)v->limited);
-#if STATUS_PROBE == 26
+#if STATUS_PROBE >= 26
     /* The 0.25 handset run supplied the list. Require it before creation. */
     return ok && v->limited==0;
 #else
@@ -192,7 +283,7 @@ static void run_once(Job *j) {
     if (!request(j,TRIAL_CLIENT)) { s->last=j->a.result; return; }
     s->gate=TRIAL_FAMILY==4 ? L"v4 busy" : L"v6 busy";
     if (!down(j,1)) return;
-#if STATUS_PROBE == 26
+#if STATUS_PROBE >= 26
     s->gate=L"v6 guard";
     if (!other_down(j)) return;
 #endif
@@ -314,10 +405,13 @@ U32 try_session(const Client *api,Log log,Session *s,U32 tick) {
         s->after.release_fail || !s->route || !s->base) return 4;
     if (!s->attempted) return 1;
     if (s->start.state==REJECTED) return 2;
+#if STATUS_PROBE == 27
+    if (s->observed!=SAMPLES) return 3;
+#endif
     const Link *r=&s->live;
     if (r->result[1].state!=ACCEPTED || r->link!=2 || r->profile!=s->slot ||
         r->family!=TRIAL_FAMILY || r->apn_ims!=1 || r->address!=1 || r->im!=1 ||
-#if STATUS_PROBE == 26
+#if STATUS_PROBE >= 26
         r->proxy.pco!=1 || !r->proxy.v4 || r->proxy.v4==UNKNOWN) return 3;
 #else
         r->proxy.pco!=1 || !r->proxy.v6 || r->proxy.v6==UNKNOWN) return 3;

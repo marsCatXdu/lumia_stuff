@@ -1,12 +1,20 @@
 #ifndef LUMIA_SESSION_H
 #define LUMIA_SESSION_H
 #include "links.h"
+#if STATUS_PROBE == 27
+#include "status_pair.h"
+enum { SAMPLES=3 };
+typedef struct {
+    Proxies proxy;
+    U32 im, equal, main_match, trial_match;
+} Sample;
+#endif
 
 /* Only foreground trials link these commands. Each has one
  * fixed purpose. In particular there is no profile modification command. */
 enum Operation { HOME, IDLE, TRIAL_CLIENT, INVENTORY, CREATE_TEMP, VERIFY_TEMP,
                  START_IMS, STOP_OWN, REMOVE_TEMP, THROTTLE, CHECK_V6 };
-#if STATUS_PROBE == 26
+#if STATUS_PROBE >= 26
 enum { TRIAL_FAMILY=4 };
 #else
 enum { TRIAL_FAMILY=6 };
@@ -33,6 +41,11 @@ typedef struct {
 typedef struct {
     Links before, after;
     Link live;
+#if STATUS_PROBE == 27
+    Sample samples[SAMPLES];
+    U32 observed, read_ms;
+    Snapshot imsa;
+#endif
     WindowsLinks win;
     Outcome create, start, stop, remove, last;
     const U16 *gate;

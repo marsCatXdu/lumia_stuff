@@ -1,5 +1,7 @@
 """Offline IPv4 comparison. All data and device accesses are simulated."""
 
+import unittest
+
 import test_embedded as previous
 import test_session as prior
 from test_arm import tlv
@@ -30,7 +32,7 @@ def live4(i):
 
 
 class IPv4:
-    variant = ""
+    variant = "IPv4"
     runtime = staticmethod(live4)
 
     def __init__(self, *args):
@@ -176,3 +178,40 @@ class IPv4Tests(previous.EmbeddedTests):
             t.scenario[1, 16, 0x2D] = reply
             self.assertIn("Stop OK  Down 1", self.check(t, 3))
             self.assertEqual(t.actions(), [39, 32, 33, 41])
+
+
+def observed4(i):
+    # Reproduce the fields visible in the 0.26 screenshot with a synthetic IP.
+    return (
+        live4(i)
+        .replace(tlv(44, b"\1"), tlv(44, b"\0"))
+        .replace(tlv(35, b"\1" + PROXY), tlv(35, b"\0"))
+        .replace(tlv(46, b"\0"), b"")
+    )
+
+
+class Observed26(unittest.TestCase):
+    label = LABEL
+    check = prior.SessionTests.check
+
+    def test_handset_fields(self):
+        t = Sim()
+        t.ticks = iter([0x123ABCDE, 1000, 1156])
+        t.scenario[1, 16, 0x2D] = observed4(6)
+        self.assertEqual(
+            self.check(t, 3).splitlines(),
+            [
+                "IMS v4 E1 1.16  Exit 3",
+                "Gate OK  Limit 0/-",
+                "Temp OK P6 Verified 1",
+                "Start OK  156ms  L2  OK",
+                "IMS 1 P6 F4 IP1",
+                "PCO 1  IM 0",
+                "Proxy 4/6/N 0/?/0",
+                "Stop OK  Down 1",
+                "Drop OK  List 1",
+                "P1 OK Route OK",
+                "Rel OK",
+            ],
+        )
+        self.assertEqual(t.actions(), [39, 32, 33, 41])

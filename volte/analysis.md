@@ -963,6 +963,46 @@ The [runtime tags](https://chromium.googlesource.com/chromiumos/third_party/libq
 
 **Decision rule.** If the same internal failure repeats, stop live family trials. The next useful work is an offline comparison of profile selection and the factory Start path, including the separate APN override and 3GPP technology selection. A different verbose type requires interpreting its own cause namespace. For a successful Start, first verify cleanup, browsing and the family-specific runtime evidence. [0.26 tests](probe/tests/test_ipv4.py) are offline only.
 
+### Probe 0.26 on the RM-892
+
+**The modem returned a connected IPv4 session on the new profile.** The [0.26 build](https://github.com/marsCatXdu/lumia_stuff/tree/e27ada590a40e911a2e179a1d0e96a232d76321e/volte/probe) used the same embedded call type and channel as 0.25. Changing the requested family from IPv6 to IPv4 coincided with the first successful Start. These were separate runs. The result does not establish why IPv6 failed or which network services are reachable.
+
+| Screen field | Observation | Interpretation |
+|---|---|---|
+| Gate, Limit, Temp | OK, 0/-, P6 verified | Preflight passed. The new profile read back with both requested flags set. The post-rejection backoff check did not run. |
+| Start, L2, runtime | OK in 156 ms, connected, OK | WDS returned an owned handle and accepted the runtime read on 1.16. |
+| IMS, P, F, IP | 1, 6, 4, 1 | Runtime APN matches `ims`, the slot matches P6 and a candidate IPv4 address is present. |
+| PCO, IM | 1, 0 | P-CSCF information was requested via PCO. The runtime IM CN flag is clear despite the profile setting. |
+| Proxy 4/6/N | 0/?/0 | Empty IPv4 and name lists. No IPv6 list was reported. |
+| Stop, Down, Drop, List | OK, 1, OK, 1 | Stop succeeded for the owned handle, the link went down, the new profile was removed and the original indices returned. |
+| P1, Route, Rel | OK, OK, OK | Sampled primary WDS status, Windows default cellular interface and client release checks passed. |
+
+**Why Exit 3?** The [0.26 gate](https://github.com/marsCatXdu/lumia_stuff/blob/e27ada590a40e911a2e179a1d0e96a232d76321e/volte/probe/src/session.c) requires both IM CN set and a nonempty IPv4 proxy list. Neither condition passed. The [screen test](probe/tests/test_ipv4.py) reproduces the 11 rows using synthetic replies. It cannot reconstruct the underlying packets. The screen does not verify web access after this run.
+
+The [WDS runtime definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L6340-L6359) distinguishes the PCO request flag from the returned lists. The [IM CN field](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L6410-L6416) supplies a boolean. Neither flag measures registration. WDS alone cannot establish the contents of the over-the-air request, network policy, Windows access to the session, or an IMS service on the far end.
+
+### Probe 0.27 design
+
+**Can the host see the address, and do the proxy lists change within four seconds?** [GSMA IR.92 section 4.4](https://www.gsma.com/newsroom/wp-content/uploads/IR.92-v17.0-1.pdf#page=49) describes proxy discovery during connection establishment. The later reads test for a delay in local reporting. No timer in that specification predicts a late result.
+
+1. Use the same 1.16 IPv4 Start bytes and temporary profile settings as 0.26, with a fresh label and a modem-assigned slot. Retain the positive backoff check, separate IPv6 guards, ownership checks and single Start limit.
+2. [Sample one handle](probe/src/session.c) immediately, then near 1 and 4 seconds from the start of observation. Each sample validates link, slot, APN, family and address before counting. The trial runtime mask stays `0x19D09`. For P1 on 4.19, add only the address bit to get `0x19D01`. The [factory codec test](probe/tests/test_idl.py) checks this request. Compare addresses in memory and clear the comparison fields. The output contains counts, flags and status only.
+3. Compare both addresses with the same [Windows IPv4 table](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getunicastipaddresstable). [The reader](probe/src/iptable.c) requires a preferred address with nonzero valid lifetime on an up cellular interface matching both index and LUID. It converts between the WDS integer and socket network order, following [qmicli](https://chromium.googlesource.com/chromiumos/third_party/libqmi/+/master/src/qmicli/qmicli-wds.c). [ARM tests](probe/tests/test_channels.py) check the 925 DLL export, table offset, row size, IPv4 bytes, LUID, lifetime and address state. API access in the phone app still requires a live check.
+4. After three valid samples with intact primary and default interface checks, read IMSA registration and service status on 1.16 if time permits. The app only queries status. A successful reply cannot identify which session IMSA uses. A QMI error leaves status unknown. The probe sends no SIP, DHCP, DNS or test packets.
+5. Abort observation on a failed trial check, loss of P1 or default interface continuity, or excessive elapsed time. The six-second checks limit additional work between steps. They cannot interrupt synchronous driver calls. With a valid Start handle, every return from observation leads to the scoped Stop. An ambiguous Start still forbids guessing a handle or deleting the potentially active slot.
+
+**How the next result changes the work**
+
+| Result with clean teardown | Next decision |
+|---|---|
+| P1 consistently matches the default cellular interface, the trial IP differs and matches another up cellular interface | Investigate whether an app can bind locally to that address. Address presence alone cannot prove routing or connectivity. |
+| P1 matches, the trial IP differs and is never listed | Investigate how the factory mobile broadband driver publishes a context to Windows. Defer a host SIP client. |
+| Missing positive control, inaccessible table or identical addresses | The host test is inconclusive. Check the address representation and interface mapping offline. |
+| Proxy list becomes nonempty | Preserve timing and address-family evidence. Treat the values as candidates until the host path is understood. |
+| Lists remain empty | Stop extending the delay. Compare profile selection, the inline APN and proxy request handling with the factory connection builder offline. A zero count cannot attribute refusal to the operator. |
+
+[0.27 tests](probe/tests/test_settle.py) use synthetic device I/O, including when running the original QCCI and QMUX binaries. They cover a delayed proxy, address ambiguity, optional status failures, stale rows, privacy, a changing default interface and uncertain cleanup. No registration attempt or phone call is part of this experiment.
+
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

@@ -1,5 +1,5 @@
 /* Use the bundled ARM Windows header layouts for the IP Helper tables.
- * Only totals leave this function. No interface names, addresses or traffic. */
+ * Report only counts and local comparisons. No packet transmission. */
 #define _WIN32_WINNT 0x0603
 #include <winsock2.h>
 #include <ws2ipdef.h>
@@ -49,6 +49,48 @@ static void count_stack(HMODULE lib,__typeof__(&FreeMibTable) drop,
         if (hi==2 && lo==2) ++w->both_up;
     }
     if (st) drop(st);
+}
+#endif
+
+#if STATUS_PROBE == 27
+_Static_assert(sizeof(MIB_UNICASTIPADDRESS_ROW)==80 &&
+    offsetof(MIB_UNICASTIPADDRESS_TABLE,Table)==8 &&
+    offsetof(MIB_UNICASTIPADDRESS_ROW,InterfaceLuid)==32 &&
+    offsetof(MIB_UNICASTIPADDRESS_ROW,InterfaceIndex)==40 &&
+    offsetof(MIB_UNICASTIPADDRESS_ROW,ValidLifetime)==52 &&
+    offsetof(MIB_UNICASTIPADDRESS_ROW,DadState)==64,
+    "WP8.1 unicast layout");
+
+/* Bit 0 for default cellular, bit 1 for other up cellular. A missing
+ * table or WDS address is unknown, distinct from a verified zero hits. */
+static void match_addresses(HMODULE lib,__typeof__(&FreeMibTable) drop,
+                            const MIB_IF_TABLE2 *it,WindowsLinks *w) {
+    __typeof__(&GetUnicastIpAddressTable) get=
+        (__typeof__(get))GetProcAddress(lib,"GetUnicastIpAddressTable");
+    MIB_UNICASTIPADDRESS_TABLE *ut=NULL;
+    if (!get || get(AF_INET,&ut) || !ut) return;
+    if (ut->NumEntries<=4096) {
+        for (U32 k=0;k<2;++k) if (w->compare[k]) w->match[k]=0;
+        for (U32 i=0;i<ut->NumEntries;++i) {
+            const MIB_UNICASTIPADDRESS_ROW *a=&ut->Table[i];
+            if (a->Address.si_family!=AF_INET || !a->ValidLifetime ||
+                a->DadState!=IpDadStatePreferred) continue;
+            /* WDS encodes an integer LE. SOCKADDR_IN holds network bytes. */
+            U32 ip=__builtin_bswap32(a->Address.Ipv4.sin_addr.s_addr);
+            if (!ip || (ip!=w->compare[0] && ip!=w->compare[1])) continue;
+            for (U32 j=0;j<it->NumEntries;++j) {
+                const MIB_IF_ROW2 *r=&it->Table[j];
+                if ((r->Type!=243 && r->Type!=244) || r->OperStatus!=IfOperStatusUp ||
+                    r->InterfaceIndex!=a->InterfaceIndex ||
+                    r->InterfaceLuid.Value!=a->InterfaceLuid.Value) continue;
+                U32 flag=r->InterfaceIndex==w->route_index &&
+                    (U32)r->InterfaceLuid.Value==w->route_low &&
+                    (U32)(r->InterfaceLuid.Value>>32)==w->route_high ? 1 : 2;
+                for (U32 k=0;k<2;++k) if (ip==w->compare[k]) w->match[k]|=flag;
+            }
+        }
+    }
+    drop(ut);
 }
 #endif
 
@@ -105,6 +147,10 @@ static U32 snapshot(WindowsLinks *w) {
         w->v4+=has4; w->v6+=has6;
     }
     if (rt) drop(rt);
+#if STATUS_PROBE == 27
+    if (!w->route_error && w->v4==1 && (w->compare[0] || w->compare[1]))
+        match_addresses(lib,drop,it,w);
+#endif
 #if STATUS_PROBE == 22
     count_stack(lib,drop,it,w);
 #endif
@@ -113,7 +159,13 @@ static U32 snapshot(WindowsLinks *w) {
 }
 
 U32 read_windows_links(Log log,WindowsLinks *w) {
+#if STATUS_PROBE == 27
+    w->match[0]=w->match[1]=UNKNOWN;
+#endif
     w->if_error=snapshot(w);
+#if STATUS_PROBE == 27
+    for (U32 k=0;k<2;++k) ((volatile U32 *)w->compare)[k]=0;
+#endif
     event(log,"if_error",(S32)w->if_error);
     if (!w->if_error) {
         event(log,"wwan_total",(S32)w->total);

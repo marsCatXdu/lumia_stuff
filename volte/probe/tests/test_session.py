@@ -86,7 +86,7 @@ class Scenario:
         super().__init__(*args)
 
     def new_client(self, h, sid, i):
-        assert h not in self.live_clients and sid in VERSIONS and 16 <= i <= 19
+        assert h not in self.live_clients and sid in self.versions and 16 <= i <= 19
         self.live_clients[h] = sid, i
         self.opened.append((h, sid, i))
 

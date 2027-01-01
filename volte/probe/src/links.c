@@ -24,8 +24,8 @@ static int valid_names(const Byte *p,U32 n) {
 }
 #endif
 
-#if STATUS_PROBE == 26
-/* Presence only. Do not retain an address or infer routing from it. */
+#if STATUS_PROBE >= 26
+/* Reject obvious placeholders. Presence alone says nothing about routing. */
 static int candidate4(const Byte *p) {
     U32 v=le16(p) | (le16(p+2)<<16);
     return v && v!=0xffffffffu;
@@ -37,6 +37,9 @@ static void decode(Link *r,U32 step,U32 size) {
     Proxies proxy={UNKNOWN,UNKNOWN,UNKNOWN,UNKNOWN};
 #if STATUS_PROBE >= 24
     U32 apn=UNKNOWN,addr=UNKNOWN;
+#if STATUS_PROBE == 27
+    U32 local4=0;
+#endif
 #endif
 #endif
     Outcome *o=&r->result[step];
@@ -62,10 +65,13 @@ static void decode(Link *r,U32 step,U32 size) {
         } else if (step && tag==0x14) {
             if (n>150) return;
             apn=n==3 && (p[0]|32)=='i' && (p[1]|32)=='m' && (p[2]|32)=='s';
-#if STATUS_PROBE == 26
+#if STATUS_PROBE >= 26
         } else if (step && tag==0x1e) {
             if (n!=4) return;
             addr=candidate4(p);
+#if STATUS_PROBE == 27
+            if (addr) local4=le16(p) | (le16(p+2)<<16);
+#endif
         } else if (step && tag==0x25) {
             if (n!=17 || p[16]>128) return;
 #else
@@ -87,7 +93,7 @@ static void decode(Link *r,U32 step,U32 size) {
         } else if (step && (tag==0x23 || tag==0x2e)) {
             U32 width=tag==0x23 ? 4 : 16;
             if (!n || *p>20 || n!=1+*p*width) return;
-#if STATUS_PROBE == 26
+#if STATUS_PROBE >= 26
             if (tag==0x23) for (U32 i=0;i<*p;++i) {
                 if (!candidate4(p+1+4*i)) return;
             }
@@ -124,6 +130,9 @@ static void decode(Link *r,U32 step,U32 size) {
     if (step) r->proxy=proxy;
 #if STATUS_PROBE >= 24
     if (step) { r->apn_ims=apn; r->address=addr; }
+#if STATUS_PROBE == 27
+    if (step) r->local4=local4;
+#endif
 #endif
 #endif
     o->state=ACCEPTED;
@@ -138,7 +147,12 @@ static int read_one(const Client *api,void *h,Log log,Link *r,U32 step) {
     Byte selector[]={0x10,4,0,1,0x80,1,0};
 #endif
 #if STATUS_PROBE >= 24
-    /* Only the trial client requests APN equality and address presence. */
+#if STATUS_PROBE == 27
+    /* Add only IPv4 address to the P1 control mask. */
+    int compare=(step==2 || step==3);
+    if (step==3) { selector[4]=0x9d; step=1; }
+#endif
+    /* Only the trial client requests APN equality. */
     if (step==2) { selector[3]=0x09; selector[4]=0x9d; step=1; }
 #endif
     U32 size=0;
@@ -147,6 +161,9 @@ static int read_one(const Client *api,void *h,Log log,Link *r,U32 step) {
                         reply,sizeof(reply),&size,1500);
     if (rc) { o->state=TRANSPORT; o->code=rc; }
     else decode(r,step,size);
+#if STATUS_PROBE == 27
+    if (!compare) *(volatile U32 *)&r->local4=0;
+#endif
     for (U32 k=0;k<sizeof(reply);++k) ((volatile Byte *)reply)[k]=0;
     event(log,"get",step ? 0x2d : 0x22);
     event(log,"state",o->state);

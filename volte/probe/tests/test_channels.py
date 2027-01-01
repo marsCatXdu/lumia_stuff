@@ -204,6 +204,52 @@ class IpHelperTests(unittest.TestCase):
             self.assertEqual(u.reg_read(UC_ARM_REG_PC), base + end)
             self.assertEqual(u.reg_read(UC_ARM_REG_R0), size)
 
+    def test_unicast_layout(self):
+        import pefile
+        from unicorn.arm_const import UC_ARM_REG_R1
+
+        pe = pefile.PE(data=pinned(IP))
+        exp = {e.name: e.address for e in pe.DIRECTORY_ENTRY_EXPORT.symbols}
+        self.assertEqual(exp[b"GetUnicastIpAddressTable"], 0x4EB5)
+        u, base, _ = guest(IP)
+        u.reg_write(UC_ARM_REG_SP, SP)
+        u.emu_start(base + 0x4FDD, base + 0x4FE0, count=3)
+        self.assertEqual(u.mem_read(SP + 0x28, 4), word(80))
+        u.mem_write(SP + 0x58, word(2) + word(0))
+        u.emu_start(base + 0x5059, base + 0x507A, count=35)
+        self.assertEqual(u.reg_read(UC_ARM_REG_PC), base + 0x507A)
+        self.assertEqual(u.reg_read(UC_ARM_REG_R0), 2 * 80 + 12)
+        # Check where the DLL places row 1, excluding allocator padding.
+        u.mem_write(SP + 0x48, word(HEAP))
+        u.reg_write(UC_ARM_REG_R1, 1)
+        u.emu_start(base + 0x50A9, base + 0x50C0, count=12)
+        self.assertEqual(u.mem_read(SP + 0x3C, 4), word(HEAP + 8 + 80))
+
+    def test_unicast_ipv4_row(self):
+        # Run the IPv4 copy and lifetime/DAD portions of the ARM row
+        # converter. Skip the call that resolves the LUID to an index.
+        import unicorn.arm_const as arm
+
+        pinned(IP)
+        u, base, _ = guest(IP)
+        row, key, config, state, stamp = (HEAP + 128 * i for i in range(5))
+        u.mem_write(key, word(550) + word(0) + b"ABCD")
+        u.mem_write(config, word(120) + word(300) + bytes(12))
+        u.mem_write(state, word(0) + word(4))
+        u.mem_write(SP + 0x20, word(config) + word(state) + word(stamp))
+        u.reg_write(UC_ARM_REG_SP, SP)
+        u.reg_write(arm.UC_ARM_REG_R4, row)
+        u.reg_write(arm.UC_ARM_REG_R5, key)
+        u.reg_write(arm.UC_ARM_REG_R7, 2)
+        u.emu_start(base + 0x5193, base + 0x51A0, count=10)
+        self.assertEqual(u.reg_read(arm.UC_ARM_REG_R1), row + 40)
+        u.emu_start(base + 0x51A5, base + 0x5224, count=60)
+        self.assertEqual(u.reg_read(UC_ARM_REG_PC), base + 0x5224)
+        self.assertEqual(u.mem_read(row, 8), word(2) + b"ABCD")
+        self.assertEqual(u.mem_read(row + 32, 8), word(550) + word(0))
+        self.assertEqual(u.mem_read(row + 52, 4), word(300))
+        self.assertEqual(u.mem_read(row + 64, 4), word(4))
+
     def test_stack_layout(self):
         # Run GetIfStackTable's copy loop on two synthetic upper/lower pairs.
         # Its heap allocation is padded, so check the actual output bytes.

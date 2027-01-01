@@ -403,6 +403,7 @@ class StockLayouts(unittest.TestCase):
                 (1, 0, 0x4D, word(4), V4),
                 (1, 0, 0x4D, word(6), V6),
                 (1, 0, 0x20, bytes(dial), start4(6)),
+                (1, 0, 0x2D, word(1) + word(0x19D01), tlv(16, word(0x19D01))),
                 (1, 1, 0x2D, bytes(current), wire),
             ],
         )

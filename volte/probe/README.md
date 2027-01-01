@@ -1,34 +1,45 @@
-# Lumia QMI Probe 0.26
+# Lumia QMI Probe 0.27
 
-**Live test for a spare Lumia 925 RM-892 on Windows Phone 8.1.** After **Start**, the app can create a modem profile and request one secondary IPv4 connection to the `ims` APN. It checks for IMS proxy information, tries to stop the new connection and tries to remove the profile. **Mobile data may drop or incur charges. A profile or connection can survive a failed or interrupted run.** This unsigned ARM build has been tested in emulation only.
+**Live test for a spare Lumia 925 RM-892 on Windows Phone 8.1.** After **Start**, the app can create a temporary modem profile and request one secondary IPv4 connection to `ims`. It samples the same connection, tries to stop it and tries to remove the new profile. **Mobile data may drop or incur charges. A profile or connection can survive a failed or interrupted run.** This unsigned ARM build has only been tested in emulation.
 
-[0.25](../analysis.md#probe-025-on-the-rm-892) returned the same internal failure as 0.24 with no backoff reported. [0.26](../analysis.md#probe-026-design) changes the requested family to IPv4. It keeps `ims`, the embedded data call type, channel 1.16 and the temporary IPv4v6 profile settings. The network's required APN and family remain unknown. The app has no SIP client, voice calling or VoLTE switch.
+[0.26](../analysis.md#probe-026-on-the-rm-892) opened a connection but found no IPv4 IMS proxy in its first read. [0.27](../analysis.md#probe-027-design) checks whether the proxy information appears later, whether Windows lists the IP address and whether IMSA answers while the connection is up. It keeps the same embedded IPv4 request on 1.16. It sends no SIP registration, places no call and changes no VoLTE settings.
 
 ## Run once
 
-1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.25 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.25 installed and note the error.
+1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.26 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.26 installed and note the error.
 2. Keep all SIM and APN settings unchanged. On home LTE, with Wi-Fi off, no active call and no dependent data sessions, load a fresh web page over cellular. Skip the test if roaming, if data is unreliable or if the risks are unacceptable.
-3. Launch 0.26. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
+3. Launch 0.27. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
 4. Capture the result screen, then check that a new page still loads over cellular. The screen and whether browsing still works are sufficient. No carrier, phone, SIM, APN, address or raw log details are needed.
 
 **If you see Exit 4, CHECK CLEANUP, a missing final screen, or loss of service, do not repeat the test or delete any profiles by hand.** Save the screen if possible. If data fails to recover after the app finishes, restart the test phone and recheck ordinary data. A restart cannot verify removal.
 
 ## Read the result
 
-`E1` means the request used the embedded data call type. The time on the Start row is the duration of the synchronous modem request in milliseconds. It does not tell us whether the carrier received it.
+Start time measures the local synchronous request in milliseconds. The trial uses the same embedded call type as 0.26. On success, the top line shows the temporary profile slot. Read the three samples from left to right. Targets are immediately after Start and about 1 and 4 seconds later. The app stops sampling early if the trial, P1 or route checks fail, or if driver calls take too long.
 
-`Limit` gives the backoff check before creation and, after a definite Start failure with the target down, a second check. The first check must return a clear list (0). A 1 means at least one flag or timer is set on some 3GPP profile. An absent list (`?`) or an error also blocks creation. A dash means skipped. **Do not repeat a failed trial.** If `Reason 1 2/204` repeats, stop live IP family tests.
+| Field | Meaning |
+|---|---|
+| Read, t | Number of validated samples on the same handle and elapsed milliseconds at the final trial read when all three pass. Each counted sample requires a connected link, matching slot and APN, family 4 and a candidate IPv4 address. |
+| PCO, IM | Request flag for proxy information via PCO and the runtime IM CN flag. Neither establishes registration. |
+| Proxy4, N, V6 | IPv4 proxy, proxy name and IPv6 proxy counts per sample. |
+| Eq | 0 for distinct P1 and trial IPv4 addresses, 1 for equal addresses. |
+| Win | Each digit reports a preferred IPv4 address match on an up cellular interface. 1 is the default, 2 is another, 3 is both, 0 is neither. |
+| IMSA | Registration and service query outcomes. R gives the legacy registration flag and registration enum. V gives the voice service enum. Errors leave the fields unknown. |
+
+For example, `Win P1 111 P6 000` with `Eq 000` means Windows listed the working P1 address on all three reads and never listed the distinct P6 address on an eligible interface. `P6 222` would indicate a different up cellular interface. This test alone cannot prove whether a socket can use that path. A missing P1 control or equal addresses make attribution uncertain.
+
+A question mark means unavailable, zero is an explicit value and a dash means skipped. Q denotes a QMI failure, X an extended profile error, T a transport error and `bad` an invalid reply. On refusal or rejection, `Gate` gives the last condition tested and `Temp` the profile creation and verification status. `Limit` reports backoff before creation and again after a definite rejection with the target down. Only a clear list (0) permits creation.
 
 | Exit | Meaning |
 |---|---|
-| 0 | The modem reported the expected new profile, APN, IPv4 address, IMS flags and at least one IPv4 proxy entry. Stop, disconnect, profile removal, the original slot list and sampled data checks passed. Proxy reachability and IMS registration remain untested. |
+| 0 | Three validated samples. The final read has both flags set and an IPv4 proxy candidate. Teardown and primary checks passed. Windows address matches and IMSA results are separate diagnostics. This exit cannot establish VoLTE. |
 | 1 | No connection start. See `Gate` and `Temp`. A profile may already have been created and removed. |
 | 2 | The Start request returned an explicit QMI failure. `Reason` gives the reported basic cause and verbose type/value if present. A local refusal is possible. |
-| 3 | Start returned a handle, but one or more runtime checks failed or a required field was absent. Teardown passed. |
+| 3 | Start returned a handle. Fewer than three samples passed or the final read lacked one of the required flags or an IPv4 proxy candidate. Teardown passed. |
 | 4 | Session state, cleanup, client release or ordinary data checks are uncertain. Stop testing. |
 | 10, 11, 15 | Library load, export lookup or local log setup failed before the attempt. |
 
-`Gate` shows the last condition tested. `Temp` gives the create result and new slot. `Verified` reports the first readback of profile settings. `L2` means the trial link reported connected. `IMS 1` means the runtime APN matched `ims`. P is the slot, F the address family, IP the presence of an IPv4 address other than zero or all ones. PCO and IM are the P-CSCF via PCO and IM CN flags. `Proxy 4/6/N` gives counts of IPv4, IPv6 and name entries. A question mark means unavailable, zero means a reported zero, and a dash means skipped. Q denotes a QMI failure, X an extended profile error, T a transport error and `bad` an invalid reply.
+**Do not repeat a failed trial.** Stop testing on any uncertain cleanup or service interruption.
 
 `Stop` uses only the returned session handle. `Down` checks disconnection. `Drop` reports deletion of the verified new profile and `List` checks the original five indices. On a definite Start rejection there is no handle to stop. `P1` and `Route` summarize sampled WDS and Windows cellular default interface checks. `Rel` covers client release. These snapshots cannot prove uninterrupted browsing or routing to the IMS proxy.
 
@@ -53,7 +64,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.26 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial and Embedded are regression targets for 0.3 through 0.25.
+Only 0.27 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded and IPv4 are regression targets for 0.3 through 0.26.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -84,3 +95,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.25 tests](tests/test_embedded.py) repeat the 0.24 scenarios with the embedded call type and add backoff checks, diagnostic failures, timer wrap and a simulated internal 204 response. The [driver tests](tests/test_connection.py) check the branch selecting the call type. The [encoder tests](tests/test_idl.py) independently verify the new request and response layouts.
 
 [0.26 tests](tests/test_ipv4.py) exercise IPv4 and IPv6 field separation, mixed or invalid replies, missing backoff data, changes to the target IPv6 link, ownership checks and teardown on the ARM app. A [driver test](tests/test_connection.py) changes the IP family in the modeled factory builder. A separate [encoder test](tests/test_idl.py) checks the IPv4 wire format.
+
+[0.27 tests](tests/test_settle.py) check timed reads on one session, delayed and transient proxy results, Windows address matching, unavailable or ambiguous controls, IMSA replies, cancellation and cleanup failures. [IP Helper tests](tests/test_channels.py) verify the unicast table and row layout against the factory ARM DLL.

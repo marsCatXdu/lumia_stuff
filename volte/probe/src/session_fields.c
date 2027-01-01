@@ -155,7 +155,7 @@ void session_request(const Client *api,void *h,Log log,enum Operation op,
 #endif
     case HOME: message=0x24; break;
     case IDLE: message=0x2f; break;
-#if STATUS_PROBE == 26
+#if STATUS_PROBE >= 26
     case CHECK_V6: family[3]=6; message=0x4d; data=family; n=sizeof(family); break;
 #endif
     case TRIAL_CLIENT: message=0x4d; data=family; n=sizeof(family); break;
