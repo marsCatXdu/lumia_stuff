@@ -1,15 +1,17 @@
-# Lumia QMI Probe 0.40
+# Lumia QMI Probe 0.41
 
-**IMS registration on the Lumia 925 RM-892, Windows Phone 8.1 ARM.** This unsigned experimental app asks the modem to turn off IMS test mode. The 925 driver can encode this request. Device acceptance, registration, network service and audio still need separate evidence. [Design and validation](../analysis.md#probe-040-design).
+**IMS registration on the Lumia 925 RM-892, Windows Phone 8.1 ARM.** This unsigned experimental app can ask the modem to turn off IMS test mode. [0.40 stopped before sending a change](../analysis.md#probe-040-on-the-rm-892). If those conditions recur, 0.41 offers a separate **Try once** option. [Design and limits](../analysis.md#probe-041-design).
 
 ## Run once
 
-1. Use an idle spare phone on LTE with Wi-Fi off. Extract the ZIP and use **Update** over USB. The optional [update.cmd](update.cmd) needs the WP8.1 SDK. Keep the existing installation and its local data.
-2. Tap **Check**. This only reads radio state. If eligible, the app displays a second dialog. **Cancel** shows the readings without sending a change.
-3. **Register** asks the modem once to disable IMS test mode. It may affect calling and SMS and can persist across reboots. Carrier signalling and roaming charges are possible. The app places no calls, sends no texts and leaves APNs, voice preferences and Windows provisioning alone.
-4. Keep the app open for about 30 seconds. The screen may go dark during the query. A rejection can return much sooner. Save only the cropped result. No identifiers or logs are needed.
+1. Use an idle spare phone on LTE with Wi-Fi off. Extract the ZIP and use **Update** over USB. The optional [update.cmd](update.cmd) needs the WP8.1 SDK. Keep the existing installation and local data.
+2. Tap **Check**. This reads radio state. **Cancel** in the second dialog shows the readings without requesting a change.
+3. At **Confirm IMS change**, select **Try once** only if you accept that the original value is unknown and **there is no verified undo**. The change may persist after reboot, affect calls or SMS, or result in roaming charges. If the app instead reads a known 1, the existing **Register** option is available under its usual checks. Neither option places a call or sends a text.
+4. Keep the app open for about 30 seconds. A modem rejection can return much sooner. Share only the cropped result. No subscriber details or logs are needed.
 
-**Recovery.** An interrupted attempt may have changed the setting. Reopen and use **Check**. A local record prevents automatic retries. Clearing app data or uninstalling loses the record without undoing modem changes. **Restore** is available only on a later launch with an acknowledged change from a known 1, a current reading of 0 and valid checks. Use it only with the original phone and SIM. It can stop IMS service. Cancel keeps the current state. Restoration cannot be guaranteed.
+**After Try once.** An attempt is recorded before it is sent. Reopen with **Check** if interrupted. No retry or restore is available when the original value was unknown. Never clear app data or uninstall to retry. Doing so loses the record without undoing a modem change.
+
+**Known original only.** After **Register** with an original 1, a saved acknowledgement and a current 0, a later check may offer **Restore** on the same test phone and SIM. It can stop IMS. Restoration is not guaranteed.
 
 ## Read the screen
 
@@ -19,7 +21,7 @@
 | IMS + cell voice | That registration sample also has full voice service on WWAN. Call setup and audio are untested. |
 | IMS unknown | The registration response is unavailable or inconclusive. |
 | Test | Test mode 1 blocks registration. Value 0 disables test mode. W marks a Windows item 7 value after a direct Q3. Q3/F means both reads failed. Q3/? means the fallback was inconclusive. |
-| Gate / No set | The last check reached. No set means no modem change request was sent. |
+| Gate / No set | Prior ? means the original value was unknown. No set means no modem change request was sent. |
 | Set 0 / Set 1 | Registration trigger or manual restoration. OK means the modem acknowledged the change. Q3 is a modem internal error. T indicates a transport error. X is an optional settings detail. |
 | IMSA / After | Registration and service query results before and after the attempt. |
 | Reg / Err | Legacy Boolean and extended state. State 0 is unregistered, 1 registering, 2 registered, 3 limited. Err retains the latest nonzero numeric registration error during observation if present. |
@@ -45,7 +47,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.40 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath, SocketOrder, Managed, CallWatch, LteTrial, International, Keypad and LastCall are regression targets for 0.3 through 0.39.
+Only 0.41 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4, Samples, Only, Check, Secondary, Paired, HostPath, SocketOrder, Managed, CallWatch, LteTrial, International, Keypad, LastCall and ReadMode are regression targets for 0.3 through 0.40.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -103,4 +105,4 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 
 [0.39 tests](tests/test_call_record.py) check recovery from the previous ARM build, partial and covered results, consent, failure to save and both factory codecs with explicit IP voice. The timer replay also checks which setup transitions can produce the same retained result.
 
-[0.40 tests](tests/test_ims_registration.py) run the staged confirmation and both workers in ARM emulation, compare the two factory drivers and check the original 925 QMI client at a simulated transport boundary. No radio or SIM is required.
+[0.40 and 0.41 tests](tests/test_ims_registration.py) run the staged confirmation and both workers in ARM emulation, compare the two factory drivers and check the original 925 QMI client at a simulated transport boundary. No radio or SIM is required.

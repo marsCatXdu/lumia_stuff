@@ -163,7 +163,8 @@ static int status(Job *j,ImsStatus *s) {
 
 /* A create-only local record survives termination before a reply. A short
  * write, stale file or unreadable state cannot authorize another request.
- * Record the old Boolean only when known. No device or SIM identifiers. */
+ * Keep the 0.40 record format and names across upgrades. Unknown is 0xff,
+ * which can never meet the known-1 condition for restoration. */
 WIN U32 ReadFile(Handle,void *,U32,U32 *,void *);
 enum { FRESH, CAN_RESTORE, LOCKED };
 static int marker(Wide *dst,const Wide *folder,int back) {
@@ -234,6 +235,13 @@ static U32 eligible(Registration *r,const ImsStatus *s) {
     r->gate=L"test mode off";
     if (s->mode==0) return INSPECT;
     r->gate=L"mode unknown";
+#if STATUS_PROBE == 41
+    /* The one case measured on the RM-892. Require it again after the
+     * explicit warning. No general fallback for failed or partial reads. */
+    if (s->mode==UNKNOWN && q3(&s->manager) && s->windows==DM_FAILURE &&
+        q3(&s->registration) && q3(&s->service) && s->domain==3 && s->support==1)
+        return TRY_ONCE;
+#endif
     return s->mode==1 ? REGISTER : INSPECT;
 }
 static int current(const Registration *r) {

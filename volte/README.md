@@ -2,7 +2,9 @@
 
 [Analysis](analysis.md) · [Firmware inventory](results/images.csv) · [QMI service tables](results/services.csv)
 
-**[Probe 0.40](analysis.md#probe-040-on-the-rm-892) stopped before changing the modem.** The direct query and Windows could not read IMS test mode. The LTE support flag was set, while registration and cellular voice service were still unknown. Repeating the same check cannot infer the original value. [Source and instructions](probe/).
+**[Probe 0.41](probe/) adds one optional IMS registration attempt for the 925.** Check reads radio status. A separate warning offers **Try once** if the [0.40 conditions](analysis.md#probe-040-on-the-rm-892) recur. Turning off IMS test mode can affect calls or SMS and persist after reboot. The original value is unknown, so there is no verified undo. [Read the limits](analysis.md#probe-041-design). Registration on hardware remains unverified.
+
+[Probe 0.40](analysis.md#probe-040-on-the-rm-892) stopped before changing the modem. The direct query and Windows could not read IMS test mode. The LTE support flag was set, while registration and cellular voice service were still unknown. Repeating the same check cannot infer the original value. [Source and instructions](probe/).
 
 [Probe 0.39](analysis.md#probe-039-on-the-rm-892) saw no alerting or conversation before its own timer ended the attempt. Further dialing is on hold. The new package has no dialer.
 

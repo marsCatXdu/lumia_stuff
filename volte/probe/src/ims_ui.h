@@ -36,11 +36,18 @@ static void format_status(void) {
     }
     ims_status(b); add(L"  Exit "); number(app.exit_code);
     add(L"\nGate "); add(r->gate ? r->gate : L"-");
+#if STATUS_PROBE == 41
+    if (r->attempted && r->approved==TRY_ONCE) add(L"  Prior ?");
+#endif
     add(L"\nTest "); mode_value(a);
     if (r->attempted) { add(L" to "); mode_value(b); }
     add(L"  R"); number(r->roaming);
     if (r->attempted) {
+#if STATUS_PROBE == 41
+        add(r->approved==RESTORE ? L"\nSet 1 " : L"\nSet 0 ");
+#else
         add(r->approved==REGISTER ? L"\nSet 0 " : L"\nSet 1 ");
+#endif
         outcomes(&r->change,1);
         if (r->change.has_detail) { add(L" X"); number(r->change.detail); }
         add(L"  "); number(r->write_ms); add(L"ms");
@@ -75,6 +82,17 @@ static void prompt_ims(U32 action) {
             L"No call or text.");
         return;
     }
+#if STATUS_PROBE == 41
+    if (action==TRY_ONCE) {
+        add(L"Turn IMS test mode off once?\n"
+            L"Original value unknown.\n"
+            L"No verified undo.\n"
+            L"May persist after reboot and affect calls or SMS. "
+            L"Roaming charges may apply.\n"
+            L"Keep open for about 30 s.");
+        return;
+    }
+#endif
     ims_status(s);
     add(L"\nTest mode "); mode_value(s); add(L"  R"); number(app.ims.roaming);
     if (action==RESTORE) {

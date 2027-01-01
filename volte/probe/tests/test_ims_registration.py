@@ -1,4 +1,4 @@
-"""0.40. Execute both workers in an ARM VM. The SIM, service replies,
+"""0.40 and 0.41. Execute both workers in an ARM VM. The SIM, service replies,
 storage and button presses are in-memory fixtures. No network or device.
 """
 
@@ -56,6 +56,8 @@ class Environment(Driver):
         self.post_voice = FULL
         self.readback = OFF
         self.target = 0
+        self.try_once = False
+        self.changes = []
         self.calls = EMPTY
         self.shown = []
         self.active_file = None
@@ -80,6 +82,19 @@ class Environment(Driver):
                 choice = self.case != "cancel"
             else:
                 pair = ["Cancel", "Restore" if self.target else "Register"]
+                if self.try_once:
+                    pair = ["Cancel", "Try once"]
+                    assert self.shown[-1] == "Confirm IMS change"
+                    warning = self.dialogs[-1]
+                    for line in (
+                        "Turn IMS test mode off once?",
+                        "Original value unknown.",
+                        "No verified undo.",
+                        "persist after reboot",
+                        "calls or SMS",
+                        "Roaming charges may apply.",
+                    ):
+                        assert line in warning
                 assert self.stage == 1 and self.trace == CHECK and SET not in self.trace
                 assert "persist" in self.dialogs[-1]
                 choice = self.case != "decline"
@@ -199,6 +214,7 @@ class Environment(Driver):
         key = (sid, msg)
         self.trace.append(key)
         if key == SET:
+            self.changes.append(data)
             assert self.trace == CHECK * 2 + [SET]
             assert self.accepted and self.flush == 1
             assert self.storage[BACK if self.target else MARK][:3] == b"IM\x28"
@@ -273,6 +289,24 @@ class Original(Environment, Factory):
     def __init__(self):
         Factory.__init__(self)
         self.begin("normal")
+
+
+class Simulated40(Simulated):
+    variant = "ReadMode"
+
+
+class Original40(Original):
+    variant = "ReadMode"
+
+
+def observed(t):
+    # The 0.40 screen. Both manager and IMSA returned internal errors.
+    t.serving = serving()
+    t.try_once = True
+    t.seen_mode = t.pre_reg = t.pre_voice = Q3
+    t.readback = t.post_reg = t.post_voice = Q3
+    t.applied = Q3
+    return t
 
 
 class RegistrationTests(unittest.TestCase):
@@ -520,8 +554,8 @@ class RegistrationTests(unittest.TestCase):
         # Synthetic frames consistent with the display. This is not a
         # packet capture. In particular, the support flag can be true
         # when both IMSA replies are errors and no SET was submitted.
-        for cls in (Simulated, Original):
-            if cls is Original and not (Q_PATH.is_file() and DLL.is_file()):
+        for cls in (Simulated40, Original40):
+            if cls is Original40 and not (Q_PATH.is_file() and DLL.is_file()):
                 continue
             with self.subTest(model=cls.__name__):
                 t = cls()
@@ -531,7 +565,7 @@ class RegistrationTests(unittest.TestCase):
                 self.assertEqual(t.trace, CHECK)
                 self.assertEqual(len(t.dm), 1)
                 self.assertFalse(t.storage)
-                if cls is Original:
+                if cls is Original40:
                     self.assertEqual([(s, m) for s, m, _ in t.frames], CHECK)
 
     @unittest.skipUnless(S4.is_file() and CLIENT4.is_file(), "Prepare the 925 radio")
@@ -579,3 +613,139 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(t.trace.count(SET), 1)
         self.assertEqual(t.storage, {MARK: START})
         self.assertIn("Reads 1", out)
+
+
+class OneAttempt(unittest.TestCase):
+    def test_rm892_request_with_stock_client(self):
+        for cls in (Simulated, Original):
+            if cls is Original and not (Q_PATH.is_file() and DLL.is_file()):
+                continue
+            with self.subTest(model=cls.__name__):
+                t = observed(cls())
+                out = t.execute()
+                self.assertEqual(t.shown[:2], ["IMS check 0.41", "Confirm IMS change"])
+                self.assertEqual(t.exit, 2, out)
+                self.assertIn("Test Q3/F to Q3/F  R0", out)
+                self.assertIn("Set 0 Q3", out)
+                self.assertIn("Reads 1", out)
+                self.assertEqual(t.storage, {MARK: b"IM\x28\xff"})
+                self.assertEqual(len(t.dm), 3)
+                self.assertEqual(t.trace, CHECK * 2 + [SET, REG, VOICE, GET, SYSTEM])
+                if cls is Original:
+                    self.assertEqual([(a, b) for a, b, _ in t.frames], t.trace)
+                self.assertEqual(t.changes, [b"\x12\x01\x00\x00"])
+
+    def test_no_consent_no_set(self):
+        for case in (
+            "cancel",
+            "decline",
+            "back",
+            "unknown",
+            "hidden",
+            "stale",
+            "no-file",
+            "broken",
+            "log-error",
+            "busy-file",
+            "duplicate",
+            "release-failed",
+        ):
+            with self.subTest(case=case):
+                t = observed(Simulated(case))
+                out = t.execute()
+                self.assertNotIn(SET, t.trace)
+                if case == "decline":
+                    self.assertIn("No set", out)
+                    self.assertEqual(t.trace, CHECK)
+                    self.assertFalse(t.storage)
+
+    def test_other_failures_do_not_offer_a_change(self):
+        for key, reply in (
+            (ATTACH, serving(rat=4)),
+            (ATTACH, serving(reg=0)),
+            (IDLE, CALL),
+            (SYSTEM, OK),
+            (SYSTEM, OK + tlv(41, b"\1") + tlv(42, word(1))),
+            (SYSTEM, OK + tlv(41, b"\0") + tlv(42, word(3))),
+            (GET, None),
+            (GET, error(71)),
+            (GET, Q3 + tlv(19, b"\1")),
+            (GET, OFF),
+            (REG, YES),
+            (REG, NO),
+            (REG, error(14)),
+            (REG, Q3 + tlv(16, b"\0")),
+            (VOICE, ZERO),
+            (VOICE, FULL),
+            (VOICE, None),
+            (VOICE, Q3 + OK),
+        ):
+            for phase in (1, 2):
+                with self.subTest(key=key, reply=reply, phase=phase):
+                    t = observed(Simulated())
+                    t.replies[phase, key] = reply
+                    t.execute()
+                    self.assertNotIn(SET, t.trace)
+                    self.assertFalse(t.storage)
+                    if phase == 1:
+                        self.assertNotIn("Confirm IMS change", t.shown)
+
+    def test_different_setting_after_confirmation(self):
+        fail = ril_error(0x81000001)
+        for w in (
+            [fail, dm_value(0)],
+            [fail, dm_value(1)],
+            [fail, None],
+            [fail, ril_error(0x81000005)],
+            [fail, (1, word(528))],
+            [dm_value(1), fail],
+        ):
+            t = observed(Simulated())
+            t.try_once = w[0] == fail
+            t.windows = w
+            t.execute()
+            self.assertNotIn(SET, t.trace)
+            self.assertFalse(t.storage)
+        t = observed(Simulated())
+        t.replies[2, GET] = ON
+        t.execute()
+        self.assertNotIn(SET, t.trace)
+
+    def test_never_repeat_or_restore_an_unknown_mode(self):
+        for ack, code in ((OK, 3), (None, 4), (Q3, 2), (OK + OK, 4)):
+            with self.subTest(ack=ack):
+                t = observed(Simulated())
+                t.applied = ack
+                out = t.execute()
+                self.assertEqual(t.exit, code, out)
+                self.assertIn("IMS unknown", out)
+                self.assertEqual(t.trace.count(SET), 1)
+                self.assertEqual(
+                    t.storage, {MARK: b"IM\x28\xff" + (b"A" if ack == OK else b"")}
+                )
+                for value in (ON, OFF, Q3):
+                    later = observed(Simulated())
+                    later.storage = t.storage
+                    later.seen_mode = value
+                    self.assertIn("Gate prior attempt", later.execute())
+                    self.assertEqual(later.trace, CHECK)
+        for record in ({MARK: START}, {MARK: ALLOW}, {BACK: ALLOW}, {MARK: b"IM"}):
+            t = observed(Simulated())
+            t.storage = record
+            t.execute()
+            self.assertEqual(t.trace, CHECK)
+
+    def test_attempt_can_show_registration_even_without_mode_readback(self):
+        for reply, label in ((ZERO, "IMS registered"), (FULL, "IMS + cell voice")):
+            t = observed(Simulated())
+            t.serving = serving(home=0)
+            t.applied = OK
+            t.post_reg, t.post_voice = YES, reply
+            out = t.execute()
+            self.assertIn(label, out)
+            self.assertEqual(t.exit, 0, out)
+            self.assertIn("Test Q3/F to Q3/F  R1", out)
+            self.assertLessEqual(len(out.splitlines()), 11)
+            self.assertLessEqual(max(map(len, out.splitlines())), 30)
+            self.assertEqual(t.trace.count(SET), 1)
+            self.assertEqual(t.storage, {MARK: b"IM\x28\xffA"})

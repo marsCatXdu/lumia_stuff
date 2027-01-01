@@ -117,7 +117,7 @@ static void show_result(const Outcome *o) {
     if (o->has_detail) { add(L" X"); number(o->detail); }
 }
 #endif
-#if STATUS_PROBE == 40
+#if STATUS_PROBE >= 40
 #include "ims_ui.h"
 #elif STATUS_PROBE >= 36
 static void format_status(void) {
@@ -1353,7 +1353,7 @@ static HR show(Obj *dispatcher, const Wide *caption) {
     return rc;
 }
 
-#if STATUS_PROBE >= 17 && STATUS_PROBE <= 40
+#if STATUS_PROBE >= 17 && STATUS_PROBE <= 41
 #if STATUS_PROBE == 39
 #include "saved_ui.h"
 #endif
@@ -1373,9 +1373,13 @@ static int offer(Obj *dispatcher) {
     Obj *operation=0,*info=0,*choice=0,*expected=0,*picked=0;
     Handle text=0,title=0,no=0,yes=0;
     HR rc=factory(L"Windows.UI.Popups.MessageDialog",&dialog_iid,&dialogs);
-#if STATUS_PROBE == 40
-    const Wide *caption=confirm==RESTORE ? L"Restore IMS setting" :
-        (confirm ? L"Confirm registration" : L"IMS check 0.40");
+#if STATUS_PROBE >= 40
+    const Wide *caption=
+#if STATUS_PROBE == 41
+        confirm==TRY_ONCE ? L"Confirm IMS change" :
+#endif
+        confirm==RESTORE ? L"Restore IMS setting" :
+        (confirm ? L"Confirm registration" : L"IMS check " IMS_TITLE_VERSION);
     if (!FAIL(rc)) {
         prompt_ims(confirm);
         rc=string(message,&text);
@@ -1551,10 +1555,13 @@ static int offer(Obj *dispatcher) {
     if (!FAIL(rc)) rc=string(caption,&title);
     if (!FAIL(rc)) rc=CALL(dialogs,7,text,title,&dialog);
     if (!FAIL(rc)) rc=factory(L"Windows.UI.Popups.UICommand",&factory_iid,&make);
-#if STATUS_PROBE == 40
+#if STATUS_PROBE >= 40
     if (!FAIL(rc)) rc=string(confirm ? L"Cancel" : L"Close",&no);
-    if (!FAIL(rc)) rc=string(confirm==RESTORE ? L"Restore" :
-                             (confirm ? L"Register" : L"Check"),&yes);
+    if (!FAIL(rc)) rc=string(
+#if STATUS_PROBE == 41
+        confirm==TRY_ONCE ? L"Try once" :
+#endif
+        confirm==RESTORE ? L"Restore" : (confirm ? L"Register" : L"Check"),&yes);
 #elif STATUS_PROBE >= 36
 #if STATUS_PROBE == 39
     if (!FAIL(rc)) rc=string(confirm==2 ? L"Close" : L"Cancel",&no);
@@ -1641,7 +1648,7 @@ static HR run_view(Obj *o) {
     rc=CALL(window,18); /* Activate the UI before starting a worker. */
     if (!FAIL(rc)) rc=CALL(dispatcher,7,3);
     if (!FAIL(rc)) {
-#if STATUS_PROBE == 40
+#if STATUS_PROBE >= 40
         if (!choose(dispatcher,INSPECT)) { DROP(dispatcher); return 0; }
         local_folder();
         for (U32 phase=0; phase<2; ++phase) {
@@ -1672,7 +1679,7 @@ static HR run_view(Obj *o) {
                     format_status();
                 } else format_status();
             }
-            if (pump(dispatcher)) rc=show(dispatcher,L"Lumia QMI Probe 0.40");
+            if (pump(dispatcher)) rc=show(dispatcher,L"Lumia QMI Probe " IMS_TITLE_VERSION);
             break;
         }
 #else

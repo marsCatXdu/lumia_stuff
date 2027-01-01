@@ -46,7 +46,7 @@ def compile_arm():
     for lib in ("kernelbase", "combase"):
         tool("dlltool", "-m", "arm", "-d", f"src/{lib}.def", "-l", f"build/{lib}.lib")
     # Keep earlier builds as regression targets. Only the current app is packaged.
-    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "Card": 14, "Calls": 15, "Fields": 16, "Watch": 17, "Compare": 18, "Startup": 19, "Fallback": 20, "Links": 21, "Transport": 22, "Active": 23, "Trial": 24, "Embedded": 25, "IPv4": 26, "Samples": 27, "Only": 28, "Check": 29, "Secondary": 30, "Paired": 31, "HostPath": 32, "SocketOrder": 33, "Managed": 34, "CallWatch": 35, "LteTrial": 36, "International": 37, "Keypad": 38, "LastCall": 39, "": 40}
+    versions = {"Legacy": 3, "Status": 4, "Controls": 5, "Events": 6, "Catalog": 7, "Host": 8, "Routes": 9, "Profiles": 10, "Roles": 11, "Inventory": 12, "Radio": 13, "Card": 14, "Calls": 15, "Fields": 16, "Watch": 17, "Compare": 18, "Startup": 19, "Fallback": 20, "Links": 21, "Transport": 22, "Active": 23, "Trial": 24, "Embedded": 25, "IPv4": 26, "Samples": 27, "Only": 28, "Check": 29, "Secondary": 30, "Paired": 31, "HostPath": 32, "SocketOrder": 33, "Managed": 34, "CallWatch": 35, "LteTrial": 36, "International": 37, "Keypad": 38, "LastCall": 39, "ReadMode": 40, "": 41}
     for variant, phone in product(versions, (False, True)):
         version = versions[variant]
         if version >= 17 and not phone:
@@ -57,7 +57,7 @@ def compile_arm():
         if version >= 4:
             flags.append(f"-DSTATUS_PROBE={version}")
         objects = []
-        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio", 15: "radio", 16: "radio", 17: "catalog", 18: "catalog", 19: "status_pair", 20: "profiles", 21: "links", 22: "links", 23: "links", 24: "links", 25: "links", 26: "links", 27: "links", 28: "links", 29: "profile_check", 30: "secondary", 31: "paired", 32: "host_path", 33: "host_path", 34: "paired", 35: "call_watch", 36: "lte_trial", 37: "lte_trial", 38: "lte_trial", 39: "lte_trial", 40: "ims_registration"}.get(version, "probe")]
+        sources = ["platform", {7: "catalog", 8: "catalog", 9: "routes", 10: "routes", 11: "routes", 12: "inventory", 13: "radio", 14: "radio", 15: "radio", 16: "radio", 17: "catalog", 18: "catalog", 19: "status_pair", 20: "profiles", 21: "links", 22: "links", 23: "links", 24: "links", 25: "links", 26: "links", 27: "links", 28: "links", 29: "profile_check", 30: "secondary", 31: "paired", 32: "host_path", 33: "host_path", 34: "paired", 35: "call_watch", 36: "lte_trial", 37: "lte_trial", 38: "lte_trial", 39: "lte_trial", 40: "ims_registration", 41: "ims_registration"}.get(version, "probe")]
         if version in (10, 11, 12):
             sources.extend(["wds", "profiles" if version == 10 else "roles"])
         if version in (32, 33):
@@ -74,7 +74,7 @@ def compile_arm():
             sources.extend(["session", "session_fields"])
         if version in (21, 22, 24, 25, 26, 27, 28):
             sources.append("iptable")
-        if version == 40:
+        if version in (40, 41):
             sources.append("ims_mode")
         if version in (38, 39):
             sources.append("pad")

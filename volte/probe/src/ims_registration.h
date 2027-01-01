@@ -2,7 +2,15 @@
 #define LUMIA_IMS_REGISTRATION_H
 #include "probe.h"
 
-enum { INSPECT, REGISTER, RESTORE };
+#if STATUS_PROBE == 41
+#define IMS_VERSION "0.41"
+#define IMS_TITLE_VERSION L"0.41"
+#else
+#define IMS_VERSION "0.40"
+#define IMS_TITLE_VERSION L"0.40"
+#endif
+
+enum { INSPECT, REGISTER, RESTORE, TRY_ONCE };
 enum { DM_INVALID=2, DM_FAILURE=3 };
 U32 ims_windows_mode(void);
 typedef struct {

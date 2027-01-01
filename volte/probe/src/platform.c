@@ -42,7 +42,7 @@ static void write_line(const char *s) {
     }
 }
 
-#if STATUS_PROBE == 39 || STATUS_PROBE == 40
+#if STATUS_PROBE >= 39
 int local_report_ok(void) {
     return file!=BAD && !run->file_error && !run->used_temp;
 }
@@ -99,7 +99,7 @@ U32 run_probe(void *context) {
 #if defined(PHONE_APP) && !defined(STATUS_PROBE)
     previous_report(run);
 #endif
-#if STATUS_PROBE == 40
+#if STATUS_PROBE >= 40
     /* Inspection and the separately approved change run on different workers. */
     run->file_error=run->used_temp=run->saved=run->filename[0]=0;
 #endif
@@ -114,8 +114,8 @@ U32 run_probe(void *context) {
         U32 n = GetTempPathW(PATH_CAP, temp);
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
-#if STATUS_PROBE == 40
-    write_line("LumiaQmiProbe 0.40 | IMS registration | numeric status");
+#if STATUS_PROBE >= 40
+    write_line("LumiaQmiProbe " IMS_VERSION " | IMS registration | numeric status");
     Client api;
     if (!load(&api)) run->exit_code=run->missing_export ? 11 : 10;
     else run->exit_code=ims_run(&api,write_line,run->folder,&run->ims);
