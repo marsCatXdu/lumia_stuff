@@ -918,15 +918,50 @@ The code namespaces matter. See [QMI error 14](https://www.freedesktop.org/softw
 
 ### Probe 0.25 design
 
-**Test whether the origin of the data call matters.** On the Start request the [new app](probe/) adds just the call type field `35 01 00 01` (hex). It keeps the explicit `ims` APN, IPv6, 1.16, the new 3GPP profile and its requested settings. [Call type 1](https://freedesktop.org/software/libqmi/libqmi-glib/latest/enum.WdsCallType.html) denotes an embedded application on the phone. The [public service definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L1493-L1503) describes laptop as the default when omitted. Which default the live firmware applied to 0.24 is unknown. This field describes a packet data request and has no voice dialing function.
+**Test whether the origin of the data call matters.** On the Start request the [0.25 app](https://github.com/marsCatXdu/lumia_stuff/tree/0e507d30160cb633ef6109f8684bf32b4d208de7/volte/probe) adds just the call type field `35 01 00 01` (hex). It keeps the explicit `ims` APN, IPv6, 1.16, the new 3GPP profile and its requested settings. [Call type 1](https://freedesktop.org/software/libqmi/libqmi-glib/latest/enum.WdsCallType.html) denotes an embedded application on the phone. The [public service definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L1493-L1503) describes laptop as the default when omitted. Which default the live firmware applied to 0.24 is unknown. This field describes a packet data request and has no voice dialing function.
 
 **Factory evidence.** In the pinned RM-892 broadband driver, the isolated initialization fragment at RVA 0x48980 clears the adapter word at offset 0x9148. In the [modeled Start builder](probe/tests/test_connection.py), the path through 0x1EFC8 sets the validity byte at 0x1DC. The initialized word leads to value 1 at 0x1E0. Seeding the word with 2 instead changes just the encoded call type to 0. Later Windows writes to that word were not observed. No adapter state is written by the phone app. The factory builder also includes authentication, technology and 3GPP2 fields and omits the inline APN in this fixture. Those differences remain outside the comparison.
 
 **Backoff and elapsed time.** WDS [0x6C](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L9845-L9913) reads 3GPP throttling information before profile creation. After a definite failure it runs again only if the link reports disconnected. The parser skips APN strings. An active flag or a nonzero remaining timer on either family for any entry blocks profile creation. An unrelated APN can therefore block the trial. A malformed reply, transport failure or unexpected QMI error also blocks it. An omitted optional list or unsupported query (Q71/Q94) leaves status unknown and permits the same single attempt as 0.24. Nothing clears a timer. The second read cannot cause a retry or cancel cleanup. The app times the synchronous Start call with a wrapping tick counter. It includes local processing and scheduling. No elapsed-time threshold can establish network involvement.
 
-[ARM tests](probe/tests/test_embedded.py) exercise the previous lifecycle cases, both versions of the 2/204 screen, timer wrap, malformed or absent throttle lists, and failed diagnostic reads after rejection. The [factory encoder](probe/tests/test_idl.py) checks the Start, failure and throttle fixtures. All 0.25 results so far are offline.
+[ARM tests](probe/tests/test_embedded.py) exercise the previous lifecycle cases, both versions of the 2/204 screen, timer wrap, malformed or absent throttle lists, and failed diagnostic reads after rejection. The [factory encoder](probe/tests/test_idl.py) checks the Start, failure and throttle fixtures. See the subsequent [0.25 handset result](#probe-025-on-the-rm-892).
 
 **Interpretation.** A repeated 2/204 means the added field was insufficient in this run. It would leave APN, address family, channel and modem policy unresolved. A new verbose type 6 would supply a 3GPP cause to interpret. A successful Start still requires runtime checks, cleanup and a browsing check. Even Exit 0 leaves proxy reachability, IMS registration and voice untested. Never loop retries after a rejection.
+
+### Probe 0.25 on the RM-892
+
+**Explicit embedded call type did not resolve the observed failure.** The [0.25 app](https://github.com/marsCatXdu/lumia_stuff/tree/0e507d30160cb633ef6109f8684bf32b4d208de7/volte/probe) reached Start on 1.16. The same basic and verbose codes appeared in both handset trials.
+
+| Observation | 0.24 | 0.25 |
+|---|---|---|
+| Requested family and data call type | IPv6, type omitted | IPv6, embedded (1) |
+| Temporary profile | P6 verified | P6 verified |
+| Start, basic and verbose result | Q14, 1, 2/204 | Q14, 1, 2/204 |
+| Elapsed Start time | Unmeasured | 15 ms |
+| Reported 3GPP backoff before and after | Unmeasured | 0/0 |
+| Target disconnected, deletion acknowledged, P1–P5 restored | Yes | Yes |
+| Sampled P1, cellular default interface and client releases | Passed | Passed |
+| Independent browsing check | Working before and after | Unreported |
+
+The time measures one synchronous request on the phone, including local scheduling. A short interval is compatible with a local failure. It cannot establish the absence of radio signaling. The two returned backoff lists showed no active flags or nonzero timers. They cannot exclude other policy decisions. [Internal 204](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.WdsVerboseCallEndReasonInternal.html) leaves the cause unknown. No successful handle was returned, so skipping Stop was expected. There is no registration or proxy result. The [screen regression](probe/tests/test_embedded.py) uses synthetic fields and a 15 ms tick difference. It checks interpretation only.
+
+### Probe 0.26 design
+
+**Can the same profile start an IPv4 session?** The working Internet session on 4.19 establishes an IPv4 control. The IMS APN, allowed family and secondary-session policy are still unverified. The [factory builder comparison](probe/tests/test_connection.py) holds a synthetic slot, dual-stack PDP type and APN fixed. Switching the family selector changes only the IP family field in the resulting Start message. The [encoder test](probe/tests/test_idl.py) checks the exact trial bytes separately. The factory builder and trial differ in other respects, including the inline APN.
+
+| Field | 0.25 | 0.26 |
+|---|---|---|
+| Trial client WDS 0x4D, tag 0x01 | 6 | 4 |
+| Start 0x20, tag 0x19 | 6 | 4 |
+| Start APN, embedded type, 3GPP slot | `ims`, 1, newly assigned | Same selection |
+| New profile requested | IPv4v6 with IM CN and P-CSCF via PCO | Same settings, new per-run label |
+| Required runtime address and proxy list | 0x25 and 0x2E | 0x1E and 0x23 |
+
+The [runtime tags](https://chromium.googlesource.com/chromiumos/third_party/libqmi/+/refs/tags/1.34.0/data/qmi-service-wds.json#1724) describe what was returned for this client. Success requires a matching profile, APN and family, IPv4 address presence, both flags and a nonempty IPv4 proxy list. All-zero and all-ones IPv4 placeholders cannot satisfy the checks. IPv6 fields cannot substitute for IPv4 fields. The modem may negotiate differently from the client request. A successful result would still leave proxy routing and IMS registration open.
+
+**Additional guards.** The 0.25 handset supplied the optional backoff list. This version requires a valid list with all flags and timers clear before creating a profile. The [session code](probe/src/session.c) also checks IPv6 on separate short-lived 1.16 clients before creation, before Start and before deletion. These clients cannot issue a Start. A busy or unreadable target blocks the respective step. A failed ownership or final idle check can leave a profile requiring review. Only one Start is possible. There is no second-family fallback, throttling reset or change to existing profiles.
+
+**Decision rule.** If the same internal failure repeats, stop live family trials. The next useful work is an offline comparison of profile selection and the factory Start path, including the separate APN override and 3GPP technology selection. A different verbose type requires interpreting its own cause namespace. For a successful Start, first verify cleanup, browsing and the family-specific runtime evidence. [0.26 tests](probe/tests/test_ipv4.py) are offline only.
 
 ### Independent cross-check
 

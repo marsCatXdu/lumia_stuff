@@ -24,6 +24,14 @@ static int valid_names(const Byte *p,U32 n) {
 }
 #endif
 
+#if STATUS_PROBE == 26
+/* Presence only. Do not retain an address or infer routing from it. */
+static int candidate4(const Byte *p) {
+    U32 v=le16(p) | (le16(p+2)<<16);
+    return v && v!=0xffffffffu;
+}
+#endif
+
 static void decode(Link *r,U32 step,U32 size) {
 #if STATUS_PROBE >= 23
     Proxies proxy={UNKNOWN,UNKNOWN,UNKNOWN,UNKNOWN};
@@ -54,11 +62,19 @@ static void decode(Link *r,U32 step,U32 size) {
         } else if (step && tag==0x14) {
             if (n>150) return;
             apn=n==3 && (p[0]|32)=='i' && (p[1]|32)=='m' && (p[2]|32)=='s';
+#if STATUS_PROBE == 26
+        } else if (step && tag==0x1e) {
+            if (n!=4) return;
+            addr=candidate4(p);
+        } else if (step && tag==0x25) {
+            if (n!=17 || p[16]>128) return;
+#else
         } else if (step && tag==0x25) {
             if (n!=17 || p[16]>128) return;
             U32 any=0;
             for (U32 k=0;k<16;++k) any|=p[k];
             addr=any!=0;
+#endif
 #endif
         } else if (step && tag==0x1f) {
             if (n!=2) return;
@@ -71,7 +87,11 @@ static void decode(Link *r,U32 step,U32 size) {
         } else if (step && (tag==0x23 || tag==0x2e)) {
             U32 width=tag==0x23 ? 4 : 16;
             if (!n || *p>20 || n!=1+*p*width) return;
-#if STATUS_PROBE >= 24
+#if STATUS_PROBE == 26
+            if (tag==0x23) for (U32 i=0;i<*p;++i) {
+                if (!candidate4(p+1+4*i)) return;
+            }
+#elif STATUS_PROBE >= 24
             /* An all-zero placeholder is not a proxy candidate. */
             if (tag==0x2e) for (U32 i=0;i<*p;++i) {
                 U32 any=0;

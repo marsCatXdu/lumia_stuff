@@ -65,6 +65,7 @@ class Scenario:
     variant = "Trial"
     budget = 16_000_000
     versions = VERSIONS
+    runtime = staticmethod(live)
 
     def __init__(self, *args):
         self.live_clients = {}
@@ -145,7 +146,7 @@ class Scenario:
         if msg == 0x2D:
             if h == self.target:
                 assert self.connected
-                return live(self.slot)
+                return self.runtime(self.slot)
             # An injected second up channel also gets a runtime query.
             return ACTIVE if i == 19 else error(15)
         if msg == 0x4D:
@@ -307,6 +308,10 @@ class SessionTests(unittest.TestCase):
     heading = "IMS v6 1.16  Exit 0"
     gate = "Gate OK"
     started = "Start OK  L2  OK"
+    details = "IMS 1 P6 F6 IP1"
+    proxies = "Proxy 4/6/N 0/1/0"
+    # Extra reads on 1.16 before profile creation, beyond the 0.24 path.
+    extra_reads = 0
 
     def check(self, t, rc=0):
         log = t.execute()
@@ -338,9 +343,9 @@ class SessionTests(unittest.TestCase):
                 self.gate,
                 "Temp OK P6 Verified 1",
                 self.started,
-                "IMS 1 P6 F6 IP1",
+                self.details,
                 "PCO 1  IM 1",
-                "Proxy 4/6/N 0/1/0",
+                self.proxies,
                 "Stop OK  Down 1",
                 "Drop OK  List 1",
                 "P1 OK Route OK",
@@ -387,9 +392,9 @@ class SessionTests(unittest.TestCase):
             s.splitlines(),
             [
                 self.heading.replace("Exit 0", "Exit 2"),
-                self.gate if t.variant else "Gate OK  Limit 0/0",
+                self.gate if t.variant == "Trial" else "Gate OK  Limit 0/0",
                 "Temp OK P6 Verified 1",
-                "Start Q14" if t.variant else "Start Q14  37ms",
+                "Start Q14" if t.variant == "Trial" else "Start Q14  37ms",
                 "Reason 1  2/204",
                 "Stop -  Down 1",
                 "Drop OK  List 1",
@@ -500,8 +505,8 @@ class SessionTests(unittest.TestCase):
             ((3, 16, 0x24, 2), error(3), 1),
             ((9, 16, 0x2F, 2), OK, 1),
             ((1, 19, 0x22, 2), DOWN, 4),
-            ((1, 16, 0x22, 3), UP, 1),
-            ((1, 16, 0x22, 4), UP, 1),
+            ((1, 16, 0x22, 3 + self.extra_reads), UP, 1),
+            ((1, 16, 0x22, 4 + self.extra_reads), UP, 1),
             ((1, 16, 0x2B, 2), error(3), 1),
         ]:
             t = self.sim()
@@ -509,8 +514,8 @@ class SessionTests(unittest.TestCase):
             self.assertIn("No start", self.check(t, rc))
             self.assertEqual(t.actions(), [39, 41])
         t = self.sim()
-        t.scenario[1, 16, 0x22, 3] = UP
-        t.scenario[1, 16, 0x22, 4] = UP
+        t.scenario[1, 16, 0x22, 3 + self.extra_reads] = UP
+        t.scenario[1, 16, 0x22, 4 + self.extra_reads] = UP
         self.assertIn("CHECK CLEANUP", self.check(t, 4))
         self.assertEqual(t.actions(), [39])
 
@@ -562,14 +567,14 @@ class SessionTests(unittest.TestCase):
             self.assertIn("Stop OK  Down 1", self.check(t, 3))
             self.assertEqual(t.actions(), [39, 32, 33, 41])
         t = self.sim()
-        t.scenario[1, 16, 0x22, 5] = error(3)
+        t.scenario[1, 16, 0x22, 5 + self.extra_reads] = error(3)
         self.check(t, 3)
         self.assertEqual(t.actions(), [39, 32, 33, 41])
 
     def test_teardown(self):
-        for k in (7, 8):  # rechecks on the trial and default 1.16 clients
+        for k in (7, 8):  # rechecks on both 1.16 clients
             t = self.sim()
-            t.scenario[1, 16, 0x22, k] = UP
+            t.scenario[1, 16, 0x22, k + self.extra_reads] = UP
             self.assertIn("CHECK CLEANUP", self.check(t, 4))
             self.assertEqual(t.actions(), [39, 32, 33])
             self.assertTrue(t.temp)
@@ -581,11 +586,11 @@ class SessionTests(unittest.TestCase):
             self.assertTrue(t.temp and t.connected)
         t = self.sim()
         for k in range(6, 10):
-            t.scenario[1, 16, 0x22, k] = UP
+            t.scenario[1, 16, 0x22, k + self.extra_reads] = UP
         self.assertIn("Stop OK  Down 0", self.check(t, 4))
         self.assertEqual(t.actions(), [39, 32, 33])
         t = self.sim()
-        t.scenario[1, 16, 0x22, 6] = UP
+        t.scenario[1, 16, 0x22, 6 + self.extra_reads] = UP
         self.assertIn("Down 1", self.check(t))
         for key, value in [
             ((1, 16, 0x29), None),

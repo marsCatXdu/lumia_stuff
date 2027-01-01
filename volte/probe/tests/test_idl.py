@@ -380,6 +380,33 @@ class StockLayouts(unittest.TestCase):
         cases.append((1, 1, 0x6C, bytes(data), wire))
         self.encode_cases(MBB, MBB_HASH, cases)
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_ipv4_session_layouts(self):
+        from test_ipv4 import ADDRESS, PROXY, V4, start4
+        from test_session import OK, V6
+
+        dial = bytearray(484)
+        dial[0x20:0x24] = b"\1ims"
+        dial[0x1C4], dial[0x1C8] = 1, 4
+        dial[0x1CE:0x1D0] = b"\1\6"
+        dial[0x1DC], dial[0x1E0] = 1, 1
+        current = bytearray(8712)
+        current[0x1BB:0x1C0] = b"\1" + ADDRESS
+        current[0x1DE], current[0x1E0] = 1, 1
+        current[0x1E4:0x1E8] = PROXY
+        current[0x20B0], current[0x20B4] = 1, 4
+        wire = OK + tlv(0x1E, ADDRESS) + tlv(0x23, b"\1" + PROXY) + tlv(0x2B, b"\4")
+        self.encode_cases(
+            MBB,
+            MBB_HASH,
+            [
+                (1, 0, 0x4D, word(4), V4),
+                (1, 0, 0x4D, word(6), V6),
+                (1, 0, 0x20, bytes(dial), start4(6)),
+                (1, 1, 0x2D, bytes(current), wire),
+            ],
+        )
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

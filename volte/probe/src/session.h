@@ -4,8 +4,13 @@
 
 /* Only foreground trials link these commands. Each has one
  * fixed purpose. In particular there is no profile modification command. */
-enum Operation { HOME, IDLE, V6_CLIENT, INVENTORY, CREATE_TEMP, VERIFY_TEMP,
-                 START_IMS, STOP_OWN, REMOVE_TEMP, THROTTLE };
+enum Operation { HOME, IDLE, TRIAL_CLIENT, INVENTORY, CREATE_TEMP, VERIFY_TEMP,
+                 START_IMS, STOP_OWN, REMOVE_TEMP, THROTTLE, CHECK_V6 };
+#if STATUS_PROBE == 26
+enum { TRIAL_FAMILY=4 };
+#else
+enum { TRIAL_FAMILY=6 };
+#endif
 enum { LABEL_SIZE=13 };
 typedef struct {
     U32 slot, handle;
@@ -15,11 +20,11 @@ typedef struct {
     Outcome result;
     U32 slot, handle, owned, flags, home, idle, list;
     U32 simple, domain, verbose;
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     U32 limited, elapsed;
 #endif
 } Answer;
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
 typedef struct {
     Outcome result;
     U32 limited;
@@ -33,7 +38,7 @@ typedef struct {
     const U16 *gate;
     U32 slot, verified, opened, issue, pending, released, down, restored;
     U32 attempted, base, route, simple, domain, verbose;
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     Throttle limits[2];
     U32 elapsed;
 #endif

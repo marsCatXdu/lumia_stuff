@@ -115,12 +115,21 @@ static int down(Job *j,U32 count) {
     return 0;
 }
 
-/* The trial client only sees its selected family. Reopen the target
- * with the original default view before Start and before removal. */
-static int default_down(Job *j) {
+/* The trial client sees its selected family. On 0.26 explicitly check
+ * IPv6 on a separate read client. Never switch the trial client itself.
+ * Older versions used a fresh default client alongside the IPv6 trial. */
+static int other_down(Job *j) {
     Link state; clear_record(&state,sizeof(state));
     void *h=open_pair(j,&wds,0,j->other);
     if (!h) return 0;
+#if STATUS_PROBE == 26
+    session_request(j->api,h,j->log,CHECK_V6,&j->ticket,&j->a);
+    if (j->a.result.state!=ACCEPTED) {
+        j->s->last=j->a.result;
+        close_client(j,h);
+        return 0;
+    }
+#endif
     int ok=session_link(j->api,h,j->log,&state,0);
     if (!ok) j->s->last=state.result[0];
     return close_client(j,h) && ok && state.link==1;
@@ -143,7 +152,7 @@ static void after_start(Job *j) {
         event(j->log,"slot",(S32)r->profile);
         event(j->log,"family",(S32)r->family);
         event(j->log,"apn_ims",(S32)r->apn_ims);
-        event(j->log,"has_v6",(S32)r->address);
+        event(j->log,TRIAL_FAMILY==4 ? "has_v4" : "has_v6",(S32)r->address);
         event(j->log,"im",(S32)r->im);
         event(j->log,"pco",(S32)r->proxy.pco);
         event(j->log,"proxy4",(S32)r->proxy.v4);
@@ -159,7 +168,7 @@ static void after_start(Job *j) {
     if (stopped && s->down) s->pending=0;
 }
 
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
 /* Diagnostic only. No command clears a timer. Treat unsupported queries
  * and omitted optional data as unknown, never as proof of no backoff. */
 static int limits(Job *j,U32 post) {
@@ -167,20 +176,29 @@ static int limits(Job *j,U32 post) {
     int ok=request(j,THROTTLE);
     v->result=j->a.result; v->limited=j->a.limited;
     event(j->log,post ? "limit_after" : "limit_before",(S32)v->limited);
+#if STATUS_PROBE == 26
+    /* The 0.25 handset run supplied the list. Require it before creation. */
+    return ok && v->limited==0;
+#else
     if (ok) return v->limited!=1;
     return v->result.state==REJECTED && (v->result.code==71 || v->result.code==94);
+#endif
 }
 #endif
 
 static void run_once(Job *j) {
     Session *s=j->s;
-    s->gate=L"IPv6 client";
-    if (!request(j,V6_CLIENT)) { s->last=j->a.result; return; }
-    s->gate=L"v6 busy";
+    s->gate=TRIAL_FAMILY==4 ? L"IPv4 client" : L"IPv6 client";
+    if (!request(j,TRIAL_CLIENT)) { s->last=j->a.result; return; }
+    s->gate=TRIAL_FAMILY==4 ? L"v4 busy" : L"v6 busy";
     if (!down(j,1)) return;
+#if STATUS_PROBE == 26
+    s->gate=L"v6 guard";
+    if (!other_down(j)) return;
+#endif
     s->gate=L"slots";
     if (!request(j,INVENTORY) || !j->a.list) { s->last=j->a.result; return; }
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     s->gate=L"backoff";
     if (!limits(j,0)) return;
 #endif
@@ -207,10 +225,10 @@ static void run_once(Job *j) {
     if (!ready(j,&nas,HOME)) return;
     s->gate=L"call";
     if (!ready(j,&voice,IDLE)) return;
-    s->gate=L"v6 changed";
+    s->gate=TRIAL_FAMILY==4 ? L"v4 changed" : L"v6 changed";
     if (!down(j,1)) return;
     s->gate=L"target busy";
-    if (!default_down(j)) return;
+    if (!other_down(j)) return;
     s->gate=L"recheck";
     if (!checked_slot(j) || !j->a.flags) { s->last=j->a.result; return; }
     s->gate=L"OK";
@@ -218,7 +236,7 @@ static void run_once(Job *j) {
     s->pending=1;
     int started=request(j,START_IMS);
     s->start=j->a.result;
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     s->elapsed=j->a.elapsed;
     event(j->log,"start_ms",(S32)s->elapsed);
 #endif
@@ -231,7 +249,7 @@ static void run_once(Job *j) {
         s->down=down(j,1);
         if (s->down) {
             s->pending=0;
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
             /* Only after definite rejection and verified down. Never hold
              * an active handle while collecting extra diagnostics. */
             limits(j,1);
@@ -245,7 +263,7 @@ static void run_once(Job *j) {
 static void cleanup(Job *j) {
     Session *s=j->s;
     if (s->pending || !s->slot) return;
-    if (!down(j,1) || !default_down(j) || !checked_slot(j)) return;
+    if (!down(j,1) || !other_down(j) || !checked_slot(j)) return;
     int removed=request(j,REMOVE_TEMP);
     s->remove=j->a.result;
     if (!removed) return;
@@ -298,7 +316,11 @@ U32 try_session(const Client *api,Log log,Session *s,U32 tick) {
     if (s->start.state==REJECTED) return 2;
     const Link *r=&s->live;
     if (r->result[1].state!=ACCEPTED || r->link!=2 || r->profile!=s->slot ||
-        r->family!=6 || r->apn_ims!=1 || r->address!=1 || r->im!=1 ||
+        r->family!=TRIAL_FAMILY || r->apn_ims!=1 || r->address!=1 || r->im!=1 ||
+#if STATUS_PROBE == 26
+        r->proxy.pco!=1 || !r->proxy.v4 || r->proxy.v4==UNKNOWN) return 3;
+#else
         r->proxy.pco!=1 || !r->proxy.v6 || r->proxy.v6==UNKNOWN) return 3;
+#endif
     return 0;
 }

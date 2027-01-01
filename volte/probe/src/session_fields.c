@@ -28,7 +28,7 @@ static int inventory(const Byte *p,U32 n,U32 extra) {
     return pos==n && bits==(extra ? 126u : 62u);
 }
 
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
 /* WDS 0x6C response 0x10. Skip APN strings, including their contents.
  * Conservatively block on either family of any returned 3GPP entry.
  * A present empty list is distinguishable from a missing optional list. */
@@ -65,7 +65,7 @@ static void unpack(enum Operation op,const Ticket *t,Answer *a,U32 size) {
         if (tag==2) {
             if (n!=4) return;
             res=get16(p); err=get16(p+2);
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
         } else if (op==THROTTLE && tag==0x10) {
             if (!throttle(p,n,&a->limited)) return;
 #endif
@@ -106,7 +106,7 @@ static void unpack(enum Operation op,const Ticket *t,Answer *a,U32 size) {
     if (res==1 && err) {
         /* A failure paired with a real allocation is ambiguous. */
         if (id || (h && h!=UNKNOWN)) return;
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
         if (op==THROTTLE && a->limited!=UNKNOWN) return;
 #endif
         o->state=REJECTED; o->code=(S32)err;
@@ -125,17 +125,17 @@ static void unpack(enum Operation op,const Ticket *t,Answer *a,U32 size) {
 void session_request(const Client *api,void *h,Log log,enum Operation op,
                      const Ticket *t,Answer *a) {
     /* Request nonpersistence, IPv4v6 PDP, P-CSCF via PCO and IM CN.
-     * The modem assigns the slot. Only one IPv6 start is allowed. */
+     * The modem assigns the slot. Only one start is allowed. */
     static Byte create[]={1,1,0,0, 0x10,LABEL_SIZE,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,
         0x11,1,0,3, 0x14,3,0,'i','m','s', 0x1f,1,0,1, 0x22,1,0,1, 0x8f,1,0,0};
     Byte profile[]={1,2,0,0,(Byte)t->slot};
-    Byte ids[]={0x10,1,0,0},family[]={1,1,0,6};
-    Byte start[]={0x14,3,0,'i','m','s', 0x19,1,0,6, 0x31,1,0,(Byte)t->slot,
-#if STATUS_PROBE == 25
+    Byte ids[]={0x10,1,0,0},family[]={1,1,0,TRIAL_FAMILY};
+    Byte start[]={0x14,3,0,'i','m','s', 0x19,1,0,TRIAL_FAMILY, 0x31,1,0,(Byte)t->slot,
+#if STATUS_PROBE >= 25
         0x35,1,0,1  /* Embedded data call, as in the RM-892 MBB builder. */
 #endif
     };
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     Byte gpp[]={1,1,0,0};
 #endif
     Byte stop[]={1,4,0,0,0,0,0};
@@ -143,19 +143,22 @@ void session_request(const Client *api,void *h,Log log,enum Operation op,
     U32 message=0,n=0,timeout=1800,size=0;
     for (U32 j=0;j<sizeof(*a);++j) ((Byte *)a)[j]=0;
     a->simple=a->domain=a->verbose=UNKNOWN;
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     a->limited=UNKNOWN;
 #endif
     a->result.state=MALFORMED;
     if ((op==VERIFY_TEMP || op==START_IMS || op==REMOVE_TEMP) &&
         (t->slot<6 || t->slot>=255)) return;
     switch (op) {
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     case THROTTLE: message=0x6c; data=gpp; n=sizeof(gpp); break;
 #endif
     case HOME: message=0x24; break;
     case IDLE: message=0x2f; break;
-    case V6_CLIENT: message=0x4d; data=family; n=sizeof(family); break;
+#if STATUS_PROBE == 26
+    case CHECK_V6: family[3]=6; message=0x4d; data=family; n=sizeof(family); break;
+#endif
+    case TRIAL_CLIENT: message=0x4d; data=family; n=sizeof(family); break;
     case INVENTORY: message=0x2a; data=ids; n=sizeof(ids); break;
     case CREATE_TEMP:
         if (t->slot) return;
@@ -171,11 +174,11 @@ void session_request(const Client *api,void *h,Log log,enum Operation op,
     default: return;
     }
     event(log,"operation",op);
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     U32 begin=op==START_IMS ? GetTickCount() : 0;
 #endif
     S32 rc=api->request(h,message,data,n,buffer,sizeof(buffer),&size,timeout);
-#if STATUS_PROBE == 25
+#if STATUS_PROBE >= 25
     if (op==START_IMS) a->elapsed=GetTickCount()-begin;
 #endif
     if (rc) { a->result.state=TRANSPORT; a->result.code=rc; }

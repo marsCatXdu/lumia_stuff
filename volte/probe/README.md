@@ -1,14 +1,14 @@
-# Lumia QMI Probe 0.25
+# Lumia QMI Probe 0.26
 
-**Live test for a spare Lumia 925 RM-892 on Windows Phone 8.1.** After **Start**, the app can create a modem profile and request one secondary IPv6 connection to the `ims` APN. It checks for IMS proxy information, tries to stop the new connection and tries to remove the profile. **Mobile data may drop or incur charges. A profile or connection can survive a failed or interrupted run.** This unsigned ARM build has been tested in emulation only.
+**Live test for a spare Lumia 925 RM-892 on Windows Phone 8.1.** After **Start**, the app can create a modem profile and request one secondary IPv4 connection to the `ims` APN. It checks for IMS proxy information, tries to stop the new connection and tries to remove the profile. **Mobile data may drop or incur charges. A profile or connection can survive a failed or interrupted run.** This unsigned ARM build has been tested in emulation only.
 
-The [0.24 handset test](../analysis.md#probe-024-on-the-rm-892) created and removed P6, but Start returned Q14 with internal reason 204. [0.25](../analysis.md#probe-025-design) adds a single field to Start to identify the connection as an embedded application on the handset. It keeps the same channel, APN and IP family. The carrier settings remain unverified. The app has no SIP client, voice calling or VoLTE switch.
+[0.25](../analysis.md#probe-025-on-the-rm-892) returned the same internal failure as 0.24 with no backoff reported. [0.26](../analysis.md#probe-026-design) changes the requested family to IPv4. It keeps `ims`, the embedded data call type, channel 1.16 and the temporary IPv4v6 profile settings. The network's required APN and family remain unknown. The app has no SIP client, voice calling or VoLTE switch.
 
 ## Run once
 
-1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.24 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.24 installed and note the error.
+1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.25 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.25 installed and note the error.
 2. Keep all SIM and APN settings unchanged. On home LTE, with Wi-Fi off, no active call and no dependent data sessions, load a fresh web page over cellular. Skip the test if roaming, if data is unreliable or if the risks are unacceptable.
-3. Launch 0.25. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
+3. Launch 0.26. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
 4. Capture the result screen, then check that a new page still loads over cellular. The screen and whether browsing still works are sufficient. No carrier, phone, SIM, APN, address or raw log details are needed.
 
 **If you see Exit 4, CHECK CLEANUP, a missing final screen, or loss of service, do not repeat the test or delete any profiles by hand.** Save the screen if possible. If data fails to recover after the app finishes, restart the test phone and recheck ordinary data. A restart cannot verify removal.
@@ -17,24 +17,24 @@ The [0.24 handset test](../analysis.md#probe-024-on-the-rm-892) created and remo
 
 `E1` means the request used the embedded data call type. The time on the Start row is the duration of the synchronous modem request in milliseconds. It does not tell us whether the carrier received it.
 
-`Limit` shows the 3GPP backoff check before profile creation and, after a definite Start failure with the link down, a second check. A 1 means at least one returned entry has a flag or timer set. It can be for any APN. The app stops before creation if the first value is 1. Zero means no flag or timer was set in the returned list. A dash means skipped. An omitted list (`?`) or unsupported query (`Q71` or `Q94`) leaves the limit unknown and still permits one attempt. Any other error on the first read blocks creation. **Do not retry on a reported limit.**
+`Limit` gives the backoff check before creation and, after a definite Start failure with the target down, a second check. The first check must return a clear list (0). A 1 means at least one flag or timer is set on some 3GPP profile. An absent list (`?`) or an error also blocks creation. A dash means skipped. **Do not repeat a failed trial.** If `Reason 1 2/204` repeats, stop live IP family tests.
 
 | Exit | Meaning |
 |---|---|
-| 0 | The modem reported the expected new profile, APN, IPv6 address, IMS flags and at least one IPv6 proxy entry. Stop, disconnect, profile removal, the original slot list and sampled data checks passed. Proxy reachability and IMS registration remain untested. |
+| 0 | The modem reported the expected new profile, APN, IPv4 address, IMS flags and at least one IPv4 proxy entry. Stop, disconnect, profile removal, the original slot list and sampled data checks passed. Proxy reachability and IMS registration remain untested. |
 | 1 | No connection start. See `Gate` and `Temp`. A profile may already have been created and removed. |
 | 2 | The Start request returned an explicit QMI failure. `Reason` gives the reported basic cause and verbose type/value if present. A local refusal is possible. |
 | 3 | Start returned a handle, but one or more runtime checks failed or a required field was absent. Teardown passed. |
 | 4 | Session state, cleanup, client release or ordinary data checks are uncertain. Stop testing. |
 | 10, 11, 15 | Library load, export lookup or local log setup failed before the attempt. |
 
-`Gate` shows the last condition tested. `Temp` gives the create result and new slot. `Verified` reports the first readback of profile settings. `L2` means the trial link reported connected. `IMS 1` means the runtime APN matched `ims`. P is the slot, F the address family, IP the presence of a nonzero IPv6 address. PCO and IM are the P-CSCF via PCO and IM CN flags. `Proxy 4/6/N` gives counts of IPv4, IPv6 and name entries. A question mark means unavailable, zero means a reported zero, and a dash means skipped. Q denotes a QMI failure, X an extended profile error, T a transport error and `bad` an invalid reply.
+`Gate` shows the last condition tested. `Temp` gives the create result and new slot. `Verified` reports the first readback of profile settings. `L2` means the trial link reported connected. `IMS 1` means the runtime APN matched `ims`. P is the slot, F the address family, IP the presence of an IPv4 address other than zero or all ones. PCO and IM are the P-CSCF via PCO and IM CN flags. `Proxy 4/6/N` gives counts of IPv4, IPv6 and name entries. A question mark means unavailable, zero means a reported zero, and a dash means skipped. Q denotes a QMI failure, X an extended profile error, T a transport error and `bad` an invalid reply.
 
 `Stop` uses only the returned session handle. `Down` checks disconnection. `Drop` reports deletion of the verified new profile and `List` checks the original five indices. On a definite Start rejection there is no handle to stop. `P1` and `Route` summarize sampled WDS and Windows cellular default interface checks. `Rel` covers client release. These snapshots cannot prove uninterrupted browsing or routing to the IMS proxy.
 
 ## Scope and privacy
 
-The [session code](src/session.c) and [wire format](src/session_fields.c) restrict the test to one attempt per process. It requests nonpersistent storage, never requests modification or deletion of P1–P5 and never sends a global stop. The modem may ignore a requested setting. The app cannot guarantee cleanup after suspension, timeouts or lost replies.
+The [session code](src/session.c) and [wire format](src/session_fields.c) restrict the test to one attempt per process. It requests nonpersistent storage, never requests modification or deletion of P1–P5 and never sends a global stop. A separate client checks that IPv6 is idle on the target before profile creation, connection start and removal. The trial client stays on IPv4. The modem may ignore a requested setting. The app cannot guarantee cleanup after suspension, timeouts or lost replies.
 
 Only status, counts and numeric diagnostics are displayed or saved locally. The app does not log profile names, addresses, proxy names, interface IDs, call handles or raw replies. There is no upload. A live connection request interacts with the modem and may reach the mobile network. The app sends no traffic to an IMS proxy.
 
@@ -53,7 +53,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.25 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active and Trial are regression targets for 0.3 through 0.24.
+Only 0.26 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial and Embedded are regression targets for 0.3 through 0.25.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -82,3 +82,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.24 tests](tests/test_session.py) run the ARM app with modeled modem state and Windows interfaces. They cover cancellation, changed conditions, profile ownership, success, rejection, lost replies, failures during cleanup and the absence of sensitive fields in output. Optional tests exercise the original RM-892 QCCI and QMUX code with simulated device I/O. The [encoder tests](tests/test_idl.py) check the new wire fixtures independently.
 
 [0.25 tests](tests/test_embedded.py) repeat the 0.24 scenarios with the embedded call type and add backoff checks, diagnostic failures, timer wrap and a simulated internal 204 response. The [driver tests](tests/test_connection.py) check the branch selecting the call type. The [encoder tests](tests/test_idl.py) independently verify the new request and response layouts.
+
+[0.26 tests](tests/test_ipv4.py) exercise IPv4 and IPv6 field separation, mixed or invalid replies, missing backoff data, changes to the target IPv6 link, ownership checks and teardown on the ARM app. A [driver test](tests/test_connection.py) changes the IP family in the modeled factory builder. A separate [encoder test](tests/test_idl.py) checks the IPv4 wire format.

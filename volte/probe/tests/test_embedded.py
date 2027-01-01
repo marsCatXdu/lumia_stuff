@@ -25,7 +25,7 @@ def limits(*items):
 
 
 class Embedded:
-    variant = ""
+    variant = "Embedded"
 
     def __init__(self, *args):
         # Check timestamp subtraction across a tick counter wrap.
@@ -84,7 +84,7 @@ class EmbeddedTests(prior.SessionTests):
             limits(record(t6=0x1000000)),
             limits(record(b"a" * 150, t4=1)),
         ):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x6C] = reply
             self.assertIn("Gate backoff\nLimit 1/-", self.check(t, 1))
             self.assertFalse(t.actions() or t.temp)
@@ -104,7 +104,7 @@ class EmbeddedTests(prior.SessionTests):
             limits(record(b"z" * 151)),
             limits(*[record()] * 9),
         ):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x6C] = reply
             self.assertIn("Gate backoff", self.check(t, 1))
             self.assertFalse(t.actions())
@@ -117,7 +117,7 @@ class EmbeddedTests(prior.SessionTests):
             (error(71), "Q71"),
             (error(94), "Q94"),
         ]:
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x6C] = reply
             self.assertIn(f"Limit {expected}/-", self.check(t))
             self.assertEqual(t.actions(), [39, 32, 33, 41])
@@ -131,7 +131,7 @@ class EmbeddedTests(prior.SessionTests):
             (error(3), "Q3"),
             (limits() + OK, "bad"),
         ]:
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x20] = prior.UNKNOWN_CAUSE
             t.scenario[1, 16, 0x6C, 2] = reply
             screen = self.check(t, 2)
@@ -146,9 +146,9 @@ class EmbeddedTests(prior.SessionTests):
 
     def test_no_status_after_ambiguous_start_or_busy_link(self):
         for reply in (None, prior.UNKNOWN_CAUSE):
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, 0x20] = reply
-            t.scenario[1, 16, 0x22, 5] = prior.UP
+            t.scenario[1, 16, 0x22, 5 + self.extra_reads] = prior.UP
             self.assertIn("CHECK CLEANUP", self.check(t, 4))
             self.assertEqual(t.actions(), [39, 32])
             self.assertEqual(t.counts[1, 16, 0x6C], 1)
@@ -157,11 +157,37 @@ class EmbeddedTests(prior.SessionTests):
         prior.DLL.is_file() and prior.Q_PATH.is_file(), "Prepare 925 QCCI and QMUX"
     )
     def test_factory_internal_204(self):
-        t = Original()
+        t = self.factory()
         t.scenario[1, 16, 0x20] = tlv(1, bytes(4)) + prior.UNKNOWN_CAUSE
         t.scenario[1, 16, 0x6C, 2] = limits(record(b"ims", v6=1, t6=30000))
         s = self.check(t, 2)
         self.assertIn("Limit 0/1", s)
         self.assertIn("Reason 1  2/204", s)
         self.assertTrue(t.removed)
+        self.assertEqual(t.actions(), [39, 32, 41])
+
+
+class ObservedScreen(unittest.TestCase):
+    label = LABEL
+    check = prior.SessionTests.check
+
+    def test_025_observed_screen(self):
+        # Control for future trials. Reconstruct the reported fields only.
+        t = Sim()
+        t.ticks = iter([0x123ABCDE, 1000, 1015])
+        t.scenario[1, 16, 0x20] = prior.UNKNOWN_CAUSE
+        self.assertEqual(
+            self.check(t, 2).splitlines(),
+            [
+                "IMS v6 E1 1.16  Exit 2",
+                "Gate OK  Limit 0/0",
+                "Temp OK P6 Verified 1",
+                "Start Q14  15ms",
+                "Reason 1  2/204",
+                "Stop -  Down 1",
+                "Drop OK  List 1",
+                "P1 OK Route OK",
+                "Rel OK",
+            ],
+        )
         self.assertEqual(t.actions(), [39, 32, 41])

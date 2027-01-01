@@ -332,6 +332,17 @@ class ConnectionTests(unittest.TestCase):
         other.u.mem_write(ADAPTER + 0x9148, word(2))
         self.assertEqual(fields(other.start(6, True)), {**initialized, 0x35: b"\0"})
 
+    def test_dual_stack_profile_family(self):
+        # Same synthetic slot, PDP and APN. Compare stock Start selectors.
+        from test_embedded import embedded_start
+        from test_ipv4 import start4
+
+        v4, v6 = [fields(Model("ims", 3).start(6, ip6)) for ip6 in (False, True)]
+        self.assertEqual(v4, {**v6, 0x19: b"\4"})
+        self.assertEqual(v6[0x19], b"\6")
+        for n in (6, 17):
+            self.assertEqual(fields(start4(n)), {**fields(embedded_start(n)), 0x19: v4[0x19]})
+
     def test_start_uses_selected_index(self):
         for ip in (4, 6):
             for slot in (1, 2):
