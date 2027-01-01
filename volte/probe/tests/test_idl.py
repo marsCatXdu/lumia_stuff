@@ -408,6 +408,26 @@ class StockLayouts(unittest.TestCase):
             ],
         )
 
+    @unittest.skipUnless(MBB.is_file(), "Prepare the mobile broadband driver first")
+    def test_ipv4_only_profile(self):
+        from test_ipv4_only import CREATE, LABEL, PROFILE
+        from test_session import OK
+
+        # Explicit PDP type zero still needs its validity byte on the wire.
+        new = bytearray(1976)
+        new[4] = 1
+        new[5:18] = LABEL
+        new[0x38], new[0x3C] = 1, 0
+        new[0x50:0x54] = b"\1ims"
+        new[0x29C:0x29E] = new[0x2A6:0x2A8] = b"\1\1"
+        new[0x3E8] = 1
+        reply = bytearray(1984)
+        reply[8 : 8 + 0x3E4] = new[4 : 4 + 0x3E4]
+        self.encode_cases(
+            MBB, MBB_HASH,
+            [(1, 0, 0x27, bytes(new), CREATE), (1, 1, 0x2B, bytes(reply), OK + PROFILE)],
+        )
+
     def encode_cases(self, source, digest, cases):
         self.assertEqual(hashlib.sha256(DLL.read_bytes()).hexdigest(), HASH)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)

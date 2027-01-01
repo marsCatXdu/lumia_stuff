@@ -19,7 +19,7 @@ ACTIONS = [0x27, 0x20, 0x21, 0x29]
 
 
 class Settle:
-    variant = ""
+    variant = "Samples"
     versions: ClassVar = {**prior.VERSIONS, 33: (1, 0)}
     runtime = staticmethod(old.observed4)
 
@@ -27,6 +27,8 @@ class Settle:
         super().__init__(*args)
         self.clock = 0xFFFFFFF0
         self.calls = 0
+        self.start_duration = 156
+        self.overshoot = 0
         self.delays = []
         self.address_reads = 0
         self.main = MAIN
@@ -70,12 +72,12 @@ class Settle:
             if self.calls == 1:
                 return 0x123ABCDE
             if self.calls == 2:
-                return self.clock - 156
+                return self.clock - self.start_duration
             return self.clock & 0xFFFFFFFF
         if name == "Sleep" and self.connected:
             assert 0 < a <= 4000
             self.delays.append(a)
-            self.clock += a
+            self.clock += a + self.overshoot
             return 0
         fn = "GetUnicastIpAddressTable"
         if name == "GetProcAddress" and a == LIB and self.string(b, False) == fn:
@@ -123,6 +125,8 @@ class Original(Settle, old.Original):
 class Samples(unittest.TestCase):
     label = LABEL
     sim = Sim
+    factory = Original
+    heading = "IMS v4 P6  Exit 3"
     test_user_cancel = prior.SessionTests.test_user_cancel
     test_uncertain_start = prior.SessionTests.test_uncertain_start
 
@@ -145,7 +149,7 @@ class Samples(unittest.TestCase):
         self.assertEqual(
             self.check(t).splitlines(),
             [
-                "IMS v4 P6  Exit 3",
+                self.heading,
                 "Start OK  156ms  Read 3",
                 "PCO 111 IM 000 Eq 000",
                 "Proxy4 0/0/0 N 0/0/0",
@@ -166,19 +170,19 @@ class Samples(unittest.TestCase):
         self.assertEqual([m for _, s, _, m in t.trace if s == 33], [32, 33])
 
     def test_single_start(self):
-        self.normal(Sim())
+        self.normal(self.sim())
 
     @unittest.skipUnless(
         prior.DLL.is_file() and prior.Q_PATH.is_file(), "Prepare RM-892 QCCI and QMUX"
     )
     def test_factory(self):
-        t = Original()
+        t = self.factory()
         self.normal(t)
         self.assertEqual(t.waits.count(45000), 1)
         self.assertEqual(t.waits.count(15000), 1)
 
     def test_late_proxy_and_host_address(self):
-        t = Sim("late")
+        t = self.sim("late")
         t.scenario[*KEY, 3] = old.live4(6)
         t.scenario[33, 16, 32] = OK + tlv(16, b"\1") + tlv(18, word(2))
         t.scenario[33, 16, 33] = OK + tlv(17, word(2)) + tlv(20, word(1))
@@ -190,7 +194,7 @@ class Samples(unittest.TestCase):
         self.assertEqual(t.actions(), ACTIONS)
 
     def test_transient_does_not_pass_final_gate(self):
-        t = Sim()
+        t = self.sim()
         t.scenario[*KEY, 1] = old.live4(6)
         t.scenario[*KEY, 2] = old.observed4(6).replace(
             tlv(36, b"\0"), tlv(36, b"\1\7\0PRIVATE")
@@ -201,7 +205,7 @@ class Samples(unittest.TestCase):
         self.assertEqual(t.actions(), ACTIONS)
 
     def test_filter_unrelated_unicast_rows(self):
-        t = Sim()
+        t = self.sim()
         t.rows = [
             (MAIN, 55),
             (TRIAL, 31),  # Wi-Fi
@@ -213,37 +217,37 @@ class Samples(unittest.TestCase):
             (TRIAL[::-1], 63),  # Wrong byte order
         ]
         self.assertIn("Win P1 111 P6 000", self.check(t))
-        t = Sim()
+        t = self.sim()
         t.rows += [(TRIAL, 55)]
         self.assertIn("Win P1 111 P6 333", self.check(t))
 
     def test_equal_ip_or_missing_control(self):
-        t = Sim()
+        t = self.sim()
         t.main = TRIAL
         t.rows = [(TRIAL, 55)]
         s = self.check(t)
         self.assertIn("Win P1 111 P6 111", s)
         self.assertIn("Eq 111", s)
-        t = Sim()
+        t = self.sim()
         t.main = None
         s = self.check(t)
         self.assertIn("Win P1 ??? P6 222", s)
         self.assertIn("Eq ???", s)
-        t = Sim()
+        t = self.sim()
         t.rows = []
         self.assertIn("Win P1 000 P6 000", self.check(t))
 
     def test_no_unicast_evidence(self):
         for case in ("null-table", "denied-table", "missing", "large"):
-            t = Sim(case)
+            t = self.sim(case)
             self.assertIn("Win P1 ??? P6 ???", self.check(t))
             self.assertEqual(t.actions(), ACTIONS)
 
     def test_clock_wrap_and_slow_queries(self):
-        t = Sim("paced")
+        t = self.sim("paced")
         self.assertIn("t 4000ms", self.check(t))
         self.assertEqual(t.delays, [750, 2750])
-        t = Sim("slow")
+        t = self.sim("slow")
         self.assertIn("Read 1", self.check(t))
         self.assertFalse(t.delays)
         self.assertFalse(any(sid == 33 for _, sid, _, _ in t.trace))
@@ -258,7 +262,7 @@ class Samples(unittest.TestCase):
             old.observed4(6).replace(tlv(20, b"ims"), tlv(20, b"etc")),
             old.observed4(7),
         ):
-            t = Sim()
+            t = self.sim()
             t.scenario[*KEY, 2] = reply
             s = self.check(t)
             self.assertIn("Read 1", s)
@@ -266,7 +270,7 @@ class Samples(unittest.TestCase):
             self.assertEqual(t.actions(), ACTIONS)
             self.assertEqual(t.delays, [1000])
             self.assertFalse(any(sid == 33 for _, sid, _, _ in t.trace))
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x22, 6] = prior.DOWN
         self.assertIn("Read 0", self.check(t))
         self.assertEqual(t.actions(), ACTIONS)
@@ -274,7 +278,7 @@ class Samples(unittest.TestCase):
 
     def test_primary_or_route_failure_ends_observation(self):
         for case in ("route-change", "open-error", "bad-control"):
-            t = Sim(case)
+            t = self.sim(case)
             if case == "bad-control":
                 t.scenario[1, 19, 0x2D, 3] = error(15)
             s = self.check(t, 4)
@@ -285,7 +289,7 @@ class Samples(unittest.TestCase):
 
     def test_optional_imsa_failure_still_stops(self):
         for reply, out in [(None, "T-3/-"), (b"\1", "bad/-")]:
-            t = Sim()
+            t = self.sim()
             t.scenario[33, 16, 32] = reply
             self.assertIn("IMSA " + out, self.check(t))
             self.assertEqual(t.actions(), ACTIONS)
@@ -297,11 +301,11 @@ class Samples(unittest.TestCase):
             ((1, 16, 0x4D, 2), error(71)),
             ((1, 16, 0x22, 3), prior.UP),
         ]:
-            t = Sim()
+            t = self.sim()
             t.scenario[key] = reply
             self.assertIn("No start", self.check(t, 1))
             self.assertFalse(t.actions())
-        t = Sim()
+        t = self.sim()
         t.scenario[1, 16, 0x20] = prior.UNKNOWN_CAUSE
         self.assertIn("Reason 1  2/204", self.check(t, 2))
         self.assertEqual(t.actions(), [39, 32, 41])
@@ -309,10 +313,38 @@ class Samples(unittest.TestCase):
 
     def test_failed_cleanup_supersedes_measurements(self):
         for msg, actions in [(0x21, ACTIONS[:-1]), (0x29, ACTIONS)]:
-            t = Sim()
+            t = self.sim()
             t.scenario[1, 16, msg] = None
             s = self.check(t, 4)
             self.assertIn("CHECK CLEANUP", s)
             self.assertIn("Do not retry", s)
             self.assertEqual(t.actions(), actions)
             self.assertTrue(t.temp)
+
+
+class Observed27(unittest.TestCase):
+    label = LABEL
+    check = prior.SessionTests.check
+
+    def test_handset_fields(self):
+        t = Sim()
+        t.start_duration = 250
+        t.overshoot = 62
+        t.rows = [(MAIN, 55)]
+        self.assertEqual(
+            self.check(t, 3).splitlines(),
+            [
+                "IMS v4 P6  Exit 3",
+                "Start OK  250ms  Read 3",
+                "PCO 111 IM 000 Eq 000",
+                "Proxy4 0/0/0 N 0/0/0",
+                "V6 ?/?/?  t 4062ms",
+                "Win P1 111 P6 000",
+                "IMSA Q3/Q3 R?/? V?",
+                "Stop OK  Down 1",
+                "Drop OK  List 1",
+                "P1 OK Route OK",
+                "Rel OK",
+            ],
+        )
+        self.assertEqual(t.actions(), ACTIONS)

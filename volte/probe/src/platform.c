@@ -106,7 +106,9 @@ U32 run_probe(void *context) {
         if (n && n < PATH_CAP) { run->used_temp = 1; open_log(temp); }
     }
 #if STATUS_PROBE >= 24
-#if STATUS_PROBE == 27
+#if STATUS_PROBE == 28
+    write_line("LumiaQmiProbe 0.28 | WP8.1 ARM | IPv4-only IMS profile | decimal");
+#elif STATUS_PROBE == 27
     write_line("LumiaQmiProbe 0.27 | WP8.1 ARM | IPv4 IMS live samples | decimal");
 #elif STATUS_PROBE == 26
     write_line("LumiaQmiProbe 0.26 | WP8.1 ARM | embedded IPv4 IMS PDN trial | decimal");

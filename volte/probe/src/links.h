@@ -13,7 +13,7 @@ typedef struct {
     Proxies proxy;
 #if STATUS_PROBE >= 24
     U32 apn_ims, address;
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     U32 local4; /* Only while comparing live addresses in memory. */
 #endif
 #endif
@@ -28,7 +28,7 @@ typedef struct {
 #if STATUS_PROBE >= 24
     /* Local comparison only. Never logged. */
     U32 route_index, route_low, route_high;
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     U32 compare[2], match[2]; /* P1 and trial, zero input skips a comparison. */
 #endif
 #endif

@@ -1,7 +1,7 @@
 #ifndef LUMIA_SESSION_H
 #define LUMIA_SESSION_H
 #include "links.h"
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
 #include "status_pair.h"
 enum { SAMPLES=3 };
 typedef struct {
@@ -41,7 +41,7 @@ typedef struct {
 typedef struct {
     Links before, after;
     Link live;
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     Sample samples[SAMPLES];
     U32 observed, read_ms;
     Snapshot imsa;

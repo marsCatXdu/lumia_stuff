@@ -162,7 +162,7 @@ static void read_trial(Job *j) {
     }
 }
 
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
 /* Match against the existing path as a positive control. Missing local
  * address evidence is inconclusive and must never obstruct Stop. */
 static void compare_live(Job *j,Sample *sample) {
@@ -245,7 +245,7 @@ static void after_start(Job *j) {
     /* Never return early between receiving the scoped handle and Stop.
      * A malformed runtime reply still requires teardown on this client. */
     j->ticket.handle=j->a.handle;
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     observe(j);
 #else
     read_trial(j);
@@ -405,7 +405,7 @@ U32 try_session(const Client *api,Log log,Session *s,U32 tick) {
         s->after.release_fail || !s->route || !s->base) return 4;
     if (!s->attempted) return 1;
     if (s->start.state==REJECTED) return 2;
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     if (s->observed!=SAMPLES) return 3;
 #endif
     const Link *r=&s->live;

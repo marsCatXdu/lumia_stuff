@@ -1003,6 +1003,59 @@ The [WDS runtime definition](https://github.com/os-vector/wire-os/blob/f849be949
 
 [0.27 tests](probe/tests/test_settle.py) use synthetic device I/O, including when running the original QCCI and QMUX binaries. They cover a delayed proxy, address ambiguity, optional status failures, stale rows, privacy, a changing default interface and uncertain cleanup. No registration attempt or phone call is part of this experiment.
 
+### Probe 0.27 on the RM-892
+
+**The modem reported an address that Windows did not list on an eligible cellular interface.** [0.27](https://github.com/marsCatXdu/lumia_stuff/tree/d2e873f91157f265ba2396c0bf4e97e0e64e7a6a/volte/probe) repeated the 0.26 embedded IPv4 Start with one temporary IPv4v6 profile. The app sampled one handle three times. The last WDS read finished 4,062 ms into observation.
+
+| Screen | Interpretation |
+|---|---|
+| Start OK 250 ms, Read 3 | Each accepted read reported a connected link, P6, APN `ims`, IPv4 and a candidate address. |
+| PCO 111, IM 000 | The P-CSCF via PCO request flag stayed set. The runtime IM CN flag stayed clear. |
+| Proxy4 0/0/0, N 0/0/0, V6 ?/?/? | Three empty IPv4 and name lists. No IPv6 list was supplied. |
+| Win P1 111 P6 000, Eq 000 | Each control IP matched a preferred address on the default cellular interface. P6 differed from P1 in each pair. No preferred P6 match appeared on any up cellular interface visible to the process. |
+| IMSA Q3/Q3 | Both status requests failed while P6 was active. Registration and voice status remain unknown. |
+| Exit 3, Stop OK, Down 1, Drop OK, List 1, P1 OK, Route OK, Rel OK | Runtime IM CN and IPv4 proxy criteria for Exit 0 failed. The scoped teardown and sampled primary checks passed. |
+
+The [screen regression](probe/tests/test_settle.py) uses synthetic data and a modeled clock. The later reads showed no new proxy information during the observation window. It cannot exclude a different interface, compartment, transient address or hidden proxy information. It does not establish which network service accepted the APN or whether web browsing worked after the test.
+
+### How the 925 reports a link to Windows
+
+**A WDS connected indication alone did not raise the Windows link in the modeled path.** The [ARM replay](probe/tests/test_publication.py) runs the pinned Singapore RM-892 `qcmbb8960.sys` and captures the driver's call to [NdisMIndicateStatusEx](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/ndis-status-link-state). The same synthetic IPv4 connected indication enters the driver's own WDS decoder in each case. The experiment varies what happened before that indication.
+
+| Driver input | Completion event | Runtime query from worker | Link up |
+|---|---|---|---|
+| Idle adapter, indication alone | Wait timed out | None | No |
+| Driver Start builder and successful response with no Windows request object | Wait timed out | None | No |
+| Same successful response with [OID_WWAN_CONNECT](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/oid-wwan-connect) object and an IPv4 runtime reply | Signaled | WDS 0x2D, mask 0x310 | Yes |
+| Same Windows path with runtime timeout, Q15 or success missing the address | Signaled | WDS 0x2D, mask 0x310 | No |
+
+1. The driver Start builder at RVA 0x1EDAC stores adapter state 1 at +0x380. The 0x20 response dispatcher at 0x167C8 calls 0x1F830. In the successful IPv4 request case it stores state 2 and signals the event at +0x9060. With the request pointer absent the response follows a different branch.
+2. A WDS 0x22 connected indication at 0x169F8 signals +0x8D34. The worker at 0xFF50 selects this IPv4 event and waits for +0x9060 at 0x1018A. The replay assigns timeout to a wait for an unsignaled event. The branch at 0x1026A also requires state 2.
+3. The resulting 0x10450 path calls 0x1D550 for runtime settings. The factory request [mask](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L5994-L6006) covers DNS, IP address and gateway information. It omits the proxy list bits. The response handler at 0x1D6F4 stores the synthetic IPv4 address in network order at +0x8E9C. The worker calls 0x10848 and reaches NDIS status 0x40010017 with media state 1.
+
+The replay supplies adapter fields including the address-copy flag, models waits, strings, the queue and kernel services, and stops at the status boundary. It does not boot Windows or prove actual IP assignment, routing, socket access or delivery of a raw client event to the miniport. The model explains a plausible reason for the P1/P6 split. It cannot explain why the modem returned empty proxy lists.
+
+### Profile selection before Windows activation
+
+The [same test](probe/tests/test_publication.py) also runs the connection provider in a separate ARM VM. Starting with a synthetic version-2 cellular record and the APN `ims`, `CmCspWwan.dll` at 0x1FDA4 maps protocol values 0, 1 and 2 at +0x29C to [WWAN IP types](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wwan/ne-wwan-_wwan_ip_type) 1, 2 and 3 in a revision-2 connect body. It rejects 3 as the input protocol. The harness supplies the activate command and passes the body to the miniport's input parser at 0x24206. It then runs the 3GPP selector with synthetic P1 data, P2–P5 placeholders and P6 `ims`.
+
+| Windows IP type | P6 PDP type | Modeled 3GPP result |
+|---|---|---|
+| 1, IPv4 | 3, IPv4v6 | No match. A WDS 0x28 request would target the cached fallback, with PDP 0 and APN `ims`. |
+| 1, IPv4 | 0, IPv4 | Reuses P6 without that modification. |
+| 3, IPv4v6 | 3, IPv4v6 | Reuses P6 without that modification. |
+
+Changing the simulated fallback from P2 to P5 moved the attempted modification with it. Both tests stopped before the command queue. The actual fallback index is unknown. The harness models other selection state and holds the 3GPP2 branch on reuse. It cannot guarantee a future Windows request will leave existing slots intact. Do not issue a Windows activation on this evidence alone.
+
+### Probe 0.28 design
+
+**Will the modem accept and use an explicit IPv4-only temporary profile with both IMS requests?** A Windows IPv4 request needs that match in the modeled 3GPP path. The change also tests whether the profile family affects proxy reporting on this handset.
+
+The [wire change](probe/src/session_fields.c) is the temporary 3GPP profile [PDP type](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L2735-L2741) from 3 to 0. The per-run label changes as usual. The profile must explicitly return type 0 before Start, including on the second verification. The [codec test](probe/tests/test_idl.py) checks that zero survives encoding. [App tests](probe/tests/test_ipv4_only.py) require the same IPv4 Start bytes for the assigned slot as 0.27, plus refusal for missing, malformed or mismatched type on either read. They cover ownership, cancellation, late replies and teardown under simulated I/O.
+
+The [APN field description](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L1355-L1369) says the inline APN is ignored when a 3GPP profile is supplied. Keep that field fixed. The app makes no CM activation, existing profile edit, route change or SIP request. The three measurements and cleanup rules remain unchanged. The Windows address check may still show no match for P6.
+
+**Decision rule.** A checked P6 with three valid reads establishes the profile prerequisite even if Exit 3 repeats. If proxy information stays absent, stop varying Start parameters and delay. Work offline on how the Windows provider chooses a separate adapter and on the unresolved proxy discovery path. A proxy candidate still needs a usable host data path. No result here proves IMS registration or VoLTE.
 ### Independent cross-check
 
 An independent cross-check is possible on Linux. The [Lumia 925 Linux project](https://github.com/karlsjo/lumia925-linux/commit/56c57da767e6e667162c15490760c7872191054f) reports successful modem communication. Its [QMI tool](https://github.com/karlsjo/lumia925-linux/blob/6366d89194d9190a6eae812ce9981c36d3a4c496/modem/tools/qmux.py#L45-L51) prints the modem service list in decimal. Check for 18 (IMS settings) and 33 (IMS application status) and compare with the services visible over QRTR. A missing entry on one transport is inconclusive. If exposed, test the [read-only registration and service queries](https://www.freedesktop.org/software/libqmi/man/latest/qmicli.1.html) and record supported, unsupported or currently unregistered separately. A valid unregistered response would already demonstrate a working interface.

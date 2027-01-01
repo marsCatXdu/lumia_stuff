@@ -2,6 +2,13 @@
  * No incoming handle, label, name, address or network identity is logged. */
 #include "platform.h"
 
+/* The temporary profile PDP type and the WDS client family have
+ * different encodings. A missing PDP TLV must not validate as IPv4. */
+#if STATUS_PROBE == 28
+enum { TRIAL_PDP=0 }; /* 3GPP IPv4 */
+#else
+enum { TRIAL_PDP=3 }; /* 3GPP IPv4v6 */
+#endif
 static Byte buffer[MAX_REPLY];
 static U32 get16(const Byte *p) { return p[0]+256u*p[1]; }
 static U32 get32(const Byte *p) { return get16(p)+(get16(p+2)<<16); }
@@ -84,7 +91,7 @@ static void unpack(enum Operation op,const Ticket *t,Answer *a,U32 size) {
             id=p[1];
         } else if (op==VERIFY_TEMP) {
             if (tag==0x10) label=n==LABEL_SIZE && match(p,t->label,n);
-            if (tag==0x11) pdp=n==1 && *p==3;
+            if (tag==0x11) pdp=n==1 && *p==TRIAL_PDP;
             if (tag==0x14) apn=n==3 && p[0]=='i' && p[1]=='m' && p[2]=='s';
             if (tag==0x1f) pco=n==1 && *p==1;
             if (tag==0x22) im=n==1 && *p==1;
@@ -124,10 +131,10 @@ static void unpack(enum Operation op,const Ticket *t,Answer *a,U32 size) {
 
 void session_request(const Client *api,void *h,Log log,enum Operation op,
                      const Ticket *t,Answer *a) {
-    /* Request nonpersistence, IPv4v6 PDP, P-CSCF via PCO and IM CN.
+    /* Request nonpersistence, a fixed PDP type, P-CSCF via PCO and IM CN.
      * The modem assigns the slot. Only one start is allowed. */
     static Byte create[]={1,1,0,0, 0x10,LABEL_SIZE,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,
-        0x11,1,0,3, 0x14,3,0,'i','m','s', 0x1f,1,0,1, 0x22,1,0,1, 0x8f,1,0,0};
+        0x11,1,0,TRIAL_PDP, 0x14,3,0,'i','m','s', 0x1f,1,0,1, 0x22,1,0,1, 0x8f,1,0,0};
     Byte profile[]={1,2,0,0,(Byte)t->slot};
     Byte ids[]={0x10,1,0,0},family[]={1,1,0,TRIAL_FAMILY};
     Byte start[]={0x14,3,0,'i','m','s', 0x19,1,0,TRIAL_FAMILY, 0x31,1,0,(Byte)t->slot,

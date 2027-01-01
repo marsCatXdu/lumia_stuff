@@ -52,7 +52,7 @@ static void count_stack(HMODULE lib,__typeof__(&FreeMibTable) drop,
 }
 #endif
 
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
 _Static_assert(sizeof(MIB_UNICASTIPADDRESS_ROW)==80 &&
     offsetof(MIB_UNICASTIPADDRESS_TABLE,Table)==8 &&
     offsetof(MIB_UNICASTIPADDRESS_ROW,InterfaceLuid)==32 &&
@@ -147,7 +147,7 @@ static U32 snapshot(WindowsLinks *w) {
         w->v4+=has4; w->v6+=has6;
     }
     if (rt) drop(rt);
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     if (!w->route_error && w->v4==1 && (w->compare[0] || w->compare[1]))
         match_addresses(lib,drop,it,w);
 #endif
@@ -159,11 +159,11 @@ static U32 snapshot(WindowsLinks *w) {
 }
 
 U32 read_windows_links(Log log,WindowsLinks *w) {
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     w->match[0]=w->match[1]=UNKNOWN;
 #endif
     w->if_error=snapshot(w);
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     for (U32 k=0;k<2;++k) ((volatile U32 *)w->compare)[k]=0;
 #endif
     event(log,"if_error",(S32)w->if_error);

@@ -1,21 +1,23 @@
-# Lumia QMI Probe 0.27
+# Lumia QMI Probe 0.28
 
 **Live test for a spare Lumia 925 RM-892 on Windows Phone 8.1.** After **Start**, the app can create a temporary modem profile and request one secondary IPv4 connection to `ims`. It samples the same connection, tries to stop it and tries to remove the new profile. **Mobile data may drop or incur charges. A profile or connection can survive a failed or interrupted run.** This unsigned ARM build has only been tested in emulation.
 
-[0.26](../analysis.md#probe-026-on-the-rm-892) opened a connection but found no IPv4 IMS proxy in its first read. [0.27](../analysis.md#probe-027-design) checks whether the proxy information appears later, whether Windows lists the IP address and whether IMSA answers while the connection is up. It keeps the same embedded IPv4 request on 1.16. It sends no SIP registration, places no call and changes no VoLTE settings.
+[0.27](../analysis.md#probe-027-on-the-rm-892) found a separate IPv4 address on the modem, no corresponding preferred address on the active Windows cellular interfaces and no IPv4 IMS proxy. The [original Windows driver](../analysis.md#profile-selection-before-windows-activation) selected a temporary IPv4-only profile directly in the simulated IPv4 case. With the previous dual-stack profile it prepared to change a fallback slot.
+
+[0.28](../analysis.md#probe-028-design) checks the IPv4-only profile on the modem. It verifies an explicit PDP value of zero twice before the same embedded IPv4 Start on 1.16. It does not ask Windows to activate the connection, edit P1–P5, attempt SIP registration or change VoLTE settings. The Windows P6 match may still be zero.
 
 ## Run once
 
-1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.26 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.26 installed and note the error.
+1. Only proceed if you can tolerate disruption on the test phone and have another means of calling. Leave 0.27 installed and close it. Extract the ZIP on the PC. Connect the unlocked phone by USB. Choose **Update** in the same deployment tool and select the intact `LumiaQmiProbe.appx`. The optional [update.cmd](update.cmd) requires the WP8.1 SDK. If deployment fails, keep 0.27 installed and note the error.
 2. Keep all SIM and APN settings unchanged. On home LTE, with Wi-Fi off, no active call and no dependent data sessions, load a fresh web page over cellular. Skip the test if roaming, if data is unreliable or if the risks are unacceptable.
-3. Launch 0.27. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
+3. Launch 0.28. **Cancel** is the default. Back or Cancel at the prompt exits before modem access. To run, tap **Start** once. Keep the app in front and the phone unlocked until the result. Allow about two minutes. An early refusal can return immediately.
 4. Capture the result screen, then check that a new page still loads over cellular. The screen and whether browsing still works are sufficient. No carrier, phone, SIM, APN, address or raw log details are needed.
 
 **If you see Exit 4, CHECK CLEANUP, a missing final screen, or loss of service, do not repeat the test or delete any profiles by hand.** Save the screen if possible. If data fails to recover after the app finishes, restart the test phone and recheck ordinary data. A restart cannot verify removal.
 
 ## Read the result
 
-Start time measures the local synchronous request in milliseconds. The trial uses the same embedded call type as 0.26. On success, the top line shows the temporary profile slot. Read the three samples from left to right. Targets are immediately after Start and about 1 and 4 seconds later. The app stops sampling early if the trial, P1 or route checks fail, or if driver calls take too long.
+Start time measures the local synchronous request in milliseconds. The trial uses the same embedded call type as 0.27. `IMS v4 only` means the temporary profile and the connection both requested IPv4. A refusal at `flags` or `recheck` can indicate missing or mismatched profile fields. On success, the top line shows the temporary profile slot. Read the three samples from left to right. Targets are immediately after Start and about 1 and 4 seconds later. The app stops sampling early if the trial, P1 or route checks fail, or if driver calls take too long.
 
 | Field | Meaning |
 |---|---|
@@ -39,7 +41,7 @@ A question mark means unavailable, zero is an explicit value and a dash means sk
 | 4 | Session state, cleanup, client release or ordinary data checks are uncertain. Stop testing. |
 | 10, 11, 15 | Library load, export lookup or local log setup failed before the attempt. |
 
-**Do not repeat a failed trial.** Stop testing on any uncertain cleanup or service interruption.
+**Do not repeat a failed trial.** A clean Exit 3 with Read 3 still means the modem accepted the requested profile and reported the expected session on all three reads. A missing proxy or clear IM flag can account for Exit 3. Stop testing on any uncertain cleanup or service interruption.
 
 `Stop` uses only the returned session handle. `Down` checks disconnection. `Drop` reports deletion of the verified new profile and `List` checks the original five indices. On a definite Start rejection there is no handle to stop. `P1` and `Route` summarize sampled WDS and Windows cellular default interface checks. `Rel` covers client release. These snapshots cannot prove uninterrupted browsing or routing to the IMS proxy.
 
@@ -64,7 +66,7 @@ python -m unittest discover -s tests -v
 
 The build uses Zig's Clang and LLD for Thumb-2. The app and its APPX are created in `build/`. Place `update.cmd` alongside the APPX if updating via the script. No OEM input is needed for building. For optional stock tests, use the [replay preparation step](../README.md#replay-the-arm-experiment) under `volte/` to populate `inputs/` once, then repeat the tests.
 
-Only 0.27 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded and IPv4 are regression targets for 0.3 through 0.26.
+Only 0.28 is packaged. This version requires consent through its phone UI and has no standalone target. Legacy, Status, Controls, Events, Catalog, Host, Routes, Profiles, Roles, Inventory, Radio, Card, Calls, Fields, Watch, Compare, Startup, Fallback, Links, Transport, Active, Trial, Embedded, IPv4 and Samples are regression targets for 0.3 through 0.27.
 
 For the cabinet test, install the native libarchive runtime and `python -m pip install libarchive-c==5.3` in the test environment. Without it the cabinet check is skipped. [Driver and carrier tests](tests/test_mapping.py) check the GUIDs and profile indices. [Encoder tests](tests/test_idl.py) check WDS request and response layouts. [Configuration tests](tests/test_config.py) check the provider layout and client wrapper. [Enumeration tests](tests/test_cellular.py) run the cellular caller, client and server in separate ARM VMs. [Inventory tests](tests/test_inventory.py) use synthetic profiles, transport errors, access failures and the 925 client in a VM. The source and app exclude all factory binaries and handset reports.
 
@@ -97,3 +99,5 @@ For the cabinet test, install the native libarchive runtime and `python -m pip i
 [0.26 tests](tests/test_ipv4.py) exercise IPv4 and IPv6 field separation, mixed or invalid replies, missing backoff data, changes to the target IPv6 link, ownership checks and teardown on the ARM app. A [driver test](tests/test_connection.py) changes the IP family in the modeled factory builder. A separate [encoder test](tests/test_idl.py) checks the IPv4 wire format.
 
 [0.27 tests](tests/test_settle.py) check timed reads on one session, delayed and transient proxy results, Windows address matching, unavailable or ambiguous controls, IMSA replies, cancellation and cleanup failures. [IP Helper tests](tests/test_channels.py) verify the unicast table and row layout against the factory ARM DLL.
+
+[0.28 tests](tests/test_ipv4_only.py) reuse the 0.27 scenarios with an explicit IPv4-only profile. They exercise absent and incorrect PDP readback, changed ownership and a different assigned slot. The [driver replay](tests/test_publication.py) uses the pinned factory provider and miniport in ARM VMs with modeled OS services. No real network or driver is opened.

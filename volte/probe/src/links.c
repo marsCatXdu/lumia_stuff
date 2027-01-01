@@ -37,7 +37,7 @@ static void decode(Link *r,U32 step,U32 size) {
     Proxies proxy={UNKNOWN,UNKNOWN,UNKNOWN,UNKNOWN};
 #if STATUS_PROBE >= 24
     U32 apn=UNKNOWN,addr=UNKNOWN;
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     U32 local4=0;
 #endif
 #endif
@@ -69,7 +69,7 @@ static void decode(Link *r,U32 step,U32 size) {
         } else if (step && tag==0x1e) {
             if (n!=4) return;
             addr=candidate4(p);
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
             if (addr) local4=le16(p) | (le16(p+2)<<16);
 #endif
         } else if (step && tag==0x25) {
@@ -130,7 +130,7 @@ static void decode(Link *r,U32 step,U32 size) {
     if (step) r->proxy=proxy;
 #if STATUS_PROBE >= 24
     if (step) { r->apn_ims=apn; r->address=addr; }
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     if (step) r->local4=local4;
 #endif
 #endif
@@ -147,7 +147,7 @@ static int read_one(const Client *api,void *h,Log log,Link *r,U32 step) {
     Byte selector[]={0x10,4,0,1,0x80,1,0};
 #endif
 #if STATUS_PROBE >= 24
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     /* Add only IPv4 address to the P1 control mask. */
     int compare=(step==2 || step==3);
     if (step==3) { selector[4]=0x9d; step=1; }
@@ -161,7 +161,7 @@ static int read_one(const Client *api,void *h,Log log,Link *r,U32 step) {
                         reply,sizeof(reply),&size,1500);
     if (rc) { o->state=TRANSPORT; o->code=rc; }
     else decode(r,step,size);
-#if STATUS_PROBE == 27
+#if STATUS_PROBE >= 27
     if (!compare) *(volatile U32 *)&r->local4=0;
 #endif
     for (U32 k=0;k<sizeof(reply);++k) ((volatile Byte *)reply)[k]=0;

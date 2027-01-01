@@ -3,7 +3,7 @@
 
 static Byte reply[MAX_REPLY];
 
-#if STATUS_PROBE != 23 && STATUS_PROBE != 27
+#if STATUS_PROBE != 23 && STATUS_PROBE < 27
 #if STATUS_PROBE == 18
 static
 #endif
