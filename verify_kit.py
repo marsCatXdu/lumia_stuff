@@ -9,7 +9,7 @@ def main():
     root = Path(__file__).resolve().parent
     manifest = root / "SHA256SUMS.txt"
     if not manifest.exists():
-        sys.exit("No manifest. Run this from the complete extracted handoff ZIP.")
+        sys.exit("No manifest. Run this from the complete main checkout or its extracted ZIP.")
     checked = set()
     for row in manifest.read_text(encoding="utf-8").splitlines():
         digest, _, file = row.partition("  ")
@@ -29,8 +29,15 @@ def main():
         checked.add(file)
     if not checked:
         sys.exit("Empty manifest")
-    extra = [p for p in root.rglob("*") if p.is_file() and p != manifest
-             and p.relative_to(root).as_posix() not in checked]
+    # A checkout has Git metadata beside the payload. Only skip the root .git entry.
+    extra = []
+    for entry in root.iterdir():
+        if entry.name == ".git" or entry == manifest:
+            continue
+        paths = entry.rglob("*") if entry.is_dir() and not entry.is_symlink() else (entry,)
+        for path in paths:
+            if path.is_file() and path.relative_to(root).as_posix() not in checked:
+                extra.append(path)
     print(f"Verified {len(checked)} files. Unlisted files {len(extra)}.")
     if extra:
         sys.exit("Check unlisted files separately before sharing.")

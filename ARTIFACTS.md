@@ -1,6 +1,6 @@
 # Artifact catalog and release history
 
-Use [the guide](Lumia-Reuse-Guide.md) to choose the experiment. The source tree and handoff ZIP share the same paths. The ZIP adds the executable tools, two local Git bundles and checksums. The ZIP never contains an installed phone profile or an original OS image.
+Use [the guide](Lumia-Reuse-Guide.md) to choose the experiment. Both `main` and its ZIP include the source, executable tools, two local Git bundles and checksums. The source-only project history is in `history/Lumia-Source.bundle`. Keep installed phone profiles and original OS images private.
 
 ## What to open
 

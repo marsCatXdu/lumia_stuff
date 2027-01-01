@@ -13,7 +13,7 @@ Project handoff · 1 January 2027 · Windows Phone 8.1 ARM · Lumia 925 and 1020
 | Messages arrive only on opening or unlocking | Record the actual worker and timer evidence in [a locked test](#measuring-locked-operation) | Entries inside an uninterrupted locked interval, with boundary silences reported |
 | Interested in VoLTE | Read the [stopped investigation](volte/history.md) | Use its offline tests and record the unresolved prerequisites |
 
-The short instructions assume the full reuse ZIP. The source-only Git history excludes packaged applications. [Build and test notes](BUILD-AND-TEST.md) describe both layouts and [the catalog](ARTIFACTS.md) maps the earlier deliveries to the reusable files. Relative links resolve from the extracted kit.
+These instructions work from a clean checkout of `main` or its extracted ZIP. The separate `history/Lumia-Source.bundle` contains the source history without packaged applications. [Build and test notes](BUILD-AND-TEST.md) describe both layouts and [the catalog](ARTIFACTS.md) maps the earlier deliveries to the reusable files. Relative links resolve from the extracted kit.
 
 ## What was demonstrated
 

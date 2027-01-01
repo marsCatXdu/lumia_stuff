@@ -2,7 +2,9 @@
 
 [Start with the reuse guide](Lumia-Reuse-Guide.md) for the evidence, system requirements, test procedure and recovery steps. The projects below are independent.
 
-**Get the complete kit.** On GitHub select the **wp81-kit** branch, then **Code → Download ZIP**. Extract it to a short local path and run `python verify_kit.py`. The **main** branch contains source. The kit adds the Windows tools, generic phone packages, release history and checksums. See the [artifact catalog](ARTIFACTS.md) for exact versions. The Android sender is distributed as source. [Build it locally](BUILD-AND-TEST.md#sender-server-and-certificate-transfer) or keep the existing installation. Firmware, profiles, signing certificates and pairing material stay private. The setup wizard is inside a second ZIP under pocket/bridge/dist.
+**The complete kit is on `main`.** On GitHub choose **Code → Download ZIP**, extract it to a short local path and run `python verify_kit.py` from the extracted folder. You can also clone the repository and run the same check before building.
+
+The [artifact catalog](ARTIFACTS.md) lists the source, Windows tools, generic phone packages and release history. Extract the setup wizard from the ZIP in `pocket/bridge/dist`. The Android sender is distributed as source. [Build it locally](BUILD-AND-TEST.md#sender-server-and-certificate-transfer) or keep the existing installation. Firmware, profiles, signing certificates and pairing material stay private.
 
 ## Android notifications on Windows Phone 8.1
 
@@ -10,7 +12,7 @@
 
 ## Timer experiments on the 925 and 1020
 
-[Timer analysis](timer/analysis/FINDINGS.md) explains why a shorter trigger can still wait 30 minutes. The 925 showed shorter intervals after a separate system policy change. The 1020 binary comparison passed offline. A complete locked-phone run on the 1020 remains unverified. Start with the [read-only diagnostics](timer/collector/START-HERE.txt). The [trace guide](timer/trace/README.md) covers the controlled test.
+[Timer analysis](timer/analysis/FINDINGS.md) explains why a shorter trigger can still wait 30 minutes. The 925 showed shorter intervals after a separate system policy change. The 1020 binary comparison passed offline. A complete locked-phone run on the 1020 remains unverified. Start with the [read-only diagnostics](timer/collector/START-HERE.txt). The [trace guide](timer/trace/README.md) covers the controlled test. The [timer tools](timer/README.md) measure gaps between task starts and read a single policy setting.
 
 [Build and test notes](BUILD-AND-TEST.md) separate source files from packaged tools. Keep phone backups, relay profiles, real logs and personal builds outside the checkout.
 
