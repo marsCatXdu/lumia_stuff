@@ -1,0 +1,9 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="Actions" Grid.Row="2" Margin="14,0,14,5">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Button x:Name="Refresh" Content="sync" FontSize="17" Margin="4,0" HorizontalAlignment="Stretch"/>
+      <Button x:Name="Search" Content="search" FontSize="17" Grid.Column="1" Margin="4,0" HorizontalAlignment="Stretch"/>
+      <Button x:Name="Options" Content="settings" FontSize="17" Grid.Column="2" Margin="4,0" HorizontalAlignment="Stretch"/>
+    </Grid>

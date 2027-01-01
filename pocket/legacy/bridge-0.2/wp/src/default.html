@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pocket Inbox</title>
+    <link rel="stylesheet" href="inbox.css" />
+    <script src="sjcl.js"></script>
+    <script src="endpoint.js"></script>
+    <script src="feed.js"></script>
+    <script src="bridge.js"></script>
+    <script src="inbox.js"></script>
+  </head>
+  <body>
+    <main>
+      <header><span class="envelope"></span> POCKET BRIDGE</header>
+      <div id="warning" role="status"></div>
+      <section id="welcome">
+        <h1>connect</h1>
+        <p>Enter the Lumia code you generated on your computer. It starts with <strong>w/</strong>.</p>
+        <div class="sub" id="destination"></div>
+        <label for="code">Lumia pairing code</label>
+        <input
+          id="code"
+          type="password"
+          autocapitalize="off"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="184"
+          placeholder="w/…"
+        />
+        <label class="row"><input type="checkbox" id="reveal" /> Show code</label>
+        <button id="pair" class="primary">connect and start sync</button>
+        <p class="sub">
+          Your inbox lives on this phone. If you allow background access, the app will request a sync
+          every minute.
+        </p>
+      </section>
+      <section id="inbox" class="hide">
+        <h1>inbox</h1>
+        <div id="stamp" class="sub"></div>
+        <div class="tabs"><button id="all">all</button><button id="unread">unread</button></div>
+        <input
+          id="search"
+          type="search"
+          aria-label="Search notifications"
+          placeholder="Search notifications"
+        />
+        <div id="items"></div>
+        <div id="empty">
+          <p id="emptyTitle"></p>
+          <span id="emptyText" class="sub"></span>
+        </div>
+        <nav>
+          <button id="sync"><b>↻</b><span>sync</span></button>
+          <button id="readAll"><b>✓</b><span>read all</span></button>
+          <button id="settings"><b>···</b><span>settings</span></button>
+        </nav>
+      </section>
+      <section id="options" class="hide">
+        <h1>settings</h1>
+        <p id="server"></p>
+        <p id="activity" class="sub"></p>
+        <button id="toggle"></button>
+        <label class="row"><input type="checkbox" id="toasts" /> Show a toast with the new count</label>
+        <p class="sub">
+          The latest 200 notifications stay on this phone. Clearing the inbox keeps your sync position.
+          Forgetting the relay removes the code and history.
+        </p>
+        <button id="clear">clear local inbox</button>
+        <button id="forget">forget relay</button>
+        <div id="question" class="hide">
+          <p id="ask"></p>
+          <button id="yes">confirm</button><button id="no">cancel</button>
+        </div>
+        <button id="back" class="primary">back to inbox</button>
+      </section>
+    </main>
+  </body>
+</html>

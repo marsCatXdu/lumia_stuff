@@ -1,0 +1,255 @@
+@-ms-viewport {
+  width: device-width;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: #080d10;
+  color: #f5faf8;
+  font:
+    17px/1.32 "Segoe WP",
+    "Segoe UI",
+    Arial,
+    sans-serif;
+}
+body {
+  -ms-content-zooming: none;
+  -ms-text-size-adjust: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+main {
+  display: block;
+  margin: auto;
+  max-width: 620px;
+  padding: 20px 19px 96px;
+}
+header {
+  letter-spacing: 1.6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #80e6c4;
+}
+.envelope {
+  position: relative;
+  display: inline-block;
+  width: 19px;
+  height: 13px;
+  border: 2px solid #80e6c4;
+  margin-right: 6px;
+  top: 2px;
+}
+.envelope:after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 3px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid #80e6c4;
+  border-bottom: 2px solid #80e6c4;
+  transform: rotate(45deg);
+}
+h1 {
+  margin: 4px 0 0 -2px;
+  font:
+    300 52px/1.1 "Segoe WP Light",
+    "Segoe UI Light",
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: -2px;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  border-radius: 0;
+}
+button {
+  background: transparent;
+  border: 2px solid #a9c5c1;
+  min-height: 43px;
+  padding: 7px 13px;
+  display: block;
+  width: 100%;
+  text-align: center;
+  margin: 12px 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  opacity: 0.5;
+}
+button.primary {
+  background: #80e6c4;
+  color: #071f19;
+  border-color: #80e6c4;
+  font-weight: 600;
+}
+button:active {
+  background: #184037;
+}
+input[type="text"],
+input[type="password"],
+input[type="search"] {
+  display: block;
+  width: 100%;
+  padding: 9px 11px;
+  margin: 5px 0 9px;
+  border: 1px solid #405155;
+  background: #121e23;
+  color: #fff;
+}
+input:focus,
+button:focus {
+  outline-color: #80e6c4;
+}
+input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+  margin: 0 9px 2px 0;
+  vertical-align: middle;
+}
+#destination:not(:empty) {
+  margin: 0 0 16px;
+  color: #80e6c4;
+}
+label {
+  font-size: 16px;
+  display: block;
+}
+.row {
+  padding: 11px 0;
+}
+.hide {
+  display: none !important;
+}
+#warning {
+  color: #ffd098;
+  word-wrap: break-word;
+}
+#warning:not(:empty) {
+  margin: 13px 0 0;
+}
+.tabs {
+  margin-top: 10px;
+}
+.tabs button {
+  font-size: 23px;
+  color: #9babae;
+  padding: 0 0 2px;
+  margin: 0 20px 0 0;
+  background: none;
+  border: none;
+  display: inline-block;
+  width: auto;
+}
+.tabs button[aria-pressed="true"],
+strong {
+  color: #80e6c4;
+}
+.sub,
+time,
+#stamp {
+  color: #a2b9be;
+  font-size: 14px;
+}
+#stamp {
+  margin: 4px 0;
+}
+#items button {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid #223135;
+  padding: 15px 0;
+  text-align: left;
+  font-weight: normal;
+}
+#items span,
+#items strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#items time {
+  float: right;
+  font-size: 13px;
+  margin-left: 10px;
+}
+#items .source {
+  color: #92abae;
+  font-size: 14px;
+}
+#items .fresh .source {
+  color: #80e6c4;
+}
+.fresh .source:before {
+  content: "• ";
+}
+#items strong {
+  font-weight: 600;
+  font-size: 19px;
+  margin: 3px 0;
+  color: #f4f9f7;
+}
+#items .body {
+  color: #c4d1d2;
+}
+#items .expanded span,
+#items .expanded strong {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+#items .meta {
+  color: #90a7aa;
+  margin-top: 10px;
+  font-size: 13px;
+}
+nav {
+  background: #172328;
+  text-align: center;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 7px 0 6px;
+}
+nav button {
+  display: inline-block;
+  width: 28%;
+  max-width: 115px;
+  border: none;
+  text-align: center;
+  padding: 0;
+  margin: 0;
+  color: white;
+}
+nav b {
+  font:
+    normal 23px/30px "Segoe UI Symbol",
+    sans-serif;
+  border: 2px solid #dcf4ed;
+  border-radius: 50%;
+  display: block;
+  margin: 0 auto;
+  width: 36px;
+  height: 36px;
+}
+nav span {
+  font-size: 13px;
+}
+#empty {
+  padding: 20px 0;
+}
+#empty p {
+  font-size: 22px;
+  margin: 0 0 5px;
+}
+#question {
+  background: #172328;
+  padding: 8px 14px;
+}

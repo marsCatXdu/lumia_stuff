@@ -1,0 +1,16 @@
+[Unit]
+Description=Pocket Bridge private HTTPS listener
+After=network.target pocketbridge.service
+Wants=pocketbridge.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/sbin/nginx -t -q -c /etc/nginx/pocketbridge-private.conf
+ExecStart=/usr/sbin/nginx -c /etc/nginx/pocketbridge-private.conf -g "daemon off;"
+KillSignal=SIGQUIT
+TimeoutStopSec=15
+Restart=on-failure
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

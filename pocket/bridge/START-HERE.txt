@@ -1,0 +1,43 @@
+POCKET BRIDGE SETUP 1.0
+
+Extract pocket/bridge/dist/PocketBridgeSetup-1.0-Public.zip first.
+Open PocketBridgeSetup-1.0-Public.exe on x64 Windows.
+The public wizard includes the Linux relay and Pocket Inbox 0.3.16.
+Build Android locally from pocket/legacy/bridge-0.2/android.
+Keep any working Android sender installed.
+For 0.3.17 use the separate updater or first-install tool in the guide.
+
+Already using Pocket Bridge on TCP 8443?
+
+1. Use existing relay > Browse. Choose the original ready\relay.txt.
+   Click Open profile, then Check HTTPS. This reads the health endpoint.
+   It does not change your server or post a notification.
+2. To switch a matching 0.2 installation to the standalone relay, take a
+   VPS snapshot first. Click SSH setup. Enter the SSH user and port and
+   select an OpenSSH private key or enter the login password. Use the
+   separate sudo field when required. Leave firewalld unchecked if the
+   port already works.
+3. Click Verify host. Compare the SHA-256 key with your VPS console.
+   Yes authorizes installation. Expect a brief interruption. Wait for
+   HTTPS verification, then send a sample from Android and sync on Lumia.
+   Keep both phones paired. There is no need to reinstall working apps.
+
+New, empty VPS?
+
+1. Choose New relay. Enter its public IPv4 address and HTTPS port. Use
+   8443 if free. Allow that TCP port in the provider firewall. Keep your
+   existing SSH management port reachable. Ports 80 and 443 can stay shut.
+2. Click Create profile > SSH setup. The installer can add the chosen
+   port to firewalld. Verify the host as above. If a check fails, reuse
+   the same profile. View log shows which step failed.
+3. Click Phone files > Pairing codes. Save both codes privately. Open files
+   shows the public profile, the Lumia certificate and the APPX.
+   Follow the phone instructions in the wizard and Guide\Operations.md.
+
+Use a maintained x86-64 Fedora Server with systemd. Fedora 38 is obsolete.
+You need SSH access as root or a user with sudo. For manual transfer,
+choose Save Linux kit instead. The setup app is an unsigned project build.
+The Windows Phone 8.1 SDK is only needed for USB deployment.
+
+A new server certificate lasts one year. Upgrading preserves the existing
+expiry date. Plan replacement before the date shown by Check HTTPS.

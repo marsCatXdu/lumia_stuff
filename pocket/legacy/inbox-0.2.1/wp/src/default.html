@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" class="win-ui-dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pocket Inbox</title>
+  <link rel="stylesheet" href="winjs-phone.css" />
+  <link rel="stylesheet" href="inbox.css" />
+  <script src="sjcl.js"></script>
+  <script src="endpoint.js"></script>
+  <script src="feed.js"></script>
+  <script src="bridge.js"></script>
+  <script src="winjs-phone.js"></script>
+  <script src="phone.js"></script>
+  <script src="inbox.js"></script>
+</head>
+<body>
+  <div id="warning" role="alert" class="hide"></div>
+  <main id="pages">
+    <section id="welcome" class="page panel" aria-hidden="true">
+      <div class="brand">POCKET INBOX</div>
+      <h1>connect</h1>
+      <div id="destination" class="accent"></div>
+      <p>Enter the Lumia code from your PC. It starts with <strong>w/</strong>.</p>
+      <label for="code">Lumia pairing code</label>
+      <input id="code" type="password" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="184" />
+      <label class="check"><input type="checkbox" id="reveal" /> Show code</label>
+      <button id="pair" class="action">connect and start sync</button>
+      <p class="muted">Allow background access to check for new notifications every minute.</p>
+    </section>
+
+    <section id="home" class="page" aria-hidden="true">
+      <div class="brand"><span id="stamp" aria-live="polite"></span>POCKET INBOX</div>
+      <div id="pivot">
+        <section id="allPage"><div id="items" class="rows" aria-label="All notifications"></div></section>
+        <section id="unreadPage"><div id="newItems" class="rows" aria-label="Unread notifications"></div></section>
+        <section id="appsPage"><div id="sources" class="rows" aria-label="Apps"></div></section>
+      </div>
+      <div id="plainTabs" class="hide"><button>all</button><button>unread</button><button>apps</button></div>
+      <nav id="plainBar" class="hide" aria-label="Inbox commands">
+        <button id="sync">sync</button><button id="find">search</button><button id="readAll">read all</button><button id="settings">settings</button>
+      </nav>
+    </section>
+
+    <section id="filter" class="page panel" aria-hidden="true">
+      <div class="brand">POCKET INBOX</div>
+      <h1 id="filterTitle">search</h1>
+      <input type="search" id="search" spellcheck="false" autocomplete="off" placeholder="app, title or message" aria-label="Search notifications" />
+      <div id="results" class="rows"></div>
+      <button class="action softBack">back to inbox</button>
+    </section>
+
+    <section id="reader" class="page panel" aria-hidden="true">
+      <div class="brand">POCKET INBOX</div>
+      <h1 id="subject"></h1>
+      <div class="accent" id="source"></div>
+      <div id="when" class="muted"></div>
+      <div id="body"></div>
+      <div id="packageName" class="muted"></div>
+      <button id="readToggle" class="action">mark as unread</button>
+      <button class="action softBack">back</button>
+    </section>
+
+    <section id="options" class="page panel" aria-hidden="true">
+      <div class="brand">POCKET INBOX</div>
+      <h1>settings</h1>
+      <div id="toggle" class="setting"></div>
+      <div id="toasts" class="setting"></div>
+      <div id="previewOptions">
+        <div id="previews" class="setting"></div>
+        <p class="muted">Previews can appear on the lock screen and in Action Center. Turn them off to show only the count.</p>
+      </div>
+      <h2>sync status</h2>
+      <div id="server"></div>
+      <div class="muted" id="activity"></div>
+      <h2>history</h2>
+      <p class="muted">The latest 200 notifications stay on this phone. Clearing them keeps your sync position.</p>
+      <button class="action" id="clear">clear inbox</button>
+      <button class="action" id="forget">forget relay</button>
+      <div id="question" class="hide" role="alertdialog" aria-labelledby="ask">
+        <p id="ask"></p><button class="action" id="yes">confirm</button><button class="action" id="no">cancel</button>
+      </div>
+      <button class="action softBack">back to inbox</button>
+      <div class="muted" id="version">Pocket Inbox 0.3.0</div>
+    </section>
+  </main>
+  <div id="commands"></div>
+</body>
+</html>

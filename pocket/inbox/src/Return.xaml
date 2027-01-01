@@ -1,0 +1,18 @@
+<Storyboard xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.115">
+    <DoubleAnimation.EasingFunction><QuadraticEase EasingMode="EaseIn"/></DoubleAnimation.EasingFunction>
+  </DoubleAnimation>
+  <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity">
+    <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="0"/>
+    <LinearDoubleKeyFrame KeyTime="0:0:0.065" Value="0"/>
+    <LinearDoubleKeyFrame KeyTime="0:0:0.098" Value="0.57"/>
+    <LinearDoubleKeyFrame KeyTime="0:0:0.132" Value="0.86"/>
+    <LinearDoubleKeyFrame KeyTime="0:0:0.165" Value="1"/>
+  </DoubleAnimationUsingKeyFrames>
+  <DoubleAnimation Storyboard.TargetProperty="RotationY" From="0" To="-54" Duration="0:0:0.155">
+    <DoubleAnimation.EasingFunction><QuadraticEase EasingMode="EaseIn"/></DoubleAnimation.EasingFunction>
+  </DoubleAnimation>
+  <DoubleAnimation Storyboard.TargetProperty="RotationY" BeginTime="0:0:0.065" From="58" To="0" Duration="0:0:0.205">
+    <DoubleAnimation.EasingFunction><QuadraticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+  </DoubleAnimation>
+</Storyboard>

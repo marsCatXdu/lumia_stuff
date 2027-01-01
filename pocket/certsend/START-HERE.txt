@@ -1,0 +1,85 @@
+POCKET BRIDGE    /    Lumia certificate transfer 1.0
+Windows 10 or 11 x64    |    Windows Phone 8.1
+
+Use this for Pocket Inbox error 0x80072F0D on a second Lumia.
+The tool uses the same relay root as the existing phone. It makes no
+changes to the VPS, pairing, timers, PC trust store or Windows firewall.
+
+1. Extract the ZIP on your PC. Drag the original working 925 relay.txt
+   onto LumiaCertSend.exe or open the program and paste the file path.
+   This unsigned program needs no administrator access or Python.
+
+2. Compare the relay address and SHA-256 with your trusted original
+   settings. The old ready folder may contain details.txt. If you have
+   the verified 925 root, you can check its SHA-256 in that folder with
+
+       certutil -hashfile LumiaRoot.cer SHA256
+
+   The program checks details.txt and LumiaRoot.cer if present beside
+   relay.txt. Type Y only when the address and fingerprint match your
+   trusted setup. It checks TLS 1.2, IP, certificate chain and /health
+   using that profile. No pairing code or notification is sent.
+
+   If you see STOP, keep the certificate uninstalled. Check your PC
+   clock and the selected relay.txt. A failed network connection alone
+   does not establish a bad certificate.
+
+3. After PASS, choose one transfer method. Check the phone clock too.
+   Use the 1020 booted normally. Leave the working 925 unchanged.
+
+   U   USB
+       This writes or verifies LumiaRoot.cer beside relay.txt. Copy only
+       that public file over USB to the phone. Open it on the 1020 with
+       a file manager and choose Install. If you cannot open it, run the
+       tool again and choose W.
+
+   W   Internet Explorer
+       Put the 1020 and PC on the same private Wi-Fi or personal hotspot.
+       Choose the address of the PC adapter on that LAN. Use a network
+       you trust and keep the PC window open. Allow private networks
+       only if Windows shows a firewall prompt.
+
+       Type the entire temporary http:// address in Internet Explorer on
+       the 1020. Choose Open if prompted. The exact URL serves only the
+       public certificate for three minutes, up to four downloads. The
+       local transfer uses HTTP. Check the issuer and the full thumbprint
+       displayed on the phone against the PC before tapping Install.
+       SHA-1 is shown only for the legacy thumbprint display. If the
+       fingerprint differs or cannot be checked, cancel and use USB.
+
+       Press Ctrl+C to stop the local server early. If the page does
+       not open, check the selected PC adapter and network isolation.
+       No router port forwarding or public firewall rule is needed.
+
+4. A manually installed root affects other applications on the phone.
+   Confirm only the verified Pocket Bridge root. Never install it on the
+   PC. Close and reopen Pocket Inbox and tap sync. If pairing did not
+   finish, use the same private Lumia code as before.
+
+If the error remains
+
+   On the 1020, open the original https://IP:PORT/health endpoint in
+   Internet Explorer. Use the verified relay address, not the temporary
+   PC transfer address. Do not proceed through certificate warnings.
+   If the browser also warns, check the phone date, time, network and
+   installation result. If it opens without a warning but the app still
+   reports 0x80072F0D, compare the profile used for the APPX with the
+   profile that passed here. Keep the phone paired and record the exact
+   error. Keep all codes, profiles and addresses private.
+
+Testing and source
+
+   The tests used local TLS services, generated certificates including
+   the 0.2 relay format, HTTP handler tests and temporary files. They
+   covered mismatched roots, redirects, unhealthy replies, mismatched
+   local files, private LAN filtering, allowed requests and expiration.
+   Windows execution, the user's server and the phone require a real
+   test. No user's certificate or profile is included in this ZIP.
+
+   The Source folder uses Go 1.27.5 and the standard library. To rebuild
+   on Windows x64, run these commands in Source from a command prompt.
+
+       go test -buildvcs=false ./...
+       go build -buildvcs=false -trimpath -ldflags="-s -w" -o ..\LumiaCertSend-rebuilt.exe .
+
+   The optional legacy test skips without a disposable local fixture.

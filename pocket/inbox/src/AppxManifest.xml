@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/2010/manifest"
+  xmlns:m3="http://schemas.microsoft.com/appx/2014/manifest"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest">
+  <Identity Name="PocketBridge.LumiaInbox" Publisher="CN=PocketBridge" Version="0.3.17.0" ProcessorArchitecture="arm"/>
+  <Properties>
+    <DisplayName>Pocket Inbox</DisplayName>
+    <PublisherDisplayName>Pocket Bridge</PublisherDisplayName>
+    <Logo>Assets\Store.png</Logo>
+  </Properties>
+  <Prerequisites>
+    <OSMinVersion>6.3.1</OSMinVersion>
+    <OSMaxVersionTested>6.3.1</OSMaxVersionTested>
+  </Prerequisites>
+  <Resources><Resource Language="en-US"/></Resources>
+  <Applications>
+    <Application Id="App" Executable="PocketInbox.exe" EntryPoint="PocketInbox.App">
+      <m3:VisualElements DisplayName="Pocket Inbox" Description="Messages from your Android phone"
+        Square150x150Logo="Assets\Tile.png" Square44x44Logo="Assets\Icon.png"
+        ForegroundText="light" BackgroundColor="transparent" ToastCapable="true">
+        <m3:SplashScreen BackgroundColor="#000000" Image="Assets\Splash.png"/>
+        <m3:DefaultTile Wide310x150Logo="Assets\Wide.png" Square71x71Logo="Assets\Small.png"/>
+      </m3:VisualElements>
+      <Extensions>
+        <Extension Category="windows.backgroundTasks" EntryPoint="PocketInbox.Sync">
+          <BackgroundTasks><Task Type="timer"/></BackgroundTasks>
+        </Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Extensions>
+    <Extension Category="windows.activatableClass.inProcessServer">
+      <InProcessServer>
+        <Path>Sync.dll</Path>
+        <ActivatableClass ActivatableClassId="PocketInbox.Sync" ThreadingModel="both"/>
+      </InProcessServer>
+    </Extension>
+    <Extension Category="windows.activatableClass.inProcessServer">
+      <InProcessServer>
+        <Path>TileInk.dll</Path>
+        <ActivatableClass ActivatableClassId="PocketInbox.TileInk" ThreadingModel="both"/>
+      </InProcessServer>
+    </Extension>
+  </Extensions>
+  <Capabilities><Capability Name="internetClient"/></Capabilities>
+  <mp:PhoneIdentity PhoneProductId="97a29cc7-e525-4d98-a86a-0e801d3882c3" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+</Package>

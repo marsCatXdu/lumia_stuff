@@ -1,0 +1,32 @@
+{
+  "BISRV.DLL": {
+    "backup and saved working copies": "d8d218e59c047cde7acf271d0b1bd58b97dbd287c9d4a0a43bf2eca0a915144f"
+  },
+  "BROKERLIB.DLL": {
+    "backup and saved working copies": "12fef1c74379f1bcbc4bc99bf6c7af1bbaf1e5cf2175e232e35621514bf5beb6"
+  },
+  "PSMSRV.DLL": {
+    "phone snapshot only": "f68755ea7773764a8f05027d63579a54b091a9ccc4b4eeb7bd8c1f57d37133c3"
+  },
+  "TimeBrokerClient.dll": {
+    "backup and saved working copies": "2a61edc9ceabae1ba06b53f260bdec5f9b7f5d5409bb59fac8a430b4a02371e4"
+  },
+  "TimeBrokerServer.dll": {
+    "backup": "13d49f5cfbf55b9a9535de905927622fe957eb09e5a44ee887944149defc3cca",
+    "early edits": "ddb8348ad65ffa31a9cc5ea792b5ddb12d84c24f07639381678606709d6600fb",
+    "later working copy": "b440d876f3ce5a0839eda1d98198ef98767d364436b6a3df1da7752fafe48364",
+    "phone snapshot": "48d76d585e980073762180bf5a720c160f7cff8ad2a0883f1e734c6e54e209ba"
+  },
+  "WINDOWS.APPLICATIONMODEL.BACKGROUND.TIMEBROKER.DLL": {
+    "backup": "8214f6ef6abf47895ac3503d53bd1a821598fc65d195a78846b75dc50a5a4af3",
+    "early edits": "0829b9d58d44fcefb64b65a22adb68bf3fe501d39c7ee827db83a6787647c31f",
+    "later working copy": "e5666b2041db2e15211755a9c9e65f648c2f237e076a3efbf5910192babe3a1b",
+    "phone snapshot": "e5666b2041db2e15211755a9c9e65f648c2f237e076a3efbf5910192babe3a1b"
+  },
+  "WINDOWS.APPLICATIONMODEL.DLL": {
+    "backup and saved working copies": "e13875963d9555bba7fe8b9b1f9cedbf505d45f9605106f31314c442f55b6d61"
+  },
+  "bnservice.dll": {
+    "backup and saved working copies": "bf0bfe88e10ec866b58412de76e4fa9c0f6051666c08c85edb23c40d0ff9e1f5"
+  }
+}

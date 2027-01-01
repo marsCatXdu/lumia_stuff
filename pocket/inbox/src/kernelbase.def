@@ -1,0 +1,12 @@
+LIBRARY KERNELBASE.dll
+EXPORTS
+ExitProcess
+Sleep
+GetTickCount
+CreateFileW
+ReadFile
+WriteFile
+CloseHandle
+GetFileSize
+GetLastError
+GetSystemTime

@@ -1,0 +1,124 @@
+LUMIA 1020    /    POCKET INBOX 0.3.17
+Windows Phone 8.1    |    Reported OS 8.10.12393.890
+
+This is the runbook for a PRIVATE kit created from your own originals.
+The shareable archive deliberately omits Install and Restore. Follow the
+project guide and use timer/analysis/make_pair.py before any DLL checks.
+Place a copy of Lumia1020Setup.exe beside your generated Install and
+Restore folders. Run it from that private PC folder. Leave the Lumia 925 disconnected. These are unsigned project builds.
+The PC tool checks files and deploys apps. It never copies DLLs into Windows.
+
+Before copying
+  Keep your original Lumia1020-Timers.zip separately. Confirm you can return
+  to MainOS and restore files even if Windows Phone fails to boot. A modified
+  DLL could prevent normal startup or break background tasks. File access
+  alone cannot confirm that this phone will load modified code. If recovery
+  is unavailable, leave the DLLs alone and use manual sync in step 3.
+
+1   Replace the two timer files while the phone is offline
+
+  On the 1020 MainOS volume, find Windows\System32. Check the volume label
+  and drive letter. Never use the Windows folder on the PC or another phone.
+
+  In Setup, click Verify DLLs. Pick TimeBrokerServer.dll in the phone's
+  System32 folder. The expected result is "Original pair verified". This
+  also checks PSMSRV.dll and both locally generated pairs.
+
+  With MainOS still mounted, copy BOTH files inside Install over the two
+  existing files in that same phone folder. Leave PSMSRV.dll untouched.
+
+      Windows.ApplicationModel.Background.TimeBroker.dll
+      TimeBrokerServer.dll
+
+  Click Verify DLLs again and select the same file ON THE PHONE. Expect
+  "Patched pair verified". Then safely exit mass storage and boot normally.
+
+  If access is denied, stop. If the copy was partial or the pair is mixed,
+  keep MainOS mounted and put BOTH files from Restore back. Verify the
+  original pair before boot. For an unexpected file before the first copy,
+  check the drive and do not overwrite an unknown build.
+
+2   Check the timer and read the original policy
+
+  Connect the normally booted, screen-unlocked 1020 by USB. Setup uses the
+  Windows Phone 8.1 SDK for app deployment. If needed, use Locate SDK to
+  select its AppDeployCmd.exe. For manual deployment, both diagnostic APPXs
+  are in timer/phone/Tools in the handoff. Skip installation of any tool already installed.
+
+  Click Install Check, open Lumia Timer Check and record the entire result.
+  The expected labels for this kit are
+
+      Trigger 925 live        Broker 925 live       PSM 925 match
+      1 min   accepted        15 min   accepted
+
+  "925" identifies the reference bytes. "No timer registered" is expected
+  in this diagnostic. A missing label can mean the app could not read the
+  file. If the results differ, stop here and keep the screen for diagnosis.
+
+  Record the actual PolicyPeriod. The DLLs contain no live registry value.
+  If already 60000 ms, leave it alone. If the original value is missing,
+  unreadable or anything else except 1800000 ms, skip Trial. It can only
+  restore 1800000 ms. You can still test manual sync.
+
+  ONLY for an original value of 1800000 ms, click Install Trial. Opening
+  Lumia Timer Trial makes no change until you confirm on the phone.
+
+    a. Choose Set 2 min. Require "Verified 120000 ms". Restart normally
+       and check 120000 ms again in Lumia Timer Check.
+    b. Reopen Trial. Choose "1 min..." then "Set 1 min". Require
+       "Verified 60000 ms". Restart and check 60000 ms again.
+
+  Where Trial says "Policy Reader", use Timer Check. Stop on any unexpected
+  value or write error. Record the current reading before further changes.
+  The policy applies system-wide and persists independently of these apps.
+  A shorter policy period can increase battery drain.
+
+3   Set up Pocket Inbox on a fresh phone
+
+  In Setup, Choose profile and select the existing ready\relay.txt. Keep
+  your current Android sender, VPS and pairing. Click Save phone files to
+  export the personalized package and LumiaRoot.cer to a new PC folder.
+
+  Compare the relay address and full root fingerprint with your known-good
+  original. From the original certificate folder you can run
+
+      certutil -hashfile LumiaRoot.cer SHA256
+
+  If the 1020 needs the root, transfer the verified .cer by USB and open it
+  on the phone. Installing a root changes trust. Stop if the fingerprint
+  differs or cannot be verified. Leave the PC trust store alone.
+
+  Click Install Pocket Inbox. For a manual deployment use the personalized
+  APPX you exported. The APPX under Source is an unconfigured template.
+  For an existing inbox, use your normal updater to retain the inbox.
+
+  On the 1020 use the SAME private w/ pairing code. Allow background access.
+  Try manual sync first. Keep the codes and output files private.
+
+4   Check delivery
+
+  Turn on automatic sync and notification banners in Pocket Inbox settings.
+  Confirm "One-minute timer registered". With Battery Saver off, tap
+  "test banner", leave the app, unplug USB and lock the 1020. Wait up to
+  five minutes. A new real notification can take the place of the test.
+
+  Check settings > sync details for the last background attempt and Banner.
+  A single test shows whether the worker ran. To evaluate timing, send
+  several new Android notifications while the 1020 stays locked and compare
+  their arrival times. Registration alone cannot establish a one-minute
+  delivery bound. A run at unlock may be a resume event.
+
+Rollback
+
+  If the phone boots, stop automatic sync in Pocket Inbox. If Trial was used
+  from the 1800000 ms baseline, choose Restore in Trial (at 120000 ms choose
+  "Restore..." first). Restart and verify 1800000 ms with Timer Check.
+  Uninstalling the tool leaves the policy in place.
+
+  Mount the offline 1020 MainOS again. Copy BOTH files from Restore into
+  Windows\System32, verify "Original pair verified", then safely exit and
+  restart. If the phone cannot start normally, restore the two files first
+  via the offline recovery route, then check the policy after it boots.
+  The original ZIP also holds both untouched files.
+
+See timer/phone/Source/VERIFICATION.txt for the exact edits, test limits and rebuild notes.

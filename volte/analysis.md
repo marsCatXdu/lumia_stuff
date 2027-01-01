@@ -43,7 +43,7 @@ The Singapore 925 has a 769-byte profile record under `/pdp_profiles/consl_profi
 
 ## RM-892 handset results
 
-One Lumia 925 running WP8.1 build 8.10.12393.890 produced the following [probe 0.2](https://github.com/marsCatXdu/lumia_stuff/tree/7823e70468e53561449f2291933791b61deba181/volte/probe) results. The firmware revision, SIM provisioning and carrier remain unverified. This is a single snapshot.
+One Lumia 925 running WP8.1 build 8.10.12393.890 produced the following [probe 0.2](probe) results. The firmware revision, SIM provisioning and carrier remain unverified. This is a single snapshot.
 
 **LTE was available. NAS reported support for IMS voice, while the LTE voice domain was 3GPP. IMS registration is unknown.** The [system information fields](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/network_access_service_v01.h#L9238-L9261) report support and domain separately. In the [voice domain enumeration](https://www.freedesktop.org/software/libqmi/libqmi-glib/latest/enum.NasLteVoiceDomain.html), IMS is 1 and 3GPP is 3. There was no call trace to establish fallback or call completion.
 
@@ -71,7 +71,7 @@ The factory full configuration for each of 925 SG and 1520 SG contains a single 
 
 ### Probe 0.3 voice and data controls
 
-[Version 0.3](https://github.com/marsCatXdu/lumia_stuff/tree/ab22041c3adf2f036f4a3d14dbd231385d1b89ac/volte/probe) returned **31 valid QMI results and five successes**. The five were DMS 23, NAS 4D and 34, VOICE 41 with the TTY selector alone, and WDS 22. All IDs in this section are hexadecimal. QMI results and displayed fields are decimal.
+[Version 0.3](probe) returned **31 valid QMI results and five successes**. The five were DMS 23, NAS 4D and 34, VOICE 41 with the TTY selector alone, and WDS 22. All IDs in this section are hexadecimal. QMI results and displayed fields are decimal.
 
 | Measurement | Observed result | Interpretation |
 |---|---|---|
@@ -107,7 +107,7 @@ The test also runs the error name lookups at 0xE8728 and 0xE8C60. The first iden
 
 ### Probe 0.4 with working mobile data
 
-A fresh web page loaded with Wi-Fi disabled during the [0.4 test](https://github.com/marsCatXdu/lumia_stuff/tree/d8a988a638f7049d698c2fbc76e7ce6be8f95b86/volte/probe). Five of nine reads succeeded. The other four returned QMI errors, giving exit code 1. The [regression case](probe/tests/test_status.py) reconstructs the displayed values with synthetic fields. It contains no device log.
+A fresh web page loaded with Wi-Fi disabled during the [0.4 test](probe). Five of nine reads succeeded. The other four returned QMI errors, giving exit code 1. The [regression case](probe/tests/test_status.py) reconstructs the displayed values with synthetic fields. It contains no device log.
 
 | Read | Observation | What it establishes |
 |---|---|---|
@@ -133,7 +133,7 @@ Even with a compatible host encoder, the tested Mi 4 path gets no voice preferen
 
 ### Probe 0.5 on the RM-892
 
-The [0.5 handset run](https://github.com/marsCatXdu/lumia_stuff/tree/c0b02086660c66c1579588e0e466bee6333c5f16/volte/probe) returned 13 valid results. Five succeeded. The visible values match the [synthetic test case](probe/tests/test_controls.py) prepared before the run. That fixture models the display and does not contain a phone log. The browsing control was explicitly confirmed for 0.4. No additional browsing check is assumed here.
+The [0.5 handset run](probe) returned 13 valid results. Five succeeded. The visible values match the [synthetic test case](probe/tests/test_controls.py) prepared before the run. That fixture models the display and does not contain a phone log. The browsing control was explicitly confirmed for 0.4. No additional browsing check is assumed here.
 
 | Observation | Interpretation |
 |---|---|
@@ -169,7 +169,7 @@ The 925 IMS initializer at 0xA4FF0 returned after a successful client open in th
 
 ### Probe 0.6 event experiment
 
-[Version 0.6](https://github.com/marsCatXdu/lumia_stuff/tree/fe84a333f312e5a08b27b667c7f7b60b98f2247b/volte/probe) listens for IMSA registration and service events on a fresh client. The [older IMSA definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_application_v01.h#L237-L269) describes per-client notification settings. The probe selects registration and service events (10 and 11) and omits the later handover field (12). The [event tests](probe/tests/test_events.py) feed synthetic indications through the 925 client into the built app and independently verify the layouts with the 1520 decoder. The VM tests demonstrate that the client can deliver these event bytes without a 1520 driver. They do not establish that the 925 modem will accept the subscription or generate an event.
+[Version 0.6](probe) listens for IMSA registration and service events on a fresh client. The [older IMSA definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/ip_multimedia_subsystem_application_v01.h#L237-L269) describes per-client notification settings. The probe selects registration and service events (10 and 11) and omits the later handover field (12). The [event tests](probe/tests/test_events.py) feed synthetic indications through the 925 client into the built app and independently verify the layouts with the 1520 decoder. The VM tests demonstrate that the client can deliver these event bytes without a 1520 driver. They do not establish that the 925 modem will accept the subscription or generate an event.
 
 ### Probe 0.6 on the RM-892
 
@@ -210,7 +210,7 @@ This establishes compatibility at **local name registration** only. The test doe
 
 ### Probe 0.7 on the RM-892
 
-**The handset advertises both IMS interfaces at 1.0. Their previous Q3 replies still leave IMS registration unknown.** [Probe 0.7](https://github.com/marsCatXdu/lumia_stuff/tree/78e439879285b89f53e1be4584acdb4b919a7fcf/volte/probe) returned Exit 0. The [screen regression](probe/tests/test_directory.py) supplies synthetic ports and reconstructs all twelve lines through both stock drivers.
+**The handset advertises both IMS interfaces at 1.0. Their previous Q3 replies still leave IMS registration unknown.** [Probe 0.7](probe) returned Exit 0. The [screen regression](probe/tests/test_directory.py) supplies synthetic ports and reconstructs all twelve lines through both stock drivers.
 
 | Service | Cached QMUX version | IPC match |
 |---|---|---|
@@ -243,7 +243,7 @@ RTP startup installs its dispatcher at 0x2788C. The connection callback installs
 
 The RM-892 `CmOemUtil.dll` export at 0x124C creates a session and supplies the 20-byte criteria record `{4,1,3,2,1}`. It passes the supplied name to `CmGetFirstCandidateConnection` at 0x12C8. With a synthetic successful candidate the VM stops at the separate `CmAcquireConnection` call at 0x12D2. With a simulated failure and null output the original code closes the session and deinitializes. The [test](probe/tests/test_callbacks.py) also checks the six required exports against the pinned 925 `CmNet.dll`. Selection results and access policy are simulated.
 
-[Probe 0.8](https://github.com/marsCatXdu/lumia_stuff/tree/843b5eb94db4489a8ae7d306aeb2f066796791c9/volte/probe) uses only the selection part. It makes one fresh session per fixed string, closes each without acquiring a connection and keeps only status and presence. The two IMS names assume the literal test APN. `Internet` is a comparison name with no guaranteed match. `IMS-probe.invalid-v4` checks whether a made-up name also returns a handle. A candidate could be a fallback. No result identifies a configured APN or establishes network reachability.
+[Probe 0.8](probe) uses only the selection part. It makes one fresh session per fixed string, closes each without acquiring a connection and keeps only status and presence. The two IMS names assume the literal test APN. `Internet` is a comparison name with no guaranteed match. `IMS-probe.invalid-v4` checks whether a made-up name also returns a handle. A candidate could be a fallback. No result identifies a configured APN or establishes network reachability.
 
 The [IPC test](probe/tests/test_host.py) runs the app's zero-mask directory requests and both unadvertised notification requests through the real 925 driver in emulation. Version 2 and 3 test entries exercise the broader lookup. At 0x9F6E and 0x9F18 the driver forwards the waits to its event and data queues. Queueing and cancellation in Windows are modeled. No service name is registered on the phone.
 
@@ -278,7 +278,7 @@ This extends the previous codec and callback checks to the transport boundary. T
 
 The RM-892 factory helper supplies a 1,000-byte version-4 buffer and requests detail level 1 at 0x12F4. It compares the 16-byte field at offset 0x318 against the cellular type GUID, then uses the UTF-16 name at offset 4. The [ARM tests](probe/tests/test_selection.py) exercise the helper on cellular, noncellular and failed responses and stop before reading a profile. They also execute the RM-892 `CmNet.dll` exports for both detail levels and for direct name lookup up to a simulated RPC call. A synthetic server returns a record or a nonzero result. The server's actual permissions, routing and record contents remain unknown.
 
-[Probe 0.9](https://github.com/marsCatXdu/lumia_stuff/tree/874d2348f2711172c6fe4d0af333c3768a6d4ab7/volte/probe) compares exact name and type pairs for the first candidate and for a direct lookup of the same string as a connection name. A selector can match a policy without naming the selected connection. See Microsoft's [CMPolicy terminology](https://learn.microsoft.com/en-us/windows/client-management/mdm/cmpolicy-csp) for the distinction. The later Windows documentation is only a reference for terminology and type GUIDs. The layouts and entry points come from the WP8.1 binaries.
+[Probe 0.9](probe) compares exact name and type pairs for the first candidate and for a direct lookup of the same string as a connection name. A selector can match a policy without naming the selected connection. See Microsoft's [CMPolicy terminology](https://learn.microsoft.com/en-us/windows/client-management/mdm/cmpolicy-csp) for the distinction. The later Windows documentation is only a reference for terminology and type GUIDs. The layouts and entry points come from the WP8.1 binaries.
 
 There is an important difference in timing. The factory helper acquires the connection and an NDIS reference before it reads details. The app skips both operations. A details error on the handset could reflect this difference. The app cannot prove activation or infer the APN from a name and type.
 
@@ -329,7 +329,7 @@ On the Singapore 925 image the test runs the read branch at 0x32E4 in `qcmbb8960
 
 ### Testing the two modem slots
 
-[Probe 0.10](https://github.com/marsCatXdu/lumia_stuff/tree/86a4551b25d5278cb4d63454a88441ffb4d83893/volte/probe) requests the 3GPP profile list and the settings for **only slots 1 and 2**. It uses one WDS client. No slot depends on the list query succeeding. The app does not read slot 3, try other indices or modify a profile.
+[Probe 0.10](probe) requests the 3GPP profile list and the settings for **only slots 1 and 2**. It uses one WDS client. No slot depends on the list query succeeding. The app does not read slot 3, try other indices or modify a profile.
 
 | WDS request | Message | Request body in hex | Data retained from a successful read |
 |---|---|---|---|
@@ -357,7 +357,7 @@ This rules out the simple explanation that the mapped slot is missing. The two n
 
 ### Comparing stored settings, LTE attach and Windows
 
-[Probe 0.11](https://github.com/marsCatXdu/lumia_stuff/tree/836ce1818dbb48f32acc967c23b43b822616299d/volte/probe) checks how much the two profiles overlap with the phone's data configuration. The [WDS batch](probe/src/roles.c) uses a single client and sends these five independent requests in order. The app never uses a returned index to fetch another profile.
+[Probe 0.11](probe) checks how much the two profiles overlap with the phone's data configuration. The [WDS batch](probe/src/roles.c) uses a single client and sends these five independent requests in order. The app never uses a returned index to fetch another profile.
 
 | Read | Message | Request body in hex | Interpretation |
 |---|---|---|---|
@@ -405,7 +405,7 @@ The test covers 1,244 numbered UICC connection documents with a `CM_CellularEntr
 
 ### Checking the Windows cellular inventory
 
-[Probe 0.12](https://github.com/marsCatXdu/lumia_stuff/tree/17ffd5e50be3f4a422bc5eac6e636d5a87ae6947/volte/probe) sends just two WDS Get Profile Settings requests, for P1 and P2. It compares their full APNs with the entries returned by Windows for four specific cellular provider types. The 0.11 candidate read saw one entry only. The [new implementation](probe/src/inventory.c) checks each configuration's provider type, layout and size, then counts APN matches and OEM IDs separately. A match on the same record is stronger evidence than two unrelated positive counts.
+[Probe 0.12](probe) sends just two WDS Get Profile Settings requests, for P1 and P2. It compares their full APNs with the entries returned by Windows for four specific cellular provider types. The 0.11 candidate read saw one entry only. The [new implementation](probe/src/inventory.c) checks each configuration's provider type, layout and size, then counts APN matches and OEM IDs separately. A match on the same record is stronger evidence than two unrelated positive counts.
 
 The following [offline checks](probe/tests/test_cellular.py) use original RM-892 Thumb code with synthetic lists. The process state, RPC, memory allocation and synchronization are modeled. The provider filter belongs to the configuration record. The cellular GUID used in 0.9–0.11 came from the separate connection details record.
 
@@ -448,7 +448,7 @@ The [later SDK declarations](https://github.com/tpn/winsdk-10/blob/9b69fd26ac0c7
 
 ### Checking the installed radio driver
 
-[Probe 0.13](https://github.com/marsCatXdu/lumia_stuff/tree/51105dc12bb00f577d988f5c7c88d55ef2b365da/volte/probe) compares Windows readback with four direct, empty-body QMI requests in one run. The app has no RIL setter. It asks for equipment state, voice item 25, SIP item 1, SMS item 4 and IMS status. Then it uses the first usable endpoint for each service to read IMS 0x25, 0x27 and 0x37 and WMS 0x48. Those calls are independent snapshots. Neither route proves that the other uses the same endpoint.
+[Probe 0.13](probe) compares Windows readback with four direct, empty-body QMI requests in one run. The app has no RIL setter. It asks for equipment state, voice item 25, SIP item 1, SMS item 4 and IMS status. Then it uses the first usable endpoint for each service to read IMS 0x25, 0x27 and 0x37 and WMS 0x48. Those calls are independent snapshots. Neither route proves that the other uses the same endpoint.
 
 ### Probe 0.13 on the RM-892
 
@@ -481,7 +481,7 @@ The 1520 takes the failure branch at 0x2AEAC and still queries IMSA. It uses sim
 
 ### Probe 0.14 design
 
-[Probe 0.14](https://github.com/marsCatXdu/lumia_stuff/tree/807d93a9e001cadccedc2c6d627ba58645133e5a/volte/probe) compares the application types exposed by Windows and the modem for slot zero. It also reads Windows IMS status and the two candidate service paths. All requests use existing read interfaces. No card file is opened and no authentication, call or registration is requested.
+[Probe 0.14](probe) compares the application types exposed by Windows and the modem for slot zero. It also reads Windows IMS status and the two candidate service paths. All requests use existing read interfaces. No card file is opened and no authentication, call or registration is requested.
 
 | Source | Validation |
 |---|---|
@@ -528,7 +528,7 @@ Both commands store the selection into the driver object at +8. The handset prob
 
 ### Probe 0.15 design
 
-[Probe 0.15](https://github.com/marsCatXdu/lumia_stuff/tree/97946e9da547ed5dd3b0b2cb55a90f613bb1f705/volte/probe) compares the three system files with the exact 925 SG replay inputs and checks the Windows MF flag. It also implements an independent [call reader](probe/src/calls.c). The mobile app requests only the current VOICE list. It counts a connected IP voice call on LTE only for an individual record with state 3, type 2 and mode 4. A valid empty list, an omitted list and a failed request are different outcomes. Run idle. There is no reason to place a test call for this step.
+[Probe 0.15](probe) compares the three system files with the exact 925 SG replay inputs and checks the Windows MF flag. It also implements an independent [call reader](probe/src/calls.c). The mobile app requests only the current VOICE list. It counts a connected IP voice call on LTE only for an individual record with state 3, type 2 and mode 4. A valid empty list, an omitted list and a failed request are different outcomes. Run idle. There is no reason to place a test call for this step.
 
 ### Probe 0.15 on the RM-892
 
@@ -568,7 +568,7 @@ The 925 and 1520 typed structures occupy 376 and 2,136 bytes respectively. The 9
 
 ### Probe 0.16 on the RM-892
 
-[Probe 0.16](https://github.com/marsCatXdu/lumia_stuff/tree/9391d850e66ea1738f6bb814a716bd201ab5e60b/volte/probe) asks about optional fields using VOICE **0x1F**. The only other requests are DMS 0x23 for the revision and VOICE 0x41 for the existing TTY control. The compiled app has no RIL or dial interface. [Transport tests](probe/tests/test_fields.py) check every outgoing message and body with both a mock and the 925 QCCI client. The 1520 VOICE table supplies an independent encoding check for 0x1F, which is absent from the 925 VOICE table. The probe uses the raw read interface. The [common metadata definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.h) and [layout](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.c) describe the bit order and length.
+[Probe 0.16](probe) asks about optional fields using VOICE **0x1F**. The only other requests are DMS 0x23 for the revision and VOICE 0x41 for the existing TTY control. The compiled app has no RIL or dial interface. [Transport tests](probe/tests/test_fields.py) check every outgoing message and body with both a mock and the 925 QCCI client. The 1520 VOICE table supplies an independent encoding check for 0x1F, which is absent from the 925 VOICE table. The probe uses the raw read interface. The [common metadata definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.h) and [layout](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/common_v01.c) describe the bit order and length.
 
 | Subject of 0x1F | Mask | Comparison |
 |---|---|---|
@@ -591,7 +591,7 @@ Retire the capability queries on this build. The offline serializer can represen
 
 The [0.8 directory result](#probe-08-on-the-rm-892) showed IMSA v1 on node 0 and no visible DCM or RTP provider. The [Mi 4 data daemon](#testing-the-mi-4-service-names) registers DCM as a Windows service. A similar division of work appears in [Open IMS Daemon](https://www.openimsd.de/pages/architecture.html). The 925 may have a different architecture. The narrow question is whether a new DCM advertisement alone elicits a request during an idle LTE session.
 
-**[Probe 0.17](https://github.com/marsCatXdu/lumia_stuff/tree/3cef62bd62b60a26e11b4610eb940fa7b881acb7/volte/probe) is an opt-in active experiment.** It changes the IPC directory temporarily. A peer that selects this service gets no QMI reply and could time out or retry. It cannot establish a data bearer. The UI defaults to Cancel. Only Start launches the worker. There is no standalone 0.17 entry point.
+**[Probe 0.17](probe) is an opt-in active experiment.** It changes the IPC directory temporarily. A peer that selects this service gets no QMI reply and could time out or retry. It cannot establish a data bearer. The UI defaults to Cancel. Only Start launches the worker. There is no standalone 0.17 entry point.
 
 The [worker](probe/src/watch.c) requires one IMSA v1 endpoint on node 0. It checks for DCM at any version before opening its own port and again after arming the data wait. With both checks clear, it advertises service 770, version 1, on that port. A separate lookup must find one v1 endpoint on node 1, the SG factory host ID. The app gives the first packet an eight-second window from the start of publication. It requests withdrawal even if the add reported an error, closes the port and checks the directory again. Directory checks and publication are separate calls. Concurrent registration, driver stalls or app suspension can affect timing and cleanup.
 
@@ -609,7 +609,7 @@ A node-zero request with decimal message **32** would match the [DCM PDP activat
 
 ### Probe 0.17 on the RM-892
 
-**The phone accepted the DCM name and removed it. No packet was observed during the eight-second wait.** [Probe 0.17](https://github.com/marsCatXdu/lumia_stuff/tree/3cef62bd62b60a26e11b4610eb940fa7b881acb7/volte/probe) showed one IMSA entry on node 0, DCM counts **0 → 1 → 0**, the temporary entry on node 1, and successful publication, withdrawal and port close. It ended with error 0 and exit 0. `Wait idle` skipped the packet read. All four question marks for sender, request, message and PDP are missing observations. The [screen test](probe/tests/test_watch.py) reproduces the result with a simulated idle port.
+**The phone accepted the DCM name and removed it. No packet was observed during the eight-second wait.** [Probe 0.17](probe) showed one IMSA entry on node 0, DCM counts **0 → 1 → 0**, the temporary entry on node 1, and successful publication, withdrawal and port close. It ended with error 0 and exit 0. `Wait idle` skipped the packet read. All four question marks for sender, request, message and PDP are missing observations. The [screen test](probe/tests/test_watch.py) reproduces the result with a simulated idle port.
 
 This run establishes the application’s ability to publish locally. The handset did not measure delivery of the advertisement. A service that only looks for DCM at startup, waits for another service, or requires modem configuration could give the same idle result.
 
@@ -632,7 +632,7 @@ The tests show that local success cannot distinguish those cases. They do not id
 
 ### Probe 0.18 comparison
 
-[Probe 0.18](https://github.com/marsCatXdu/lumia_stuff/tree/75a5006470e3147c0811f7cd8e3f33567d6c0deb/volte/probe) tests whether the registration and service status replies change when the host advertises DCM alone or DCM and RTP together. The two names match the [Mi 4 server registrations](#testing-the-mi-4-service-names). These are name advertisements only. There is no functional host data or media service, and a requester can experience a timeout or retry. The app requires explicit consent.
+[Probe 0.18](probe) tests whether the registration and service status replies change when the host advertises DCM alone or DCM and RTP together. The two names match the [Mi 4 server registrations](#testing-the-mi-4-service-names). These are name advertisements only. There is no functional host data or media service, and a requester can experience a timeout or retry. The app requires explicit consent.
 
 [The client](probe/src/status_pair.c) requires the same IMSA v1 instance 0 on IPC node 0 seen in the earlier probes. In an ARM VM the original 925 QCCI code at 0x52D6–0x5316 copies a synthetic directory record into the 20-byte endpoint structure. The app passes the returned endpoint through unchanged. One open client makes up to four pairs of empty-body **IMSA** registration 0x20 and service status 0x21 GETs, each with a one-second timeout. These are unrelated to the identically numbered VOICE and DCM messages. There are no subscriptions, settings writes or QMUX fallback.
 
@@ -695,7 +695,7 @@ None of the 1,390 named file writes matched the case-insensitive expression `ims
 
 ### Probe 0.19 design
 
-[Probe 0.19](https://github.com/marsCatXdu/lumia_stuff/tree/f20809211f03d4d3b107267dbabd768166263b31/volte/probe/) checks whether either exact notification request succeeds on the 925 and whether the three GET results change on those same clients. It runs after boot and does not reproduce startup timing. The order is an experimental choice. It uses two fresh, unambiguous IPC v1 instance 0 clients on node 0, with a one-second timeout per request and no QMUX fallback.
+[Probe 0.19](probe) checks whether either exact notification request succeeds on the 925 and whether the three GET results change on those same clients. It runs after boot and does not reproduce startup timing. The order is an experimental choice. It uses two fresh, unambiguous IPC v1 instance 0 clients on node 0, with a one-second timeout per request and no QMUX fallback.
 
 1. Read IMS 0x26, IMSA 0x20 and IMSA 0x21. A transport failure or malformed reply stops the comparison before subscriptions.
 2. Request IMS 0x2A and then IMSA 0x22. A framed QMI rejection of 0x2A still allows the second test. Wait two seconds if at least one request is accepted. Repeat the three reads before cleanup.
@@ -747,7 +747,7 @@ These tests stop before media setup, SIP handle creation, any dial handler or mo
 
 ### Probe 0.20 design
 
-[Probe 0.20](https://github.com/marsCatXdu/lumia_stuff/tree/8e11f7c55d9fa73b7a684cca229a6ad54194eec3/volte/probe/) checks the on-disk broadband driver against the factory input and looks for the literal `APN` value paired with IPv4v6. [0.10](#probe-010-on-the-rm-892) checked membership of P1 and P2 only. The [new app](probe/src/profiles.c) reads the list once, reports its full count, then queries up to eight listed 3GPP indices in ascending order. It excludes 0 and 255 and reports partial coverage. Only the WDS 0x2A list and 0x2B settings GETs are in the app. WDS 0x2A is distinct from the IMS notification request with the same number in 0.19.
+[Probe 0.20](probe) checks the on-disk broadband driver against the factory input and looks for the literal `APN` value paired with IPv4v6. [0.10](#probe-010-on-the-rm-892) checked membership of P1 and P2 only. The [new app](probe/src/profiles.c) reads the list once, reports its full count, then queries up to eight listed 3GPP indices in ascending order. It excludes 0 and 255 and reports partial coverage. Only the WDS 0x2A list and 0x2B settings GETs are in the app. WDS 0x2A is distinct from the IMS notification request with the same number in 0.19.
 
 A matching driver and `P2 OK v4v6 APN` would support the placeholder hypothesis. A match elsewhere would point to a different candidate. No match leaves several possibilities, including a previously reused profile, a failed creation or a profile hidden from this client. An `ims` result would identify a configured string only. Leave all slots untouched. The [app tests](probe/tests/test_fallback.py) use synthetic profiles and include a run through the original 925 QCCI client.
 
@@ -786,10 +786,10 @@ Together with the [nonpersistent creation path](#how-the-rm-892-chooses-a-data-p
 
 ### Probe 0.21 design
 
-[0.4](#probe-04-with-working-mobile-data) reported a disconnected WDS client on working mobile data. The screen showed the WMS instance, while the WDS instance was absent from the screen. The [0.21 app](https://github.com/marsCatXdu/lumia_stuff/tree/f9a11e2cbde2198d753021d8abbc0b440ddba611/volte/probe/) tests whether a different instance exposes an active session to a fresh client. An independent Windows snapshot gives a control if all four WDS clients report disconnected.
+[0.4](#probe-04-with-working-mobile-data) reported a disconnected WDS client on working mobile data. The screen showed the WMS instance, while the WDS instance was absent from the screen. The [0.21 app](probe) tests whether a different instance exposes an active session to a fresh client. An independent Windows snapshot gives a control if all four WDS clients report disconnected.
 
 * [Windows](probe/src/iptable.c) uses [GetIfTable2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getiftable2) and [GetIpForwardTable2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getipforwardtable2). It counts [cellular types 243 and 244](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_row2) and those operationally up. For each IP family it counts up cellular interfaces with at least one non-loopback, unexpired /0 route, matching both interface index and LUID. It never selects a route or saves interface identifiers. These tables are separate snapshots. A default route does not prove traffic, preference over another route or reachability.
-* [WDS](https://github.com/marsCatXdu/lumia_stuff/tree/f9a11e2cbde2198d753021d8abbc0b440ddba611/volte/probe/src/links.c) accepted only unambiguous transport 1 entries for instances 16 through 19. Each fresh client requests [packet service status](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L2051-L2081) and runtime settings with [mask 0x18001](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L194-L210). It checks only the 3GPP profile index, IP family and IM CN flag. The [factory encoder](probe/tests/test_idl.py) confirms the request and reply layouts. There is no binding, IP family selection or connection request.
+* [WDS](probe/src/links.c) accepted only unambiguous transport 1 entries for instances 16 through 19. Each fresh client requests [packet service status](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L2051-L2081) and runtime settings with [mask 0x18001](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L194-L210). It checks only the 3GPP profile index, IP family and IM CN flag. The [factory encoder](probe/tests/test_idl.py) confirms the request and reply layouts. There is no binding, IP family selection or connection request.
 
 An L2 response with P1 would identify an instance reporting the previously observed default profile. If all four report L1 despite an up cellular interface with a default route and a freshly loaded page, changing the instance alone was insufficient. Per-client visibility, IP family and timing would remain possible reasons. If Windows reports no interfaces or access errors, that control is inconclusive. No result here establishes IMS registration. The [ARM tests](probe/tests/test_links.py) include a synthetic second-instance-only connection, original QCCI transport dispatch, missing and duplicate instances, failed reads and client cleanup.
 
@@ -818,7 +818,7 @@ With synthetic Windows counts matching the phone and **only link 1 connected in 
 
 ### Probe 0.22 design
 
-[Probe 0.22](https://github.com/marsCatXdu/lumia_stuff/tree/7bcecc75cb4f6fbc87619da31e03bc74682cfdf4/volte/probe/) keeps the same two WDS reads per fresh client. It uses each original service record, including its opaque bytes. Only a unique non-IPC candidate with the expected transport, instance and service version is eligible. Unexpected pairs are shown as skipped. No client is opened on 5.20 or 6.21. The [four-adapter experiment](#four-broadband-adapters-on-the-rm-892) motivates the limit. The log retains the three public numeric endpoint fields only.
+[Probe 0.22](probe) keeps the same two WDS reads per fresh client. It uses each original service record, including its opaque bytes. Only a unique non-IPC candidate with the expected transport, instance and service version is eligible. Unexpected pairs are shown as skipped. No client is opened on 5.20 or 6.21. The [four-adapter experiment](#four-broadband-adapters-on-the-rm-892) motivates the limit. The log retains the three public numeric endpoint fields only.
 
 The Windows check adds counts of the HardwareInterface and FilterInterface flags across the cellular rows. These flags need not partition the rows. [GetIfStackTable](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getifstacktable) supplies direct upper/lower relationships. We count only distinct nonzero ends that are both in the cellular subset and separately count relations with both ends up. The [ARM test](probe/tests/test_channels.py) runs the factory IP Helper copy loop to verify a four-byte header and eight-byte row stride. The tables are read sequentially. A failure to obtain the stack table leaves the WDS reads enabled.
 
@@ -841,7 +841,7 @@ The [screen regression](probe/tests/test_transport.py) reproduces the observed c
 
 ### Probe 0.23 design
 
-The early [IMS route comparison](#rm-892-handset-results) used IPC and QMUX 1.16. The [directory experiment](probe/tests/test_directory.py) showed a shared version cache. That cache does not tell us whether individual service requests depend on the link. [0.23](https://github.com/marsCatXdu/lumia_stuff/tree/b54f87d51946e1480ae7ee43381478f1d42d657c/volte/probe) compares the same small set of reads on the current WDS-connected route **A** and a disconnected control **C**. Neither route is assumed to host a separate IMS server.
+The early [IMS route comparison](#rm-892-handset-results) used IPC and QMUX 1.16. The [directory experiment](probe/tests/test_directory.py) showed a shared version cache. That cache does not tell us whether individual service requests depend on the link. [0.23](probe) compares the same small set of reads on the current WDS-connected route **A** and a disconnected control **C**. Neither route is assumed to host a separate IMS server.
 
 1. Read WDS status (0x22) on 1.16 through 4.19. Request runtime settings (0x2D) on every connected target only. Require exactly one L2 and three L1 observations before assigning roles. Select 1.16 as the control unless it is connected, in which case select 2.17.
 2. Look up each service independently for each role. Preserve the returned transport, version, instance and opaque address. Reject conflicting, duplicate or incomplete mappings. No fallback to IPC. For each service query A first and C second. Release each client before opening the next.
@@ -885,7 +885,7 @@ Choosing the link carrying Internet traffic did not resolve the errors. No IMS c
 
 ### Probe 0.24 design
 
-**Initial design.** [Probe 0.24](https://github.com/marsCatXdu/lumia_stuff/tree/ea9c8c6818b6c2c5ee0ca8cfe48ab804dbc8c2f9/volte/probe) implements a single opt-in connection attempt. See the [handset result](#probe-024-on-the-rm-892). It deliberately tests one hypothesis, APN `ims` over IPv6. The operator's configuration has not been verified. Even a successful VoLTE call with the same SIM on another device would not determine the accepted profile, family or device policy. No operator identifiers are required. There is no automatic retry, IPv4 fallback, SIP traffic or dialer change.
+**Initial design.** [Probe 0.24](probe) implements a single opt-in connection attempt. See the [handset result](#probe-024-on-the-rm-892). It deliberately tests one hypothesis, APN `ims` over IPv6. The operator's configuration has not been verified. Even a successful VoLTE call with the same SIM on another device would not determine the accepted profile, family or device policy. No operator identifiers are required. There is no automatic retry, IPv4 fallback, SIP traffic or dialer change.
 
 **Why create a profile?** The [factory connection experiment](probe/tests/test_connection.py) produced a Start request containing profile indices and IP family. Its fallback creation used a placeholder and its later modification could target a driver-owned slot. Neither output demonstrated a P-CSCF discovery request. The [925 encoder tests](probe/tests/test_idl.py) now verify the exact Create, Get, Start, runtime, Stop and Delete layouts used by the [trial](probe/src/session.c). The IM CN flag and P-CSCF request via protocol configuration options belong to the new profile. The factory encoder accepts the fields. Only a real modem and network can show how they act on them. See the public [WDS Start and Stop](https://chromium.googlesource.com/chromiumos/third_party/libqmi/+/refs/tags/1.34.0/data/qmi-service-wds.json#762), [profile fields](https://chromium.googlesource.com/chromiumos/third_party/libqmi/+/refs/tags/1.34.0/data/qmi-service-wds.json#1099) and [client family](https://chromium.googlesource.com/chromiumos/third_party/libqmi/+/refs/tags/1.34.0/data/qmi-service-wds.json#2030) definitions.
 
@@ -918,7 +918,7 @@ The code namespaces matter. See [QMI error 14](https://www.freedesktop.org/softw
 
 ### Probe 0.25 design
 
-**Test whether the origin of the data call matters.** On the Start request the [0.25 app](https://github.com/marsCatXdu/lumia_stuff/tree/0e507d30160cb633ef6109f8684bf32b4d208de7/volte/probe) adds just the call type field `35 01 00 01` (hex). It keeps the explicit `ims` APN, IPv6, 1.16, the new 3GPP profile and its requested settings. [Call type 1](https://freedesktop.org/software/libqmi/libqmi-glib/latest/enum.WdsCallType.html) denotes an embedded application on the phone. The [public service definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L1493-L1503) describes laptop as the default when omitted. Which default the live firmware applied to 0.24 is unknown. This field describes a packet data request and has no voice dialing function.
+**Test whether the origin of the data call matters.** On the Start request the [0.25 app](probe) adds just the call type field `35 01 00 01` (hex). It keeps the explicit `ims` APN, IPv6, 1.16, the new 3GPP profile and its requested settings. [Call type 1](https://freedesktop.org/software/libqmi/libqmi-glib/latest/enum.WdsCallType.html) denotes an embedded application on the phone. The [public service definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L1493-L1503) describes laptop as the default when omitted. Which default the live firmware applied to 0.24 is unknown. This field describes a packet data request and has no voice dialing function.
 
 **Factory evidence.** In the pinned RM-892 broadband driver, the isolated initialization fragment at RVA 0x48980 clears the adapter word at offset 0x9148. In the [modeled Start builder](probe/tests/test_connection.py), the path through 0x1EFC8 sets the validity byte at 0x1DC. The initialized word leads to value 1 at 0x1E0. Seeding the word with 2 instead changes just the encoded call type to 0. Later Windows writes to that word were not observed. No adapter state is written by the phone app. The factory builder also includes authentication, technology and 3GPP2 fields and omits the inline APN in this fixture. Those differences remain outside the comparison.
 
@@ -930,7 +930,7 @@ The code namespaces matter. See [QMI error 14](https://www.freedesktop.org/softw
 
 ### Probe 0.25 on the RM-892
 
-**Explicit embedded call type did not resolve the observed failure.** The [0.25 app](https://github.com/marsCatXdu/lumia_stuff/tree/0e507d30160cb633ef6109f8684bf32b4d208de7/volte/probe) reached Start on 1.16. The same basic and verbose codes appeared in both handset trials.
+**Explicit embedded call type did not resolve the observed failure.** The [0.25 app](probe) reached Start on 1.16. The same basic and verbose codes appeared in both handset trials.
 
 | Observation | 0.24 | 0.25 |
 |---|---|---|
@@ -965,7 +965,7 @@ The [runtime tags](https://chromium.googlesource.com/chromiumos/third_party/libq
 
 ### Probe 0.26 on the RM-892
 
-**The modem returned a connected IPv4 session on the new profile.** The [0.26 build](https://github.com/marsCatXdu/lumia_stuff/tree/e27ada590a40e911a2e179a1d0e96a232d76321e/volte/probe) used the same embedded call type and channel as 0.25. Changing the requested family from IPv6 to IPv4 coincided with the first successful Start. These were separate runs. The result does not establish why IPv6 failed or which network services are reachable.
+**The modem returned a connected IPv4 session on the new profile.** The [0.26 build](probe) used the same embedded call type and channel as 0.25. Changing the requested family from IPv6 to IPv4 coincided with the first successful Start. These were separate runs. The result does not establish why IPv6 failed or which network services are reachable.
 
 | Screen field | Observation | Interpretation |
 |---|---|---|
@@ -977,7 +977,7 @@ The [runtime tags](https://chromium.googlesource.com/chromiumos/third_party/libq
 | Stop, Down, Drop, List | OK, 1, OK, 1 | Stop succeeded for the owned handle, the link went down, the new profile was removed and the original indices returned. |
 | P1, Route, Rel | OK, OK, OK | Sampled primary WDS status, Windows default cellular interface and client release checks passed. |
 
-**Why Exit 3?** The [0.26 gate](https://github.com/marsCatXdu/lumia_stuff/blob/e27ada590a40e911a2e179a1d0e96a232d76321e/volte/probe/src/session.c) requires both IM CN set and a nonempty IPv4 proxy list. Neither condition passed. The [screen test](probe/tests/test_ipv4.py) reproduces the 11 rows using synthetic replies. It cannot reconstruct the underlying packets. The screen does not verify web access after this run.
+**Why Exit 3?** The [0.26 gate](probe/src/session.c) requires both IM CN set and a nonempty IPv4 proxy list. Neither condition passed. The [screen test](probe/tests/test_ipv4.py) reproduces the 11 rows using synthetic replies. It cannot reconstruct the underlying packets. The screen does not verify web access after this run.
 
 The [WDS runtime definition](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L6340-L6359) distinguishes the PCO request flag from the returned lists. The [IM CN field](https://github.com/os-vector/wire-os/blob/f849be949e16467fcd2b0fe9dafb7915c3d885d2/qmi/services_ext/wireless_data_service_v01.h#L6410-L6416) supplies a boolean. Neither flag measures registration. WDS alone cannot establish the contents of the over-the-air request, network policy, Windows access to the session, or an IMS service on the far end.
 
@@ -1005,7 +1005,7 @@ The [WDS runtime definition](https://github.com/os-vector/wire-os/blob/f849be949
 
 ### Probe 0.27 on the RM-892
 
-**The modem reported an address that Windows did not list on an eligible cellular interface.** [0.27](https://github.com/marsCatXdu/lumia_stuff/tree/d2e873f91157f265ba2396c0bf4e97e0e64e7a6a/volte/probe) repeated the 0.26 embedded IPv4 Start with one temporary IPv4v6 profile. The app sampled one handle three times. The last WDS read finished 4,062 ms into observation.
+**The modem reported an address that Windows did not list on an eligible cellular interface.** [0.27](probe) repeated the 0.26 embedded IPv4 Start with one temporary IPv4v6 profile. The app sampled one handle three times. The last WDS read finished 4,062 ms into observation.
 
 | Screen | Interpretation |
 |---|---|
@@ -1059,7 +1059,7 @@ The [APN field description](https://github.com/os-vector/wire-os/blob/f849be949e
 
 ### Probe 0.28 on the RM-892
 
-**The modem accepted the IPv4-only profile. The address still did not appear in the sampled Windows table.** [0.28](https://github.com/marsCatXdu/lumia_stuff/tree/d448bcf2a6ba86de6c99dc8e735117a5b35d131a/volte/probe) passed both profile checks before Start. The reported start time was 281 ms. All three samples completed over an observation window of 4,062 ms. The [screen regression](probe/tests/test_ipv4_only.py) reconstructs the display from synthetic inputs.
+**The modem accepted the IPv4-only profile. The address still did not appear in the sampled Windows table.** [0.28](probe) passed both profile checks before Start. The reported start time was 281 ms. All three samples completed over an observation window of 4,062 ms. The [screen regression](probe/tests/test_ipv4_only.py) reconstructs the display from synthetic inputs.
 
 | Observation | Interpretation |
 |---|---|
@@ -1109,7 +1109,7 @@ The [read-only app](probe/src/profile_check.c) checks whether the live modem exp
 
 ### Probe 0.29 on the RM-892
 
-**The quick return is consistent with a complete run.** [0.29](https://github.com/marsCatXdu/lumia_stuff/tree/69ebd4bc71cb39aecc2edc8efa4287c29956cb27/volte/probe) waits for each reply, with no deliberate sampling interval. The [screen test](probe/tests/test_profile_check.py) reproduces the reported rows with 19 simulated WDS requests. The screenshot does not measure elapsed time or identify the actual profile indices.
+**The quick return is consistent with a complete run.** [0.29](probe) waits for each reply, with no deliberate sampling interval. The [screen test](probe/tests/test_profile_check.py) reproduces the reported rows with 19 simulated WDS requests. The screenshot does not measure elapsed time or identify the actual profile indices.
 
 | Screen | Finding |
 |---|---|
@@ -1148,7 +1148,7 @@ A second replay uses an LTE row, an unused row, six synthetic type 0 entries inc
 
 ### Probe 0.30 on the RM-892
 
-**A new 3GPP2 entry retained both its IPv4 setting and independent label.** The [0.30 app](https://github.com/marsCatXdu/lumia_stuff/tree/6f5988c7c9ef661a7f189a190a87307ddb5f2410/volte/probe) reported Exit 0. Both WDS channels reported two rows, one with the LTE bit and zero active 3GPP2 rows. This explains [0.29's single-row check](#replaying-more-than-one-data-system). The screen does not identify the other row, order, preferred network, exact RAT masks or service options.
+**A new 3GPP2 entry retained both its IPv4 setting and independent label.** The [0.30 app](probe) reported Exit 0. Both WDS channels reported two rows, one with the LTE bit and zero active 3GPP2 rows. This explains [0.29's single-row check](#replaying-more-than-one-data-system). The screen does not identify the other row, order, preferred network, exact RAT masks or service options.
 
 | Result | Evidence |
 |---|---|
@@ -1184,7 +1184,7 @@ This rules out treating a successful stock Add as process-local. A future live d
 
 ### Probe 0.31 on the RM-892
 
-**Both temporary IPv4 `ims` profiles coexisted.** The [0.31 app](https://github.com/marsCatXdu/lumia_stuff/tree/b17c09162c4264d431f1fd0106623c0442b5a855/volte/probe) reported Exit 0. The [paired regression](probe/tests/test_paired.py) reproduces the result with invented indices and contents.
+**Both temporary IPv4 `ims` profiles coexisted.** The [0.31 app](probe) reported Exit 0. The [paired regression](probe/tests/test_paired.py) reproduces the result with invented indices and contents.
 
 | Handset result | What passed |
 |---|---|
@@ -1228,7 +1228,7 @@ The [ARM app tests](probe/tests/test_host_path.py) include the original QMI clie
 
 ### Probe 0.32 on the RM-892
 
-**Windows can bind a UDP socket to the ordinary LTE address.** The [0.32 handset test](https://github.com/marsCatXdu/lumia_stuff/tree/c5d678b9c41e3c8e22dca13866fafcc33ddde40f/volte/probe) exited with code 2. It made no secondary connection attempt.
+**Windows can bind a UDP socket to the ordinary LTE address.** The [0.32 handset test](probe) exited with code 2. It made no secondary connection attempt.
 
 | Handset result | Evidence |
 |---|---|
@@ -1253,13 +1253,13 @@ This is a precise match to the device error and a plausible explanation. The pri
 1. Query [GetIpInterfaceTable](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getipinterfacetable) for IPv4. Match the P1 layer and its three idle counterparts by both LUID and index. Reject duplicate or conflicting matches. Count [Connected](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_ipinterface_row) rows and check that only P1 is connected. Track whether the first eligible idle counterpart has its own IPv4 row. The IP tables are sequential snapshots. An incomplete extra table leaves the earlier P1 and stack evidence available for the independent socket checks.
 2. On two fresh IPv4 UDP sockets request an interface index in network byte order and read it back. Bind port zero, then read the option again without changing it. The primary control requests the P1 address and verifies it with `getsockname`. The idle test uses a wildcard bind because no secondary address is available. A failed setter leaves the local bind as a separate control and suppresses that socket's post-bind reading.
 3. Bind a third socket to the wildcard address with port zero first. Set and read P1, the idle candidate, then P1 again. This controls for a fixed or stale getter. For a pass each read must match its target under one consistent byte order. The first two sockets must also match after binding. A pre-bind zero or getter failure alone cannot rule out later validation. Each socket closes before the next opens.
-4. Distinguish a missing interface row from a failed option. Use the [screen legend](probe/README.md#reading-the-result) to separate Winsock open, set and get errors, length, zero, byte order and a different index. The [IP Helper replay](probe/tests/test_ip_interface.py) checks the allocator calculation at 0xD9C0, row placement at 0xD9F6 and converter at 0x4DC4 in the pinned RM-892 DLL. It verifies the 168-byte stride, 8-byte header and connected flag at +156 using invented state and a simulated index lookup, then passes those rows to the ARM app with the stock QMI client and simulated Winsock.
+4. Distinguish a missing interface row from a failed option. Use the [screen legend](probe/README.md#read-the-screen) to separate Winsock open, set and get errors, length, zero, byte order and a different index. The [IP Helper replay](probe/tests/test_ip_interface.py) checks the allocator calculation at 0xD9C0, row placement at 0xD9F6 and converter at 0x4DC4 in the pinned RM-892 DLL. It verifies the 168-byte stride, 8-byte header and connected flag at +156 using invented state and a simulated index lookup, then passes those rows to the ARM app with the stock QMI client and simulated Winsock.
 
 **Decision point.** If the bound P1 / idle / P1 control works and the IPv4 row exists, local interface selection becomes a candidate for a Windows-owned secondary session. That still requires a distinct address and a reversible acquisition path. If P1 succeeds but idle fails, the next meaningful comparison requires an interface brought up by Windows. If P1 itself cannot be selected, investigate source-address binding as the control. None of the outcomes maps an idle interface to a modem channel, establishes packet delivery, discovers an IMS proxy or proves voice support.
 
 ### Probe 0.33 on the RM-892
 
-**Windows retained the selected interface before and after binding.** The [0.33 handset build](https://github.com/marsCatXdu/lumia_stuff/tree/3675c586d6c3ed9ea4da1381f7837182cc786faf/volte/probe) returned Exit 0. The host-order case in the [ARM regression](probe/tests/test_socket_order.py) reproduces the screen with synthetic tables.
+**Windows retained the selected interface before and after binding.** The [0.33 handset build](probe) returned Exit 0. The host-order case in the [ARM regression](probe/tests/test_socket_order.py) reproduces the screen with synthetic tables.
 
 | Observed | Interpretation |
 |---|---|
@@ -1289,7 +1289,7 @@ The getter format explains how 0.32 could report E13 twice despite functional se
 
 ### Probe 0.34 on the RM-892
 
-**Windows denied the configuration add before any acquisition.** The [0.34 handset build](https://github.com/marsCatXdu/lumia_stuff/tree/a5f29c136d33aa6843e930e8f27dad46ea8ff98b/volte/probe) returned Exit 2. The [factory message table](probe/tests/test_mapping.py) maps 13029 to `CMRE_ACCESS_DENIED`. The [ARM regression](probe/tests/test_managed.py) reconstructs every line with a simulated denial.
+**Windows denied the configuration add before any acquisition.** The [0.34 handset build](probe) returned Exit 2. The [factory message table](probe/tests/test_mapping.py) maps 13029 to `CMRE_ACCESS_DENIED`. The [ARM regression](probe/tests/test_managed.py) reconstructs every line with a simulated denial.
 
 | Screen | Interpretation |
 |---|---|
@@ -1321,7 +1321,7 @@ The [wire definitions](https://github.com/os-vector/wire-os/blob/f849be949e16467
 
 ### Probe 0.35 on the RM-892
 
-**The stock Phone app reached origination. The second handset never rang.** The user ended the attempt after roughly ten seconds. The [0.35 observer](https://github.com/marsCatXdu/lumia_stuff/tree/fe7eca335b15f869b336dadc043ee8287ed991ca/volte/probe) returned Exit 3. The [ARM regression](probe/tests/test_call_watch.py) recreates the screen using one possible synthetic timeline.
+**The stock Phone app reached origination. The second handset never rang.** The user ended the attempt after roughly ten seconds. The [0.35 observer](probe) returned Exit 3. The [ARM regression](probe/tests/test_call_watch.py) recreates the screen using one possible synthetic timeline.
 
 | Observed | Interpretation |
 |---|---|
@@ -1356,7 +1356,7 @@ The [ARM tests](probe/tests/test_destinations.py) use synthetic contacts. They c
 
 ### Probe 0.37 on the RM-892
 
-**The app closed after contact selection, before the confirmation dialog.** There is no exception record. A cancellation, an empty result or a failure to present the next dialog can also look like an abrupt exit. The [0.37 implementation](https://github.com/marsCatXdu/lumia_stuff/tree/adf5402036c1f6797d5c43033f2978b6678a13a4/volte/probe/src) only starts its worker after confirmation and presentation of End. The serving-network check is downstream of that point. This run gives no evidence of a rejected dial or IMS failure.
+**The app closed after contact selection, before the confirmation dialog.** There is no exception record. A cancellation, an empty result or a failure to present the next dialog can also look like an abrupt exit. The [0.37 implementation](probe/src) only starts its worker after confirmation and presentation of End. The serving-network check is downstream of that point. This run gives no evidence of a rejected dial or IMS failure.
 
 ### Probe 0.38 design
 
@@ -1370,7 +1370,7 @@ The [0.38 tests](probe/tests/test_roaming.py) run the ARM UI with synthetic taps
 
 ### Probe 0.38 on the RM-892
 
-The keypad worked. The user saw the stock calling screen and the attempt ended on its own. The receiving handset did not ring. No probe result was visible. The [0.38 worker](https://github.com/marsCatXdu/lumia_stuff/blob/0388b86d2e46784d13735073bc36a4051368e4a7/volte/probe/src/lte_trial.c) could issue End after about 15 seconds or following dismissal of the End dialog. Modem or network clearing was also possible. Seeing the stock UI alone cannot establish the selected call type, alerting, IMS registration, or who cleared the call. No reason code was reported.
+The keypad worked. The user saw the stock calling screen and the attempt ended on its own. The receiving handset did not ring. No probe result was visible. The [0.38 worker](probe/src/lte_trial.c) could issue End after about 15 seconds or following dismissal of the End dialog. Modem or network clearing was also possible. Seeing the stock UI alone cannot establish the selected call type, alerting, IMS registration, or who cleared the call. No reason code was reported.
 
 Opening the retained 0.38 report in 0.39 later recovered `Dial accepted`, `Requested 1`, `Exit 3`, `Idle 1` and `Check 0`. This confirms modem acknowledgement and no observed IP voice conversation on LTE. The 0.38 file lacks the stop source, timing and end reason. The timer result below belongs only to the new 0.39 call.
 
@@ -1428,7 +1428,7 @@ The [ARM tests](probe/tests/test_ims_registration.py) intercept all I/O. They co
 
 ### Probe 0.40 on the RM-892
 
-**The registration command was never sent.** The [0.40 worker](https://github.com/marsCatXdu/lumia_stuff/blob/9041d85542b86c32e6f3288db19f77239311c619/volte/probe/src/ims_registration.c) stopped at the original-value check. The [screen replay](probe/tests/test_ims_registration.py) recreates all nine lines with simulated replies through both the test client and the factory 925 client. These are compatible fixtures. The phone did not supply a packet capture.
+**The registration command was never sent.** The [0.40 worker](probe/src/ims_registration.c) stopped at the original-value check. The [screen replay](probe/tests/test_ims_registration.py) recreates all nine lines with simulated replies through both the test client and the factory 925 client. These are compatible fixtures. The phone did not supply a packet capture.
 
 | Evidence | Interpretation |
 |---|---|

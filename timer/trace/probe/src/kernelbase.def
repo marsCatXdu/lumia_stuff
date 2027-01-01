@@ -1,0 +1,21 @@
+LIBRARY KERNELBASE.dll
+EXPORTS
+ExitProcess
+OutputDebugStringA
+RegCloseKey
+RegOpenKeyExW
+RegQueryValueExW
+Sleep
+GetSystemDirectoryW
+GetModuleHandleW
+GetProcAddress
+GetLocalTime
+GetSystemTime
+GetTickCount
+CreateFileW
+SetFilePointer
+ReadFile
+WriteFile
+CloseHandle
+GetFileSize
+GetLastError

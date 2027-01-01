@@ -1,0 +1,7 @@
+LIBRARY COMBASE.dll
+EXPORTS
+RoGetActivationFactory
+RoInitialize
+RoUninitialize
+WindowsCreateString
+WindowsDeleteString

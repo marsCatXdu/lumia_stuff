@@ -10,22 +10,22 @@ Project history for the Nokia Lumia 925 RM-892, probes 0.1 through 0.41
 
 We wanted to keep a Snapdragon S4 Lumia usable for calls on LTE while retaining its original hardware and Windows Phone 8.1. A [Lumia 1520 project][lumia-1520-project] had combined Windows 10 Mobile with Xiaomi Mi 4 components. We investigated whether the same approach could work on the older 920, 925 and 1020. The hands-on tests used one 925 running OS build 8.10.12393.890.
 
-We had a useful comparison. The owner had made a VoLTE call with the same SIM in another handset while roaming on the same network. That made a general restriction on the SIM or roaming less likely. The carrier could still treat the 925 differently.
+A control call succeeded with the same SIM and network on a different handset. Device-specific carrier eligibility remains unresolved.
 
 ## What the evidence established
 
 | Question | Strongest observation on the 925 |
 | --- | --- |
-| Did cellular data work? | Yes. A fresh page loaded with Wi-Fi off after the prepaid SIM was topped up. |
+| Did cellular data work? | Yes. A fresh page loaded with Wi-Fi off. |
 | Could it open a second data connection? | Yes. The modem reported a distinct IPv4 address for the “ims” profile. We found no matching address on the Windows interfaces we could see. |
 | Did IMS register? | Unknown. Both the registration and voice-service queries returned internal errors. |
 | Did a call connect? | No conversation or alerting was observed. The receiving handset did not ring. |
 
 ## Where we stopped
 
-**0.40 was the last reported handset run.** It stopped before changing IMS test mode. We delivered 0.41 with an optional registration request, then closed the project at the owner’s request. We have no handset result for 0.41.
+**0.40 was the last reported handset run.** It stopped before changing IMS test mode. We delivered 0.41 with an optional registration request, then closed the project. We have no handset result for 0.41.
 
-This history draws on handset screens, the owner’s observations and the [project record][project-record]. We omitted phone numbers, subscriber identifiers and carrier names.
+This history draws on handset screens, test observations and the [project record][project-record]. We omitted phone numbers, subscriber identifiers and carrier names.
 
 ## Finding the active LTE connection
 
@@ -41,7 +41,7 @@ We built Lumia QMI Probe to compare what the modem reported through the Qualcomm
 
 **0.1–0.6.** The [early probes][l44-l85] showed LTE attachment and an IMS voice support flag of 1. The reported voice domain was 3 (3GPP). The modem returned Q3, an internal error, when asked for IMS registration. The [event subscriptions][l170-l187] also failed, leaving us without a status update.
 
-At first the prepaid SIM had run out of credit. After a top-up, the owner verified [working mobile data in 0.4][l108-l122] with Wi-Fi off. The data client still said “disconnected.” We needed to find which connection that client was actually observing.
+A control test established [working mobile data in 0.4][l108-l122] with Wi-Fi off. The data client still said “disconnected.” We needed to find which connection that client was actually observing.
 
 ### Separating service names from working services
 
@@ -83,19 +83,19 @@ In [0.27][l1006-l1018] and [0.28][l1060-l1072], we watched each connection for 4
 
 *Probes 0.35–0.39*
 
-We wanted to know whether the phone could place a call even if the status queries failed. We compared a normal call in the Windows Phone dialer with manually confirmed requests sent directly to the modem. The owner controlled the receiving handset.
+We wanted to know whether the phone could place a call even if the status queries failed. We compared a normal call in the Windows Phone dialer with manually confirmed requests sent directly to the modem. Both call endpoints were under test control.
 
 ### From the stock dialer to the keypad
 
-**0.35.** The [ordinary call][l1322-l1335] reached outgoing setup. The second phone stayed silent. The owner ended the call after about ten seconds. A 31.4-second gap between polls made the trace incomplete. The observer also received three valid call events.
+**0.35.** The [ordinary call][l1322-l1335] reached outgoing setup. The second phone stayed silent. The test operator ended the call after about ten seconds. A 31.4-second gap between polls made the trace incomplete. The observer also received three valid call events.
 
 **0.36–0.37.** In an [offline driver comparison][l545-l569], the 925 left service selection to the modem. The 1520’s IMS example explicitly selected LTE. We built a one-call test, removed an initial Singapore-only destination restriction, then encountered an app exit after contact selection. We never captured its cause.
 
-**0.38.** A [local keypad][l1361-l1376] removed the need to switch apps and allowed international numbers while roaming. The owner saw the standard call screen, then the attempt ended without ringing. Version 0.39 recovered the saved 0.38 report. The modem had accepted the request, but that log lacked the timing and end reason.
+**0.38.** A [local keypad][l1361-l1376] removed the need to switch apps and allowed international numbers. The test showed the standard call screen, then the attempt ended without ringing. Version 0.39 recovered the saved 0.38 report. The modem had accepted the request, but that log lacked the timing and end reason.
 
 ### 0.39 identified what ended the call
 
-The detailed report was initially labeled 0.38. The owner confirmed it came from a fresh [0.39 attempt][l1389-l1405]. This time the request explicitly selected IP voice. The longest polling gap fell to 296 ms.
+The detailed report was initially labeled 0.38. Follow-up confirmed it came from a fresh [0.39 attempt][l1389-l1405]. This time the request explicitly selected IP voice. The longest polling gap fell to 296 ms.
 
 | Reported field | What it established |
 | --- | --- |
@@ -117,7 +117,7 @@ The 925 and 1520 drivers could both encode a control for IMS test mode. The [reg
 | Last reported screen | Interpretation |
 | --- | --- |
 | Gate mode unknown | The app required a known starting value before offering a change. That condition failed. |
-| Test Q3/F, R0 | The direct read failed. Windows also reported failure. R0 indicated home service in that sample despite the owner’s report of roaming. |
+| Test Q3/F, R0 | The direct read failed. Windows also reported failure. The modem returned R0. This field alone cannot establish the billing state. |
 | IMSA Q3/Q3 | The IMS application service supplied neither a registration state nor a voice-service result. |
 | Domain 3, IMS 1 | The 3GPP voice domain and IMS support flag matched the early readings. Neither proves registration. |
 | No set, Rel 5/5, Exit 1 | The app sent no settings change and released all five direct clients. |
@@ -128,39 +128,39 @@ The [driver replay][l1429-l1443] showed that Windows used the same error for two
 
 ### 0.41 was delivered without a reported handset result
 
-With the owner’s approval, we added [Try once][l1445-l1464] behind a separate warning. It offered one request to turn off test mode if the 0.40 results repeated. The change could persist and affect calls or SMS. The app would save an attempt record and block retries. Check remained read-only. **Whether the modem would accept the request remains unknown.**
+We added [Try once][l1445-l1464] behind a separate warning. It offered one request to turn off test mode if the 0.40 results repeated. The change could persist and affect calls or SMS. The app would save an attempt record and block retries. Check remained read-only. **Whether the modem would accept the request remains unknown.**
 
-The [final source revision][final-source-revision] passed 488 offline tests across 70 modules, including [registration tests][registration-tests] with simulated replies. The [technical log][technical-log] records the individual trials.
+The [archived probe source][final-source-revision] passed 488 offline tests across 70 modules, including [registration tests][registration-tests] with simulated replies. The [technical log][technical-log] records the individual trials.
 
 **Archived package** `LumiaQmiProbe-0.41-WP81-ARM.zip`
 
 [lumia-1520-project]: https://github.com/mdl0412/Lumia1520-RM937-Win10M-VoLTE/tree/a6d608d847d96923209e38cdc7dcf0b27458690e
-[project-record]: https://github.com/marsCatXdu/lumia_stuff/tree/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte
-[l1472-l1491]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1472-L1491
-[l5-l29]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L5-L29
-[l44-l85]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L44-L85
-[l170-l187]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L170-L187
-[l108-l122]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L108-L122
-[l211-l224]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L211-L224
-[l381-l392]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L381-L392
-[l434-l464]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L434-L464
-[l533-l543]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L533-L543
-[l650-l661]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L650-L661
-[l827-l840]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L827-L840
-[l863-l876]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L863-L876
-[l906-l1071]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L906-L1071
-[l1006-l1018]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1006-L1018
-[l1060-l1072]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1060-L1072
-[l1185-l1196]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1185-L1196
-[l1229-l1271]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1229-L1271
-[l1290-l1301]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1290-L1301
-[l1322-l1335]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1322-L1335
-[l545-l569]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L545-L569
-[l1361-l1376]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1361-L1376
-[l1389-l1405]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1389-L1405
-[l1407-l1427]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1407-L1427
-[l1429-l1443]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1429-L1443
-[l1445-l1464]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md#L1445-L1464
-[final-source-revision]: https://github.com/marsCatXdu/lumia_stuff/commit/3eea524017d5f1da7a7661d643acfc97b9e3dff3
-[registration-tests]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/probe/tests/test_ims_registration.py
-[technical-log]: https://github.com/marsCatXdu/lumia_stuff/blob/3eea524017d5f1da7a7661d643acfc97b9e3dff3/volte/analysis.md
+[project-record]: analysis.md
+[l1472-l1491]: analysis.md#factory-image-record
+[l5-l29]: analysis.md#the-experiment
+[l44-l85]: analysis.md#rm-892-handset-results
+[l170-l187]: analysis.md#probe-06-event-experiment
+[l108-l122]: analysis.md#probe-04-with-working-mobile-data
+[l211-l224]: analysis.md#probe-07-on-the-rm-892
+[l381-l392]: analysis.md#probe-011-on-the-rm-892
+[l434-l464]: analysis.md#can-the-factory-radio-driver-handle-the-voice-switch
+[l533-l543]: analysis.md#probe-015-on-the-rm-892
+[l650-l661]: analysis.md#probe-018-on-the-rm-892
+[l827-l840]: analysis.md#probe-022-on-the-rm-892
+[l863-l876]: analysis.md#probe-023-on-the-rm-892
+[l906-l1071]: analysis.md#probe-024-on-the-rm-892
+[l1006-l1018]: analysis.md#probe-027-on-the-rm-892
+[l1060-l1072]: analysis.md#probe-028-on-the-rm-892
+[l1185-l1196]: analysis.md#probe-031-on-the-rm-892
+[l1229-l1271]: analysis.md#probe-032-on-the-rm-892
+[l1290-l1301]: analysis.md#probe-034-on-the-rm-892
+[l1322-l1335]: analysis.md#probe-035-on-the-rm-892
+[l545-l569]: analysis.md#outgoing-voice-from-windows-to-qmi
+[l1361-l1376]: analysis.md#probe-038-design
+[l1389-l1405]: analysis.md#probe-039-on-the-rm-892
+[l1407-l1427]: analysis.md#probe-040-design
+[l1429-l1443]: analysis.md#probe-040-on-the-rm-892
+[l1445-l1464]: analysis.md#probe-041-design
+[final-source-revision]: probe
+[registration-tests]: probe/tests/test_ims_registration.py
+[technical-log]: analysis.md

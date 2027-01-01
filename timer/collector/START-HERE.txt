@@ -1,0 +1,74 @@
+Pocket Inbox 0.3.17 for a second phone
+Lumia 1020  |  Windows Phone 8.1  |  reported OS 8.10.12393.890
+
+Extract the ZIP on a Windows PC. Open LumiaSetup.exe. This is an unsigned
+project build. Only USB installation needs the WP 8.1 SDK. The tool does
+not patch Windows, write the phone's registry or upload files.
+
+1   Save the original timer files for local comparison
+
+    Make a backup first. With MainOS accessible as a drive, click Create
+    DLL ZIP and select TimeBrokerServer.dll in the phone's Windows\System32.
+    Save the ZIP on your PC. If the phone shows only as a portable device,
+    first copy these files to one PC folder and select the broker there.
+
+    Windows.ApplicationModel.Background.TimeBroker.dll
+    TimeBrokerServer.dll
+    PSMSRV.dll
+
+    The collector reads just these names, checks for ARM32 DLLs and adds
+    report.txt with sizes and SHA-256 comparisons against the 925 archive.
+    PSMSRV.dll is a comparison sample. If absent, the report records that.
+    The OS number is a field note, not a measurement. Unmatched files can be normal on another OS build.
+
+    Keep the generated Lumia1020-Timers.zip private and outside Git.
+    You can also ZIP the three original files yourself. Keep the originals.
+    Do not replace files with the 925 versions or change PolicyPeriod yet.
+
+2   Optional read-only check
+
+    Safely disconnect the mounted phone, boot it normally and unlock it.
+    Connect only the 1020 by USB. Click Install check, then open Lumia Timer
+    Check on the phone. Record the result privately. You can also deploy
+    LumiaTimerCheck.appx with the Windows Phone 8.1 SDK.
+
+    This separate app reads the system policy in milliseconds. A missing
+    value or an access error is inconclusive. The file labels use sizes
+    and CRC32 and are only hints. A question mark means a different size
+    or an unavailable file. The 1 and 15 minute checks only construct
+    TimeTrigger objects. No task is registered. Even two accepted results
+    cannot prove a one-minute screen-off schedule.
+
+3   Install Pocket Inbox on the new phone
+
+    Keep the 925 disconnected. Keep your existing Android app, VPS and
+    pairing. You can do this step before the timer investigation if you
+    want to try manual sync.
+
+    Choose profile > your existing ready\relay.txt. You may also put the
+    original relay.txt next to LumiaSetup.exe. Click Save phone files.
+    A new PC folder opens with LumiaRoot.cer and your personalized APPX.
+    The files in Source are for rebuilding. Do not deploy its blank template.
+
+    Check the relay address and compare the full SHA-256 fingerprint with
+    your original trusted relay root. You can run this in the original
+    known-good certificate folder on the PC.
+
+        certutil -hashfile LumiaRoot.cer SHA256
+
+    Installing a root changes system trust on the phone. If the 1020 needs
+    this root, transfer the verified .cer over USB and open it on the 1020.
+    Stop if you cannot verify the root. Do not install it on the PC.
+
+    Click Install Pocket Inbox only for a fresh installation. Alternatively
+    deploy the personalized APPX using the WP 8.1 SDK. Use the normal
+    updater for an existing inbox. This tool never calls uninstall.
+
+    Open Pocket Inbox, enter the SAME private w/ code as on the 925, allow
+    background access if prompted, and try sync. Keep the code, relay files
+    and personalized APPX private. The phones read the same relay stream and
+    keep their own inbox state. A first sync may retrieve retained entries.
+
+    A timer error can occur on the original OS. Use a new Android sample
+    and manual sync to check pairing separately. The one-minute screen-off
+    schedule on this build still needs investigation and device verification.

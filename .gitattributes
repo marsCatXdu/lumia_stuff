@@ -3,3 +3,9 @@
 *.md text eol=lf
 *.json text eol=lf
 *.csv text eol=lf
+
+*.dat binary
+*.ico binary
+*.png binary
+*.sh text eol=lf
+*.cmd text eol=crlf

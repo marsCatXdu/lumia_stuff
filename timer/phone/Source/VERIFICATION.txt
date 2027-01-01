@@ -1,0 +1,83 @@
+LUMIA 1020    /    TIMER VERIFICATION
+1 January 2027
+
+Inputs and scope
+
+The exported ARM32 components all report file version 6.3.9651.0
+(winbluephone_rtm.140521-1530). The two original timer DLLs compare byte
+for byte with the archived Lumia 925 backup. PSMSRV.dll compares byte for
+byte with the 925 phone snapshot. No registry hive was supplied.
+
+After local generation, Restore contains only the two original files from the Lumia 1020 export.
+Install starts from those same files and changes 19 byte positions in all.
+The outputs compare byte for byte with the 925 phone snapshot. The separate
+wake experiment in the development folder was excluded. No changes were
+made to PSMSRV.dll, quotas, wake flags or the Pocket Inbox app template.
+
+File offsets, in hex
+
+  Windows.ApplicationModel.Background.TimeBroker.dll
+    1E4E 1F8E                      15 to 1
+    1E94 1FD4                      600000000 to 300000000, little-endian u32
+    8 changed bytes
+
+  TimeBrokerServer.dll
+    C59A C5BA C640 13C6E 13C76     15 to 1
+    C64C 13D48                     600000000 to 300000000, little-endian u32
+    11 changed bytes
+
+The 13C6E byte is inside the 32-bit Thumb instruction at 13C6C.
+Each u32 replacement changes three bytes. Both PE header checksums retain
+their original values, just as on the 925. They no longer describe the
+edited contents. The kit verifies exact file bytes by SHA-256. No new
+system signature was created. A matching file cannot establish bootability.
+
+What the times mean
+
+The changes lower the minimum count from 15 to 1 and make each count 30
+seconds on the affected paths. The goal is to reproduce the tested 925
+pair. A smaller change might work but has less device evidence. Other apps
+using the same paths may become eligible more frequently too.
+
+Pocket Inbox 0.3.17 requests TimeTrigger(1, false). Its UI reports the
+request in minutes. Under this pair one count means 30-second eligibility.
+PolicyPeriod is a separate system-wide setting in milliseconds. The phone's
+positive policy inputs in the replay were limited to 60000 through 1800000.
+The timer apps read this phone key and value
+
+  HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\BackgroundModel\Policy
+  PolicyPeriod    REG_DWORD
+
+Offline evidence
+
+  * The ARM constructor was checked for counts 0 through 31 against the
+    original and patched DLLs. The lowest accepted counts were 15 and 1.
+    The compiled Timer Check app read the expected file labels and called
+    the emulated constructor with counts 1 and 15.
+  * With synthetic time, mocked system calls and an eligible package, the
+    broker signalled 60 times for 60 queue visits spaced exactly 60 seconds
+    apart. With the first visit at 59.3 seconds and spacing of 60.8 seconds,
+    it signalled 61 times for 60 visits. These visits were supplied as inputs.
+    A signal is a service request. Activation, sleep and network conditions
+    on the 1020 remain untested.
+  * The ARM Check and Trial tests used simulated WinRT and registry calls,
+    including cancelled, denied and failed operations. PC tests covered the
+    original, patched and mixed pairs, altered, missing and truncated files,
+    kit corruption, profile export, APPX block maps and deployment arguments.
+    USB deployment used a test substitute for the SDK. No phone was attached.
+
+Rebuild
+
+Source\desktop\Build.cmd builds the desktop tool on Windows with the .NET
+Framework C# 5 compiler and .NET 4.5 or later. The attached executable was
+built with Mono C# and .NET 4.5 reference assemblies. The tool embeds the
+two diagnostic packages from Tools and the unchanged 0.3.17 template.
+The desktop test harness is in Source\tests. Compile with the same sources
+and embedded resources, target exe and main PocketInboxUpdater.Smoke.
+Pass a disposable relay profile, original Lumia1020-Timers.zip, scratch
+folder and extracted kit folder. Omit the optional fifth argument except
+with a simulated SDK. Do not point the test at a real phone.
+
+The independent apps in Tools are the existing Lumia Timer Check 1.0 and
+Lumia Timer Trial 0.2 builds. Their source and tests are included under
+Source\Check and Source\Trial. Use the prebuilt packages for deployment.

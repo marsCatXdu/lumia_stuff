@@ -1,0 +1,310 @@
+/*! Copyright (c) Microsoft Open Technologies, Inc. All rights reserved. Apache License 2.0. WinJS 3.0.1 phone modules, selectively bundled and minified for Pocket Inbox. See WinJS-LICENSE.txt. */
+/* Selected WinJS Pivot and ToggleSwitch layout rules. */
+.win-pivot {
+  display: -ms-flexbox;
+  display: -webkit-flex;
+  display: flex;
+  -ms-flex-direction: column;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -ms-flex-wrap: none;
+  -webkit-flex-wrap: nowrap;
+  flex-wrap: nowrap;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  -ms-scroll-limit-x-max: 0px;
+}
+.win-pivot .win-pivot-navbutton {
+  transition: opacity linear 167ms;
+  -webkit-transition: opacity linear 167ms;
+  position: absolute;
+  width: 18px;
+  height: 40px;
+  margin-top: 30px;
+  padding: 0px;
+  top: 0px;
+  min-width: 0px;
+  border-width: 0px;
+  cursor: pointer;
+  opacity: 0;
+  font-family: "Segoe UI Symbol", "Symbols";
+  font-size: 16pt;
+}
+.win-pivot .win-pivot-headers.win-pivot-shownavbuttons .win-pivot-navbutton {
+  opacity: 1;
+}
+.win-pivot .win-pivot-headers .win-pivot-navbutton-prev:before {
+  content: "\E0E2";
+}
+.win-pivot .win-pivot-headers .win-pivot-navbutton-next:before {
+  content: "\E0E3";
+}
+.win-pivot .win-pivot-title {
+  -ms-flex: 0 0 auto;
+  -webkit-flex: 0 0 auto;
+  flex: 0 0 auto;
+  font-size: 14pt;
+  font-weight: 600;
+  white-space: nowrap;
+  margin: 12px 0 -8px 18px;
+}
+.win-pivot .win-pivot-title:lang(ar),
+.win-pivot .win-pivot-title:lang(dv),
+.win-pivot .win-pivot-title:lang(fa),
+.win-pivot .win-pivot-title:lang(he),
+.win-pivot .win-pivot-title:lang(ku-Arab),
+.win-pivot .win-pivot-title:lang(pa-Arab),
+.win-pivot .win-pivot-title:lang(prs),
+.win-pivot .win-pivot-title:lang(ps),
+.win-pivot .win-pivot-title:lang(sd-Arab),
+.win-pivot .win-pivot-title:lang(syr),
+.win-pivot .win-pivot-title:lang(ug),
+.win-pivot .win-pivot-title:lang(ur),
+.win-pivot .win-pivot-title:lang(qps-plocm) {
+  margin: 12px 18px -8px 0;
+}
+.win-pivot > .win-pivot-item {
+  /*
+        Hide the pivot items defined declaratively until we reparent them to ensure correct
+        measuring and to avoid showing unprocessed content in the wrong location.
+        */
+  display: none;
+}
+.win-pivot .win-pivot-headers {
+  -ms-flex: 0 0 auto;
+  -webkit-flex: 0 0 auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  position: relative;
+  overflow-y: visible;
+  height: 72px;
+  touch-action: none;
+  -ms-touch-action: none;
+}
+.win-pivot .win-pivot-header {
+  display: inline-block;
+  text-overflow: ellipsis;
+  transition: opacity linear 167ms;
+  -webkit-transition: opacity linear 167ms;
+  overflow: hidden;
+}
+.win-pivot button.win-pivot-header,
+.win-pivot button.win-pivot-header:hover:active {
+  background-color: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0px 9px;
+  letter-spacing: 0px;
+  min-height: 0;
+  min-width: 0;
+  font-size: 45pt;
+  font-weight: 400;
+}
+.win-pivot button.win-pivot-header.win-keyboard:focus {
+  outline-style: dotted;
+  outline-width: 1px;
+}
+.win-pivot.win-pivot-locked .win-pivot-header {
+  opacity: 0;
+  visibility: hidden;
+}
+.win-pivot .win-pivot-header.win-pivot-header-selected,
+.win-pivot.win-pivot-locked .win-pivot-header.win-pivot-header-selected {
+  opacity: 1.0;
+  visibility: inherit;
+}
+.win-pivot .win-pivot-viewport {
+  /* Overlap the headers but not the title */
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -ms-scroll-snap-type: mandatory;
+  -ms-scroll-snap-points-x: snapInterval(0%, 100%);
+  -ms-overflow-style: none;
+  /* The following 3 styles take advantage of a Trident bug to make the viewport pannable on the header track. The viewport is extended over the
+            header track space, and position: relative allows interacting with it as if the viewport was drawn over the header track.
+        */
+  position: relative;
+  padding-top: 72px;
+  margin-top: -72px;
+}
+.win-pivot.win-pivot-mouse .win-pivot-viewport {
+  padding-top: 0px;
+  margin-top: 0px;
+}
+.win-pivot.win-pivot-locked .win-pivot-viewport {
+  overflow: hidden;
+}
+.win-pivot .win-pivot-surface {
+  /* 49 before, 1 current, 50 after */
+  width: 10000%;
+  height: 100%;
+  position: relative;
+}
+html.win-hoverable .win-pivot button.win-pivot-header:hover {
+  background-color: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0px 9px;
+  letter-spacing: 0px;
+  min-height: 0;
+  min-width: 0;
+  font-size: 45pt;
+  font-weight: 400;
+}
+/*
+    PivotItem
+*/
+.win-pivot-item {
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  /* Since the surface is 100x in width, 1% here means the size of the viewport. */
+  width: 1%;
+}
+.win-pivot-item .win-pivot-item-content {
+  height: 100%;
+  overflow-y: auto;
+  -ms-overflow-style: -ms-autohiding-scrollbar;
+  padding: 0px 19px;
+  width: calc(100% - 28px);
+}
+/*
+    Modified styles for when the Pivot is in nosnap mode
+*/
+.win-pivot.win-pivot-nosnap .win-pivot-viewport {
+  padding-top: 0px;
+  margin-top: 0px;
+  overflow: hidden;
+}
+.win-pivot.win-pivot-nosnap .win-pivot-surface {
+  width: 100%;
+  position: static;
+}
+.win-pivot.win-pivot-nosnap .win-pivot-item {
+  width: 100%;
+}
+.win-pivot .win-pivot-header {
+  opacity: 0.4;
+}
+.win-pivot button.win-pivot-header,
+.win-pivot button.win-pivot-header:focus,
+.win-pivot button.win-pivot-header.win-pivot-header:hover:active {
+  color: white;
+}
+.win-pivot .win-pivot-navbutton {
+  background-color: rgba(213, 213, 213, 0.298);
+  color: rgba(255, 255, 255, 0.6);
+}
+.win-pivot .win-pivot-navbutton.win-pivot-navbutton:hover:active {
+  background-color: rgba(191, 191, 191, 0.749);
+  color: black;
+}
+.win-toggleswitch {
+  outline: 0;
+}
+.win-toggleswitch .win-toggleswitch-header {
+  max-width: 470px;
+  font-size: 12pt;
+  width: 22em;
+  margin-bottom: 7px;
+  margin-top: 10px;
+  font-weight: 300;
+}
+.win-toggleswitch .win-toggleswitch-values {
+  display: inline-block;
+  vertical-align: top;
+}
+.win-toggleswitch .win-toggleswitch-value {
+  min-width: 65px;
+  margin-right: 20px;
+  height: 19px;
+  line-height: 19px;
+  vertical-align: top;
+  font-weight: 600;
+}
+.win-toggleswitch .win-toggleswitch-description {
+  font-size: 12pt;
+  width: 22em;
+  margin-top: 28px;
+  display: none;
+}
+.win-toggleswitch .win-toggleswitch-clickregion {
+  display: inline-block;
+  touch-action: none;
+  -ms-user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+}
+.win-toggleswitch .win-toggleswitch-track {
+  position: relative;
+  display: inline-block;
+  width: 50px;
+  height: 19px;
+  border-style: solid;
+  border-width: 2px;
+  box-sizing: border-box;
+}
+.win-toggleswitch .win-toggleswitch-fill {
+  position: absolute;
+  top: 1px;
+  display: inline-block;
+  height: 13px;
+  box-sizing: border-box;
+  -webkit-transition: width 0.1s;
+  transition: width 0.1s;
+}
+.win-toggleswitch .win-toggleswitch-fill-lower {
+  left: 1px;
+}
+.win-toggleswitch .win-toggleswitch-fill-upper {
+  right: 1px;
+}
+.win-toggleswitch .win-toggleswitch-thumb {
+  position: absolute;
+  top: 0;
+  margin-top: -2px;
+  margin-left: -2px;
+  display: inline-block;
+  width: 12px;
+  height: 19px;
+  -webkit-transition: left 0.1s;
+  transition: left 0.1s;
+}
+.win-toggleswitch:focus .win-toggleswitch-track {
+  outline-width: 1px;
+  outline-style: dotted;
+}
+.win-toggleswitch.win-toggleswitch-dragging .win-toggleswitch-fill,
+.win-toggleswitch.win-toggleswitch-dragging .win-toggleswitch-thumb {
+  -webkit-transition: none;
+  transition: none;
+}
+.win-toggleswitch.win-toggleswitch-off .win-toggleswitch-value-on {
+  height: 0;
+  visibility: hidden;
+}
+.win-toggleswitch.win-toggleswitch-on .win-toggleswitch-value-off {
+  height: 0;
+  visibility: hidden;
+}
+.win-toggleswitch.win-toggleswitch-on .win-toggleswitch-fill-lower {
+  width: 35px;
+}
+.win-toggleswitch.win-toggleswitch-on .win-toggleswitch-fill-upper {
+  width: 0;
+}
+.win-toggleswitch.win-toggleswitch-on .win-toggleswitch-thumb {
+  left: 38px;
+}
+.win-toggleswitch.win-toggleswitch-off .win-toggleswitch-fill-lower {
+  width: 0;
+}
+.win-toggleswitch.win-toggleswitch-off .win-toggleswitch-fill-upper {
+  width: 35px;
+}
+.win-toggleswitch.win-toggleswitch-off .win-toggleswitch-thumb {
+  left: 0;
+}

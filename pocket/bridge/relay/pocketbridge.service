@@ -1,0 +1,32 @@
+[Unit]
+Description=Pocket Bridge standalone HTTPS relay
+After=network.target
+[Service]
+Type=simple
+User=pocketbridge
+Group=pocketbridge
+WorkingDirectory=/var/lib/pocketbridge
+StateDirectory=pocketbridge
+StateDirectoryMode=0700
+LoadCredential=server.json:/etc/pocketbridge/server.json
+ExecStart=/opt/pocketbridge/pocketbridge serve
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=14
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=256M
+TasksMax=96
+LimitNOFILE=512
+[Install]
+WantedBy=multi-user.target

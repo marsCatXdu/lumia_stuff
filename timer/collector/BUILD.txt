@@ -1,0 +1,26 @@
+This kit wraps the existing unmodified Pocket Inbox 0.3.17 template.
+LumiaSetup.exe embeds that template and the standalone LumiaTimerCheck.appx.
+No original Lumia OS DLLs, server profile or pairing credentials are included.
+The archive contains source for this installer, collector and timer check.
+The 0.3.17 inbox itself is the prebuilt release.
+
+On Windows with .NET Framework 4.5 or newer and its C# 5 compiler, run
+desktop\Build.cmd from this extracted Source directory. It uses the APPX
+at the kit root and writes LumiaSetup-rebuilt.exe next to LumiaSetup.exe.
+The supplied Windows build used Mono C# with .NET 4.5 reference assemblies.
+Do not change an embedded package without checking its expected hash.
+
+For the optional diagnostic rebuild, use an isolated Python 3.11 environment
+with ziglang 0.14.1, pefile 2024.8.26 and unicorn 2.1.4. From timer/phone/Source/Check run
+
+    python probe/build.py
+    python tests/test_check.py
+
+Compare probe/build/LumiaTimerCheck.appx with the kit copy. The tests run
+the compiled ARM executable with simulated system APIs. The PC smoke test
+compiles Source/tests/Smoke.cs alongside the same installer files and resources,
+target exe with /main:PocketInboxUpdater.Smoke. Supply a temporary test
+relay.txt, a disposable ARM32 test DLL and a scratch output directory.
+The optional fourth argument is for a mock SDK command used by the tests.
+Leave it blank for normal offline tests. Do not use an actual SDK executable
+for that argument. The USB tests used a command stub. No phone was attached.

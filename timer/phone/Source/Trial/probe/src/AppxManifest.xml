@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/2010/manifest"
+         xmlns:m3="http://schemas.microsoft.com/appx/2014/manifest"
+         xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest">
+  <Identity Name="LumiaStuff.LumiaTimerTrial" Publisher="CN=LumiaStuff" Version="0.2.0.0" ProcessorArchitecture="arm" />
+  <Properties>
+    <DisplayName>Lumia Timer Trial</DisplayName>
+    <PublisherDisplayName>LumiaStuff</PublisherDisplayName>
+    <Logo>Assets\Store.png</Logo>
+  </Properties>
+  <Prerequisites>
+    <OSMinVersion>6.3.1</OSMinVersion>
+    <OSMaxVersionTested>6.3.1</OSMaxVersionTested>
+  </Prerequisites>
+  <Resources><Resource Language="en-US" /></Resources>
+  <Applications>
+    <Application Id="App" Executable="LumiaTimerTrial.exe" EntryPoint="LumiaTimerTrial.App">
+      <m3:VisualElements DisplayName="Lumia Timer Trial" Description="Confirm and verify a system timer trial"
+          Square150x150Logo="Assets\Tile.png" Square44x44Logo="Assets\Icon.png"
+          ForegroundText="light" BackgroundColor="#283B60">
+        <m3:SplashScreen Image="Assets\Splash.png" />
+        <m3:DefaultTile Square71x71Logo="Assets\Small.png" />
+      </m3:VisualElements>
+    </Application>
+  </Applications>
+  <mp:PhoneIdentity PhoneProductId="cec2453f-a3a6-4559-ba12-9b51fe0ec771" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+</Package>

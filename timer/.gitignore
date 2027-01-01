@@ -1,0 +1,22 @@
+# Phone copies and local logs are private.
+/inputs/
+/local/
+/probe/build/
+*.hiv
+*.reg
+*.zip
+*.appx
+*.obj
+*.lib
+*.log
+*.csv
+*.txt
+!requirements.txt
+[Ss][Oo][Ff][Tt][Ww][Aa][Rr][Ee]*
+/probe/setting.local.json
+
+!collector/START-HERE.txt
+!collector/BUILD.txt
+!phone/START-HERE.txt
+!phone/Source/VERIFICATION.txt
+!minute-probe/tools/analysis-requirements.txt

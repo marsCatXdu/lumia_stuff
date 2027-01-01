@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/2010/manifest"
+         xmlns:m3="http://schemas.microsoft.com/appx/2014/manifest"
+         xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest">
+  <Identity Name="LumiaStuff.LumiaTimerTrace" Publisher="CN=LumiaStuff" Version="0.2.0.0" ProcessorArchitecture="arm" />
+  <Properties>
+    <DisplayName>Lumia Timer Trace</DisplayName>
+    <PublisherDisplayName>LumiaStuff</PublisherDisplayName>
+    <Logo>Assets\Store.png</Logo>
+  </Properties>
+  <Prerequisites>
+    <OSMinVersion>6.3.1</OSMinVersion>
+    <OSMaxVersionTested>6.3.1</OSMaxVersionTested>
+  </Prerequisites>
+  <Resources><Resource Language="en-US" /></Resources>
+  <Applications>
+    <Application Id="App" Executable="LumiaTimerTrace.exe" EntryPoint="LumiaTimerTrace.App">
+      <m3:VisualElements DisplayName="Lumia Timer Trace" Description="Record silent background starts"
+          Square150x150Logo="Assets\Tile.png" Square44x44Logo="Assets\Icon.png"
+          ForegroundText="light" BackgroundColor="#084534">
+        <m3:SplashScreen Image="Assets\Splash.png" />
+        <m3:DefaultTile Square71x71Logo="Assets\Small.png" />
+      </m3:VisualElements>
+      <Extensions>
+        <Extension Category="windows.backgroundTasks" EntryPoint="LumiaTimerTrace.Recorder">
+          <BackgroundTasks><Task Type="timer" /></BackgroundTasks>
+        </Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Extensions>
+    <Extension Category="windows.activatableClass.inProcessServer">
+      <InProcessServer>
+        <Path>Recorder.dll</Path>
+        <ActivatableClass ActivatableClassId="LumiaTimerTrace.Recorder" ThreadingModel="both" />
+      </InProcessServer>
+    </Extension>
+  </Extensions>
+  <mp:PhoneIdentity PhoneProductId="cf01d356-4dc7-4f68-8ab5-5e47bc665724" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+</Package>

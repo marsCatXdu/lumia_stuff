@@ -1,0 +1,14 @@
+/dist/
+/desktop/BridgeWorker.exe
+/tool/relay.gz
+__pycache__/
+*.tar.gz
+*.dpapi
+*.pem
+*.key
+*.cer
+*.sqlite*
+server.json
+relay.env
+setup.input
+relay.txt

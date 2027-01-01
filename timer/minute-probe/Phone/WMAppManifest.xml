@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Deployment xmlns="http://schemas.microsoft.com/windowsphone/2012/deployment" AppPlatformVersion="8.0">
+  <DefaultLanguage xmlns="" code="en-US"/>
+  <App xmlns="" ProductID="{8F126F87-5498-40C2-8787-C026B8A43915}"
+       Title="Minute Probe" RuntimeType="Silverlight" Version="1.0.0.0" Genre="apps.normal"
+       Author="Pocket Terminal" Publisher="Pocket Terminal" PublisherID="{309E4E44-823D-4142-BCF0-F20B4236FF9B}"
+       Description="Measure background scheduling and local network round trips.">
+    <IconPath IsRelative="true" IsResource="false">Assets\Icon.png</IconPath>
+    <Capabilities><Capability Name="ID_CAP_NETWORKING"/></Capabilities>
+    <Tasks>
+      <DefaultTask Name="_default" NavigationPage="MainPage.xaml"/>
+      <ExtendedTask Name="BackgroundTask">
+        <BackgroundServiceAgent Specifier="ScheduledTaskAgent" Name="MinuteAgent"
+           Source="MinuteAgent" Type="MinuteAgent.ScheduledAgent"/>
+      </ExtendedTask>
+    </Tasks>
+    <Tokens>
+      <PrimaryToken TokenID="MinuteProbeToken" TaskName="_default">
+        <TemplateFlip>
+          <SmallImageURI IsRelative="true" IsResource="false">Assets\Small.png</SmallImageURI>
+          <Count>0</Count>
+          <BackgroundImageURI IsRelative="true" IsResource="false">Assets\Medium.png</BackgroundImageURI>
+          <Title>Minute Probe</Title>
+        </TemplateFlip>
+      </PrimaryToken>
+    </Tokens>
+    <ScreenResolutions>
+      <ScreenResolution Name="ID_RESOLUTION_WVGA"/>
+      <ScreenResolution Name="ID_RESOLUTION_WXGA"/>
+      <ScreenResolution Name="ID_RESOLUTION_HD720P"/>
+    </ScreenResolutions>
+  </App>
+</Deployment>
