@@ -6,6 +6,7 @@ Read [the deployment guide](Lumia-Reuse-Guide.md) before using a handset. Build 
 
 | Area | Checked here | Still needs external equipment |
 | --- | --- | --- |
+| [WP8.1 QEMU lab](emulation/wp81/) | Tested virtual display, input, ARM execution, disk isolation and the recorded DLL comparisons. The rebuild uses a new directory outside the checkout. | Private guest inputs for a new boot. A phone for standby, radio, hardware button and battery tests. |
 | Policy Reader, Timer Check | Built in isolation and ran 7 and 4 tests respectively. Timer Check matched the delivered package byte for byte. | Actual registry access and constructor results on a given build. |
 | Timer Trace 0.2, Trial 0.2 | Ran 13 and 7 ARM tests against the released APPXs and their extracted payloads. | Real background activation, policy persistence and idle behavior. |
 | Local pair helper | Matched the original and experimental pairs byte for byte. Refused an existing output folder and seven invalid input cases. Replayed both counts with mock clocks. | Bootability and the phone's actual loaded binaries. |

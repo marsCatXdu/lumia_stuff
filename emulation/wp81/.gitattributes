@@ -1,0 +1,5 @@
+archive/* binary
+/SHA256SUMS text eol=lf
+*.html text eol=lf
+linux/* text eol=lf
+linux/*.patch -text -whitespace

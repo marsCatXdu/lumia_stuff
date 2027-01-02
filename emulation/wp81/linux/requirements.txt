@@ -1,0 +1,3 @@
+dissect.ntfs==3.16
+dissect.cstruct==4.7
+dissect.util==3.24

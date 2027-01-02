@@ -1,0 +1,14 @@
+# Local lab outputs and registered guests
+state/
+downloads/
+bin/
+shipped-bin/
+*.fd
+*.qcow2
+*.raw
+*.aml
+*.vhd
+*.vhdx
+*.partial
+*.ffu
+*.nvram

@@ -1,0 +1,46 @@
+--- a/hw/input/qcom-msm8660-input.c
++++ b/hw/input/qcom-msm8660-input.c
+@@ -54,6 +54,13 @@
+     HID_BUTTON_START = 1 << 0,
+     HID_BUTTON_SEARCH = 1 << 1,
+     HID_BUTTON_BACK = 1 << 2,
++};
++
++/* Linux lab, 2027-01-02. The two 16-bit logical maxima in the
++ * HID template below must track the actual per-device coordinate range. */
++enum {
++    HID_LOGICAL_MAX_X = 48,
++    HID_LOGICAL_MAX_Y = 69,
+ };
+ 
+ static const uint8_t hid_report_descriptor[] = {
+@@ -148,6 +155,7 @@
+     uint16_t touch_position;
+     uint8_t host_mode;
+     uint8_t touch_data[256];
++    uint8_t panel_descriptor[sizeof(hid_report_descriptor)];
+     unsigned address_bytes;
+     bool bootloader;
+     bool contact;
+@@ -466,8 +474,8 @@
+         case HID_DESCRIPTOR:
+             return offset < sizeof(hid_descriptor) ? hid_descriptor[offset] : 0;
+         case HID_REPORT_DESCRIPTOR:
+-            return offset < sizeof(hid_report_descriptor) ?
+-                   hid_report_descriptor[offset] : 0;
++            return offset < sizeof(s->panel_descriptor) ?
++                   s->panel_descriptor[offset] : 0;
+         case HID_INPUT:
+             return !s->hid_reset_pending && s->report_pending &&
+                    offset < HID_INPUT_LENGTH ? s->touch_data[offset] : 0;
+@@ -922,6 +930,10 @@
+         error_setg(errp, "Native touch coordinate limits must fit 16 bits");
+         return;
+     }
++    memcpy(s->panel_descriptor, hid_report_descriptor,
++           sizeof(s->panel_descriptor));
++    stw_le_p(s->panel_descriptor + HID_LOGICAL_MAX_X, s->max_x);
++    stw_le_p(s->panel_descriptor + HID_LOGICAL_MAX_Y, s->max_y);
+     s->wake_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, native_power_update, s);
+     s->report_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, native_touch_next, s);
+     s->input = qemu_input_handler_register(dev, s->hid_over_i2c ?

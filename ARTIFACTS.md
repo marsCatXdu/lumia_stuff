@@ -7,6 +7,7 @@ Use [the guide](Lumia-Reuse-Guide.md) to choose the experiment. Both `main` and 
 | Earlier delivery or experiment | Where it is preserved | Use and status |
 | --- | --- | --- |
 | WP7.8 Lumia 800 | [Historical note](Lumia-Reuse-Guide.md#how-the-project-evolved) | Separate ROM experiment. No deployable image. |
+| WP81-Linux-Lab.tar.gz and WP81-Lab-Results.html | [Linux rebuild and archive recovery](emulation/wp81/), [scripts](emulation/wp81/linux/), [offline report](emulation/wp81/WP81-Lab-Results.html) | QEMU for ARM32, pinned build inputs, guest controls, disk tests and evidence for the 820, 925 and 1020. The rebuild script joins and verifies all eight parts. Guest firmware and personal state are excluded. |
 | Lumia925Sync, MinuteProbe.xap | [timer/minute-probe](timer/minute-probe/README.md) | Silverlight agent, echo server, analyzer and SDK build notes. ZIP adds the sample XAP. |
 | App1 versions 1.0.0.9 and 1.0.0.12 | [timer/app1](timer/app1/README.md) | Recovered C# trigger and worker classes only. Use them to compare unlock and timer behavior. |
 | Lumia925 Timer Analysis | [timer/analysis](timer/analysis/FINDINGS.md) | Fingerprints, private local checker, ARM replay and local pair generator. The replay omits the real historical timing fixture. |

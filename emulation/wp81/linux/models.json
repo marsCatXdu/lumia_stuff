@@ -1,0 +1,26 @@
+{
+  "820": {
+    "platform": "Nokia.MSM8960.P5174",
+    "width": 480,
+    "height": 800,
+    "sha256": "d1e3f1937fed612dfd150e977e438bb3f4b08c40a7c34bb81504ed429998888b",
+    "source": "https://api.lumiadb.com/RM-825/RM825_3051.50009.1424.0007_RETAIL_apac_hong_kong_210_07_442716_prd_signed.ffu",
+    "bytes": 1795948544
+  },
+  "925": {
+    "platform": "Nokia.MSM8960.P6023",
+    "width": 768,
+    "height": 1280,
+    "sha256": "582b60c5932988e10513eb5b02edbbb55cce567019b17c5c543fb5e5f2f6d719",
+    "source": "https://api.lumiadb.com/RM-892/RM892_3051.50009.1424.0018_RETAIL_apac_sea_211_18_439281_prd_signed.ffu",
+    "bytes": 1763966976
+  },
+  "1020": {
+    "platform": "Nokia.MSM8960.P5217",
+    "width": 768,
+    "height": 1280,
+    "sha256": "97b1e5d827b9216618cf3b0869270c0759d85e7b8f899c83bba8793e156e5894",
+    "source": "https://api.lumiadb.com/RM-875/RM875_3051.50009.1424.0016_RETAIL_apac_sea_220_16_437825_prd_signed.ffu",
+    "bytes": 1764360192
+  }
+}

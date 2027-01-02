@@ -16,6 +16,12 @@ The [artifact catalog](ARTIFACTS.md) lists the source, Windows tools, generic ph
 
 [Build and test notes](BUILD-AND-TEST.md) separate source files from packaged tools. Keep phone backups, relay profiles, real logs and personal builds outside the checkout.
 
+## Windows Phone 8.1 in QEMU
+
+[Rebuild the Linux lab](emulation/wp81/) to test a retail ARM32 image in a disposable disk overlay. The archive includes the emulator, pinned source archives, launchers and test evidence. Supply the guest firmware separately. Download the [offline report](emulation/wp81/WP81-Lab-Results.html) to view screenshots and compare System32 DLL hashes.
+
+Both stock and modified Lumia 820 guests ran Calculator. The 925 did so using the 1020 virtual display profile. The 1020 reached Start but stalled during navigation. These tests do not establish complete setup, one-minute background activation or Windows 10 Mobile support.
+
 ## [VoLTE on the Lumia 920, 925 and 1020](volte/)
 
 **We stopped the VoLTE project on 1 January 2027 without completing a call.** We compared firmware for all three models. The live tests used one Lumia 925 (RM-892) running Windows Phone 8.1.
